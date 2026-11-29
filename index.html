@@ -11,6 +11,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- Librería QRious para generación de Códigos QR Oficiales -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
+    <!-- SweetAlert2: diálogos y notificaciones -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <link rel="stylesheet" href="css/styles.css">
 </head>
 <body class="h-screen flex overflow-hidden text-slate-800">
@@ -597,20 +599,8 @@
         </div>
     </div>
 
-    <!-- 7. MODAL DE ALERTA / CONFIRMACIÓN PERSONALIZADO (SIN USAR alert() NI confirm()) -->
-    <div id="custom-dialog-modal" class="fixed inset-0 bg-gray-900 bg-opacity-60 hidden z-[80] flex items-center justify-center p-4 backdrop-blur-sm">
-        <div class="bg-white rounded-xl shadow-xl max-w-sm w-full p-6 text-left">
-            <h3 class="text-base font-bold text-gray-900 mb-2" id="custom-dialog-title">Aviso</h3>
-            <p class="text-sm text-gray-600 mb-5" id="custom-dialog-message"></p>
-            <div class="flex justify-end space-x-2" id="custom-dialog-buttons"></div>
-        </div>
-    </div>
-
-    <!-- CONTENEDOR TOAST NOTIFICACIONES -->
     <!-- Contenedor de reportes para imprimir (se llena al pulsar "Imprimir Reporte") -->
     <div id="printable-report"></div>
-
-    <div id="toast-container" class="fixed bottom-5 right-5 z-[90] space-y-2"></div>
 
     <!-- Scripts de la aplicación (el orden importa: datos → núcleo → vistas → modales → inicio) -->
     <script src="js/data/substances-catalog.js"></script>
