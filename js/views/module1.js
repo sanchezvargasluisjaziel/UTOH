@@ -34,9 +34,6 @@ function renderModule1(activeImports) {
                 <button onclick="switchTab('quotas')" class="px-3 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-lg text-xs font-bold">
                     Asignar Cuota
                 </button>
-                <button onclick="openModuleImportModal('1')" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shadow-sm">
-                    + Registrar Importación
-                </button>
             </div>
         </div>
 
@@ -143,7 +140,7 @@ function renderModule1(activeImports) {
             html += `
                 <tr class="hover:bg-gray-50">
                     <td class="p-3.5">
-                        <button onclick="openReceiptById('${imp.id}')" class="font-mono text-xs font-bold text-indigo-600 hover:underline bg-indigo-50 px-2 py-1 rounded">
+                        <button onclick="openReceiptById(${jsArg(imp.id)})" class="font-mono text-xs font-bold text-indigo-600 hover:underline bg-indigo-50 px-2 py-1 rounded">
                             ${escapeHtml(imp.trackingNumber || imp.requestFolio || 'VER-QR')}
                         </button>
                     </td>
@@ -158,7 +155,7 @@ function renderModule1(activeImports) {
                     <td class="p-3.5 text-right font-semibold text-gray-600">${fmtCO2Num(calcCO2(imp.qty, imp.type))}</td>
                     <td class="p-3.5">${statusBadge(importStatus(imp), imp)}</td>
                     <td class="p-3.5 text-right whitespace-nowrap">
-                        <button onclick="openReceiptById('${imp.id}')" class="text-emerald-600 hover:text-emerald-800 font-bold text-xs mr-2">Recibo/QR</button>
+                        <button onclick="openReceiptById(${jsArg(imp.id)})" class="text-emerald-600 hover:text-emerald-800 font-bold text-xs mr-2">Recibo/QR</button>
                         ${renderImportActions(imp)}
                     </td>
                 </tr>

@@ -235,7 +235,7 @@ window.verifyTrackingFolio = function() {
                 <div><b>Empresa:</b> ${escapeHtml(found.company)}</div>
                 <div><b>Sustancia/Equipo:</b> ${escapeHtml(found.type)} (${escapeHtml(found.tariff)})</div>
                 <div><b>Cantidad:</b> ${found.qty} ${found.module === '3' ? 'Unidades' : 'Ton'} | <b>AF:</b> ${found.fiscalYear}</div>
-                <button onclick="closeVerifyFolioModal(); openReceiptById('${found.id}')" class="mt-2 w-full py-1.5 bg-emerald-600 text-white rounded font-bold">Abrir Comprobante Completo</button>
+                <button onclick="closeVerifyFolioModal(); openReceiptById(${jsArg(found.id)})" class="mt-2 w-full py-1.5 bg-emerald-600 text-white rounded font-bold">Abrir Comprobante Completo</button>
             </div>
         `;
     }

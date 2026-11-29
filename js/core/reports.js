@@ -42,12 +42,12 @@ window.renderReportToolbar = function(key) {
             </div>
             <div>
                 <label class="block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">Mes (fecha de orden)</label>
-                <select onchange="setReportFilter('${key}', this.value)" class="p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                <select onchange="setReportFilter(${jsArg(key)}, this.value)" class="p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-indigo-500">
                     <option value="all" ${sel === 'all' ? 'selected' : ''}>Todo el año</option>
                     ${window.MONTH_NAMES.map((n, i) => `<option value="${i + 1}" ${String(sel) === String(i + 1) ? 'selected' : ''}>${n}</option>`).join('')}
                 </select>
             </div>
-            <button onclick="printReport('${key}')" class="ml-auto px-4 py-2 bg-slate-900 hover:bg-slate-700 text-white rounded-lg text-xs font-bold shadow-sm flex items-center gap-1.5">
+            <button onclick="printReport(${jsArg(key)})" class="ml-auto px-4 py-2 bg-slate-900 hover:bg-slate-700 text-white rounded-lg text-xs font-bold shadow-sm flex items-center gap-1.5">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
                 Imprimir Reporte
             </button>

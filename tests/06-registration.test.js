@@ -124,6 +124,8 @@ test('expire marks vencida, sin_registro and is idempotent', async () => {
     const ctx = loadApp(FILES, { now: NOW });
     const r = await ctx.submitRegistration(data());
     const created = Date.parse(r.requests[0].createdAt);
+    // Aunque haya una sesión abierta, el vencimiento lo registra el Sistema
+    ctx.setSession(ctx.appState.users.find(u => u.role === 'jefe').id);
     assert.strictEqual(ctx.expireRegistrationRequests(created + 5 * DAY - 1), 0);
     assert.strictEqual(ctx.expireRegistrationRequests(created + 5 * DAY + 1), 2);
     assert.strictEqual(ctx.expireRegistrationRequests(created + 6 * DAY), 0);
@@ -131,6 +133,7 @@ test('expire marks vencida, sin_registro and is idempotent', async () => {
     assert.strictEqual(r.company.status, 'sin_registro');
     assert.strictEqual(ctx.appState.users.find(u => u.companyId === r.company.id).active, false);
     assert.ok(ctx.appState.auditLogs.some(a => a.kind === 'vencimiento' && a.companyId === r.company.id));
+    assert.ok(ctx.appState.auditLogs.filter(a => a.kind === 'vencimiento').every(a => a.user === 'Sistema'));
 });
 
 test('cancel, additional module and pending count', async () => {

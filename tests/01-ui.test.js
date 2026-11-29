@@ -78,3 +78,21 @@ test('falls back to native dialogs without Swal', async () => {
     assert.equal(await ctx.customConfirm('T', 'M'), true);
     assert.equal(msgs.length, 1);
 });
+
+test('swal never uses title or html (titleText)', async () => {
+    const evil = '<img src=x onerror=alert(1)>';
+    const ctx = loadApp(undefined, { swalResult: { isConfirmed: true, value: 'Otro' } });
+    await ctx.customAlert(evil, 'M');
+    await ctx.customConfirm(evil, 'M');
+    await ctx.askReason(evil, { options: ['A'] });
+    await ctx.askReason(evil);
+    ctx.showToast(evil);
+    const fires = ctx.__swalCalls.filter(c => c.method === 'fire');
+    assert.ok(fires.length >= 5);
+    for (const f of fires) {
+        const o = f.args[0];
+        assert.equal('title' in o, false);
+        assert.equal('html' in o, false);
+        assert.equal(o.titleText, evil);
+    }
+});

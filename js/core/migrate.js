@@ -111,7 +111,7 @@ window.migrateV1toV2 = function(v1, opts) {
         i.companyId = comp ? comp.id : null;
         i.status = 'aprobada';
         i.migrated = true;
-        i.resolution = { by: 'sistema', at: nowIso, reason: 'Migrado de la versión anterior', signature: null };
+        i.resolution = { decision: 'aprobada', by: 'sistema', at: nowIso, reason: 'Migrado de la versión anterior', signature: null, migrated: true };
         i.requestedBy = i.requestedBy || i.registeredBy || 'sistema';
         i.requestedAt = i.requestedAt || i.registeredAt || nowIso;
         const fy = Number(i.fiscalYear) || Number(String(i.orderDate || '').slice(0, 4)) || regYear;
@@ -126,12 +126,18 @@ window.migrateV1toV2 = function(v1, opts) {
         }
     });
 
-    // Solicitudes de registro aprobadas: un apartado por cada uno en el que participa la empresa (en cualquier año)
+    // Solicitudes de registro aprobadas: un apartado por cada uno en el que participa la empresa (en cualquier año).
+    // Sin ningún apartado la empresa queda sin_registro (su usuario inactivo) y puede volver a registrarse con su RTN.
+    const noModules = new Set();
     out.companies.forEach(c => {
         const mods = new Set();
         if (out.quotas.some(q => q.company === c.name)) mods.add('1');
         (c.assignments || []).forEach(a => { if (a && a.module !== undefined) mods.add(String(a.module)); });
         out.imports.filter(i => i.company === c.name).forEach(i => mods.add(String(i.module)));
+        if (!['1', '2', '3'].some(m => mods.has(m))) {
+            noModules.add(c.id);
+            if (c.status === 'activa') c.status = 'sin_registro';
+        }
         ['1', '2', '3'].filter(m => mods.has(m)).forEach(m => {
             out.registrationRequests.push({
                 id: 'rr_mig_' + (out.registrationRequests.length + 1),
@@ -141,7 +147,7 @@ window.migrateV1toV2 = function(v1, opts) {
                 status: 'aprobada',
                 createdAt: nowIso,
                 expiresAt: new Date(Date.parse(nowIso) + MIG_REG_EXPIRY_MS).toISOString(),
-                resolution: { by: 'sistema', at: nowIso, reason: 'Migrado de la versión anterior', signature: null },
+                resolution: { decision: 'aprobada', by: 'sistema', at: nowIso, reason: 'Migrado de la versión anterior', signature: null, migrated: true },
                 migrated: true
             });
         });
@@ -180,7 +186,7 @@ window.migrateV1toV2 = function(v1, opts) {
             salt: shared.salt,
             role: 'empresa',
             companyId: c.id,
-            active: true,
+            active: !noModules.has(c.id),
             createdAt: nowIso
         });
     });

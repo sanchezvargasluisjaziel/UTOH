@@ -5,6 +5,10 @@
 // =========================================================================
 // Las empresas ya no se dan de alta aquí: se registran solas desde el login (solicitud de registro).
 window.saveQuotaToDB = function(company, substance, limit, year, limitCO2 = null) {
+    if (!window.can(window.currentUser(), 'editQuotas', '1')) {
+        customAlert('Sin permiso', 'Tu rol no puede asignar cuotas.', 'warning');
+        return false;
+    }
     const error = validateQuotaData({ company, substance, year, limit, limitCO2 });
     if (error) {
         customAlert('No se pudo guardar la cuota', error);
@@ -44,6 +48,10 @@ window.saveQuotaToDB = function(company, substance, limit, year, limitCO2 = null
 // Asigna una empresa a un apartado sin cuota o de equipos con una sustancia/equipo.
 // Es permanente y solo informativa: no limita las importaciones de ese apartado.
 window.saveAssignmentToDB = function(company, module, substance) {
+    if (!window.can(window.currentUser(), 'editQuotas', String(module))) {
+        customAlert('Sin permiso', 'Tu rol no puede asignar en ese apartado.', 'warning');
+        return false;
+    }
     const error = validateAssignmentData({ company, module, substance });
     if (error) {
         customAlert('No se pudo asignar', error);
@@ -168,14 +176,16 @@ window.deactivateEntity = async function(kind, id, reason) {
     try {
         let sig;
         try {
-            sig = await window.signRecord({ folio: company.rtn || company.id, requestId: company.id, decision: 'baja', reason: clean, username: user.username, timestamp: at });
+            // Revalidación dentro del trabajo de firma: si ya no procede, la cadena no avanza
+            sig = await window.signRecord({ folio: company.rtn || company.id, requestId: company.id, decision: 'baja', reason: clean, username: user.username, timestamp: at }, () => {
+                if (company.status === 'baja') return 'Ya está dado de baja.';
+                return window.deactivationBlocker('company', id) || null;
+            });
         } catch (e) {
+            if (e && e.precheck) return { ok: false, error: e.message };
             return { ok: false, error: e && e.message === 'sin_crypto' ? 'sin_crypto' : 'No se pudo firmar la baja.' };
         }
         // Sin más await: todo el cambio y el guardado en el mismo tramo síncrono
-        if (company.status === 'baja') return { ok: false, error: 'Ya está dado de baja.' };
-        const blocker2 = window.deactivationBlocker('company', id);
-        if (blocker2) return { ok: false, error: blocker2 };
         const state = window.appState;
         if (!Array.isArray(company.bajaHistory)) company.bajaHistory = [];
         company.bajaHistory.push({ folio: company.rtn || company.id, requestId: company.id, decision: 'baja', reason: clean, by: user.username, at, signature: sig.signature, prev: sig.prev, short: sig.short });
@@ -229,11 +239,12 @@ window.reactivateEntity = async function(kind, id, reason) {
     try {
         let sig;
         try {
-            sig = await window.signRecord({ folio: company.rtn || company.id, requestId: company.id, decision: 'reactivacion', reason: clean, username: user.username, timestamp: at });
+            sig = await window.signRecord({ folio: company.rtn || company.id, requestId: company.id, decision: 'reactivacion', reason: clean, username: user.username, timestamp: at },
+                () => (company.status !== 'baja' ? 'No está dado de baja.' : null));
         } catch (e) {
+            if (e && e.precheck) return { ok: false, error: e.message };
             return { ok: false, error: e && e.message === 'sin_crypto' ? 'sin_crypto' : 'No se pudo firmar la reactivación.' };
         }
-        if (company.status !== 'baja') return { ok: false, error: 'No está dado de baja.' };
         if (!Array.isArray(company.bajaHistory)) company.bajaHistory = [];
         company.bajaHistory.push({ folio: company.rtn || company.id, requestId: company.id, decision: 'reactivacion', reason: clean, by: user.username, at, signature: sig.signature, prev: sig.prev, short: sig.short });
         delete company.baja;

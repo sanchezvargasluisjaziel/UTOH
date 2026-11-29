@@ -137,4 +137,5 @@ window.exportToExcel = function() {
     const p = n => String(n).padStart(2, '0');
     XLSX.writeFile(wb, `UTOH_respaldo_${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.xlsx`);
     window.logAudit('Exportó respaldo a Excel', 'Sistema', { kind: 'exportacion' });
+    window.savePersistedState();
 };

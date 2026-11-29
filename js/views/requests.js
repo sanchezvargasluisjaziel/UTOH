@@ -217,12 +217,15 @@ function detailRow(label, value) {
 
 function resolutionBlock(res) {
     if (!res) return '';
-    const ok = res.decision === 'aprobada';
+    // Datos migrados antes de esta corrección: sin decision ni firma, eran aprobadas
+    const ok = res.decision ? res.decision === 'aprobada' : !res.signature;
     return `<div class="rounded-lg border ${ok ? 'border-emerald-200 bg-emerald-50' : 'border-red-200 bg-red-50'} p-3 text-sm">
         <div class="font-bold ${ok ? 'text-emerald-800' : 'text-red-800'} mb-1">Resolución: ${ok ? 'Aprobada' : 'Rechazada'}</div>
         <div class="text-xs text-gray-700">Motivo: ${escapeHtml(res.reason)}</div>
         <div class="text-xs text-gray-700">Por ${escapeHtml(res.by)} · ${escapeHtml(reqDate(res.at))}</div>
-        <div class="text-xs font-mono text-gray-700">Firma ${escapeHtml(res.short)}</div></div>`;
+        ${res.migrated || !res.signature
+            ? '<div class="text-xs text-gray-700">Registro migrado de la versión anterior (sin firma)</div>'
+            : `<div class="text-xs font-mono text-gray-700">Firma ${escapeHtml(res.short)}</div>`}</div>`;
 }
 
 function findRequest(kind, id) {

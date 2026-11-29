@@ -12,6 +12,14 @@ window.calculateFiscalYear = function(orderDateString) {
     return year;
 };
 
+// dd/mm/aaaa hh:mm (hora local) a partir de una fecha ISO
+window.formatDateTimeMX = function(iso) {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso || '');
+    const p = n => String(n).padStart(2, '0');
+    return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+
 // Nombres oficiales de los tres apartados (antes "Módulo 1/2/3"). El número sigue siendo la clave interna.
 window.MODULE_NAMES = {
     '1': 'Sustancias reguladas sujetas a cuota',
@@ -37,7 +45,7 @@ window.toggleShowBajas = function(cat) {
     window.renderAll();
 };
 window.renderBajasToggle = function(cat) {
-    return `<label class="text-xs font-bold text-gray-600 flex items-center gap-2 cursor-pointer"><input type="checkbox" ${window.showBajas(cat) ? 'checked' : ''} onchange="toggleShowBajas('${cat}')" class="rounded h-3.5 w-3.5">Mostrar bajas</label>`;
+    return `<label class="text-xs font-bold text-gray-600 flex items-center gap-2 cursor-pointer"><input type="checkbox" ${window.showBajas(cat) ? 'checked' : ''} onchange="toggleShowBajas(${window.jsArg(cat)})" class="rounded h-3.5 w-3.5">Mostrar bajas</label>`;
 };
 // Filtra una lista del catálogo: oculta las bajas salvo que el filtro esté activo.
 window.visibleByBaja = function(list, cat) {
@@ -66,14 +74,14 @@ window.renderImportActions = function(imp) {
 };
 
 // Apartados en los que participa una empresa en un año fiscal: con cuota si tiene cuotas asignadas,
-// los asignados en Asignación de Cuota (sin cuota / equipos) y cualquiera donde haya registrado importaciones.
+// los asignados en Asignación de Cuota (sin cuota / equipos) y cualquiera donde tenga importaciones aprobadas (o sin estado).
 window.companyModules = function(companyName, fy) {
     const mods = new Set();
     if (window.appState.quotas.some(q => q.company === companyName && Number(q.year) === Number(fy) && window.isActive(q))) mods.add('1');
     const comp = window.appState.companies.find(c => c.name === companyName);
     ((comp && comp.assignments) || []).filter(window.isActive).forEach(a => mods.add(String(a.module)));
     window.appState.imports
-        .filter(i => i.company === companyName && Number(i.fiscalYear) === Number(fy))
+        .filter(i => i.company === companyName && Number(i.fiscalYear) === Number(fy) && window.importStatus(i) === 'aprobada')
         .forEach(i => mods.add(String(i.module)));
     return ['1', '2', '3'].filter(m => mods.has(m));
 };
@@ -107,9 +115,10 @@ window.generateAuthHash = function() {
     return `${s4()}-${s4()}-${s4()}-UTOH-${s4()}`;
 };
 
+// meta: { kind, companyId, module, user } — meta.user reemplaza la etiqueta del usuario en sesión (p. ej. 'Sistema').
 window.logAudit = function(actionText, moduleName = 'Sistema', meta = {}) {
     meta = meta || {};
-    const user = typeof window.currentUserLabel === 'function' ? window.currentUserLabel() : 'Sistema';
+    const user = meta.user ? String(meta.user) : (typeof window.currentUserLabel === 'function' ? window.currentUserLabel() : 'Sistema');
     const now = new Date();
     const ts = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
     const entry = {
@@ -192,7 +201,7 @@ window.renderStatusFilter = function(mod) {
     const f = window.getStatusFilter(mod);
     const opts = [['todos', 'Todos']].concat(window.IMPORT_STATUSES.map(s => [s, window.STATUS_LABELS[s]]));
     return `<label class="text-xs font-bold text-gray-600 flex items-center gap-2">Estado
-        <select onchange="setStatusFilter('${String(mod)}', this.value)" class="p-2 border border-gray-300 rounded-lg text-xs bg-white">
+        <select onchange="setStatusFilter(${window.jsArg(String(mod))}, this.value)" class="p-2 border border-gray-300 rounded-lg text-xs bg-white">
             ${opts.map(([v, l]) => `<option value="${v}" ${f === v ? 'selected' : ''}>${l}</option>`).join('')}
         </select></label>`;
 };

@@ -19,8 +19,18 @@ window.shortSignature = function(hex) {
 };
 
 // Firma una resolución. Se serializa en signQueue: `prev` se lee cuando el trabajo corre, no al encolar.
-window.signRecord = function({ folio, requestId, decision, reason, username, timestamp }) {
+// precheck (opcional) corre dentro del trabajo, antes de calcular la firma: si devuelve un texto,
+// se rechaza con Error(texto) (err.precheck = true) y la cadena no avanza.
+window.signRecord = function({ folio, requestId, decision, reason, username, timestamp }, precheck) {
     const job = async () => {
+        if (typeof precheck === 'function') {
+            const problem = precheck();
+            if (problem) {
+                const err = new Error(String(problem));
+                err.precheck = true;
+                throw err;
+            }
+        }
         const chain = window.appState.signatureChain || { last: null, count: 0 };
         const prev = chain.last || 'GENESIS';
         const signature = await sigSha256Hex(sigPayload({ folio, requestId, decision, reason, username, timestamp }, prev));

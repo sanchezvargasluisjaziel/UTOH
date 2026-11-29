@@ -30,11 +30,6 @@ function renderModule3(activeImports) {
                 <h2 class="text-2xl font-bold text-gray-800 mt-1">${moduleName('3')} (AF ${currentFY})</h2>
                 <p class="text-sm text-gray-500">Medición exclusiva en Unidades de aparatos con gases regulados o no regulados.</p>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
-                <button onclick="openModuleImportModal('3')" class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold shadow-sm">
-                    + Registrar Importación
-                </button>
-            </div>
         </div>
 
         ${renderReportToolbar('mod3')}
@@ -132,7 +127,7 @@ function renderModule3(activeImports) {
             html += `
                 <tr class="hover:bg-gray-50">
                     <td class="p-3.5">
-                        <button onclick="openReceiptById('${imp.id}')" class="font-mono text-xs font-bold text-purple-700 hover:underline bg-purple-50 px-2 py-1 rounded">
+                        <button onclick="openReceiptById(${jsArg(imp.id)})" class="font-mono text-xs font-bold text-purple-700 hover:underline bg-purple-50 px-2 py-1 rounded">
                             ${escapeHtml(imp.trackingNumber || imp.requestFolio || 'VER-QR')}
                         </button>
                     </td>
@@ -158,7 +153,7 @@ function renderModule3(activeImports) {
                     <td class="p-3.5 text-right font-bold text-gray-900">${fmtNum(imp.qty, 0)}</td>
                     <td class="p-3.5">${statusBadge(importStatus(imp), imp)}</td>
                     <td class="p-3.5 text-right whitespace-nowrap">
-                        <button onclick="openReceiptById('${imp.id}')" class="text-emerald-600 hover:text-emerald-800 font-bold text-xs mr-2">Recibo/QR</button>
+                        <button onclick="openReceiptById(${jsArg(imp.id)})" class="text-emerald-600 hover:text-emerald-800 font-bold text-xs mr-2">Recibo/QR</button>
                         ${renderImportActions(imp)}
                     </td>
                 </tr>

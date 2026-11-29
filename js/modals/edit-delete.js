@@ -157,7 +157,8 @@ window.saveEdit = function() {
             }
             q.limit = limit;
             q.limitCO2 = limitCO2;
-            logAudit(`Modificó cuota de ${q.company} (${q.substance}) a ${q.limit} Ton`, 'Asignación de Cuota');
+            const qComp = window.appState.companies.find(c => c.name === q.company);
+            logAudit(`Modificó cuota de ${q.company} (${q.substance}) a ${q.limit} Ton`, 'Asignación de Cuota', { companyId: qComp ? qComp.id : undefined, module: '1', kind: 'cuota' });
             showToast('Cuota actualizada correctamente');
         }
     } else if (type === 'company') {
@@ -216,7 +217,7 @@ window.saveEdit = function() {
             s.refrigerant = newRefrigerant;
             s.gwp = newGwp;
             const pcgText = s.gwpConfirmed && newGwp !== null ? ` (PCG ${newGwp} confirmado)` : '';
-            logAudit(`Editó sustancia/equipo "${s.name}"${pcgText}`, 'Catálogo');
+            logAudit(`Editó sustancia/equipo "${s.name}"${pcgText}`, 'Catálogo', { kind: 'edicion' });
             showToast('Sustancia actualizada');
         }
     } else if (type === 'year') {
@@ -235,7 +236,7 @@ window.saveEdit = function() {
                 return;
             }
             y.year = newYear;
-            logAudit(`Editó Año Fiscal a ${newYear}`, 'Años Fiscales');
+            logAudit(`Editó Año Fiscal a ${newYear}`, 'Años Fiscales', { kind: 'edicion' });
             showToast('Año fiscal actualizado');
         }
     }

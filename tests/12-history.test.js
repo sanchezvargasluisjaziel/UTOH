@@ -66,3 +66,22 @@ test('history tab is allowed for admin roles but has no sidebar button', () => {
     const ctx = loadApp(DEFAULT_FILES);
     ['jefe', 'admin1', 'ing'].forEach(r => assert.ok(ctx.visibleTabs({ role: r }).includes('history')));
 });
+
+test('signature table uses local time and companyModules counts only approved imports', () => {
+    const ctx = loadApp(DEFAULT_FILES, { now: Date.parse('2026-12-01T12:00:00.000Z') });
+    const c = ctx.appState.companies[0];
+    ctx.appState.imports.forEach(i => { if (i.companyId === c.id) i.resolution = { ...i.resolution, at: '2026-12-01T12:34:00.000Z', short: 'FD-TEST', signature: 'x', prev: 'GENESIS' }; });
+    const html = ctx.historyFirmasHtml(c.id);
+    assert.ok(html.includes(ctx.formatDateTimeMX('2026-12-01T12:34:00.000Z')));
+    assert.ok(!html.includes('2026-12-01 12:34'));
+    const st = ctx.appState;
+    st.quotas = []; st.companies.forEach(x => { x.assignments = []; });
+    st.imports = [
+        { id: 'p', company: 'Z', module: '2', fiscalYear: 2026, status: 'pendiente' },
+        { id: 'r', company: 'Z', module: '3', fiscalYear: 2026, status: 'rechazada' },
+        { id: 'a', company: 'Z', module: '1', fiscalYear: 2026, status: 'aprobada' }
+    ];
+    assert.deepEqual([...ctx.companyModules('Z', 2026)], ['1']);
+    st.imports.push({ id: 'old', company: 'Z', module: '2', fiscalYear: 2026 });
+    assert.deepEqual([...ctx.companyModules('Z', 2026)], ['1', '2']);
+});

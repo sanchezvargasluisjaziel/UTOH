@@ -12,15 +12,23 @@ function renderQuotas() {
     const companies = window.appState.companies.filter(isActive);
     const user = window.currentUser();
     const canQuota = ['1', '2', '3'].some(m => window.can(user, 'editQuotas', m));
+    // Un admin solo ve su apartado: admin1 las cuotas; admin2/admin3 las asignaciones del suyo
+    const adminMod = user ? window.ROLE_MODULE[user.role] : undefined;
+    const formMods = adminMod ? [adminMod] : ['1', '2', '3'];
+    if (!formMods.includes(window.assignFormModule)) window.assignFormModule = formMods[0];
     const formMod = window.assignFormModule;
+    const showQuotaTable = !adminMod || adminMod === '1';
+    const showAssignTable = !adminMod || adminMod !== '1';
 
     let quotasList = visibleByBaja(window.appState.quotas.filter(q => Number(q.year) === currentFY), 'quotas');
     if (monitored) quotasList = quotasList.filter(q => q.company === monitored);
+    if (!showQuotaTable) quotasList = [];
 
     // Asignaciones permanentes de los apartados sin cuota y de equipos (solo registran que la empresa importa ahí)
     let assignRows = [];
     window.appState.companies.forEach(c => visibleByBaja(c.assignments || [], 'quotas').forEach(a => assignRows.push({ company: c.name, companyId: c.id, module: a.module, substance: a.substance, obj: a })));
     if (monitored) assignRows = assignRows.filter(r => r.company === monitored);
+    if (adminMod) assignRows = assignRows.filter(r => String(r.module) === adminMod);
     assignRows.sort((a, b) => a.company.localeCompare(b.company) || a.module.localeCompare(b.module) || a.substance.localeCompare(b.substance));
 
     let html = `
@@ -32,9 +40,9 @@ function renderQuotas() {
             </div>
             <div class="flex items-center gap-2 shrink-0">
                 ${renderBajasToggle('quotas')}
-                <button onclick="switchTab('mod1')" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shadow-sm whitespace-nowrap">
+                ${showQuotaTable ? `<button onclick="switchTab('mod1')" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shadow-sm whitespace-nowrap">
                     Ver Balance de Cuotas →
-                </button>
+                </button>` : ''}
             </div>
         </div>
 
@@ -53,7 +61,7 @@ function renderQuotas() {
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Apartado</label>
                     <select id="quota_module" onchange="onAssignModuleChange()" class="w-full p-2.5 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
-                        ${['1', '2', '3'].map(m => `<option value="${m}" ${m === formMod ? 'selected' : ''}>${moduleName(m)}</option>`).join('')}
+                        ${formMods.map(m => `<option value="${m}" ${m === formMod ? 'selected' : ''}>${moduleName(m)}</option>`).join('')}
                     </select>
                 </div>
                 <div>
@@ -79,7 +87,10 @@ function renderQuotas() {
             <p id="quota_form_hint" class="text-[11px] text-gray-500 mt-2 ${formMod === '1' ? 'hidden' : ''}">Este apartado no lleva cuota: solo se registra que la empresa importa esta sustancia o equipo.</p>
         </div>` : ''}
 
-        <!-- Tabla de cuotas (sujetas a cuota, por año fiscal) -->
+    `;
+
+    // Tabla de cuotas (sujetas a cuota, por año fiscal)
+    let quotaHtml = `
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden mb-6">
             <div class="px-5 py-3.5 border-b border-gray-100 flex justify-between items-center bg-gray-50">
                 <h3 class="font-bold text-gray-800 text-sm">Cuotas Activas — ${moduleName('1')} (AF ${currentFY})</h3>
@@ -107,7 +118,7 @@ function renderQuotas() {
     `;
 
     if (quotasList.length === 0) {
-        html += `<tr><td colspan="12" class="p-8 text-center text-gray-400">Sin cuotas registradas en el AF ${currentFY}.</td></tr>`;
+        quotaHtml += `<tr><td colspan="12" class="p-8 text-center text-gray-400">Sin cuotas registradas en el AF ${currentFY}.</td></tr>`;
     } else {
         quotasList.forEach(q => {
             const subObj = window.appState.substances.find(s => s.name === q.substance && String(s.module) === '1');
@@ -116,7 +127,7 @@ function renderQuotas() {
             const remClass = bal.remTM < 0 ? 'text-red-600 font-extrabold' : 'text-emerald-700 font-extrabold';
             const remCO2Class = bal.remCO2 !== null && bal.remCO2 < 0 ? 'text-red-600 font-extrabold' : 'text-emerald-700 font-extrabold';
 
-            html += `
+            quotaHtml += `
                 <tr class="${bajaRowClass(q)}">
                     <td class="p-3.5 font-bold text-gray-900">${escapeHtml(q.company)} ${isActive(q) ? '' : bajaBadge(q)}</td>
                     <td class="p-3.5 font-semibold text-indigo-700">${escapeHtml(q.substance)}</td>
@@ -140,16 +151,19 @@ function renderQuotas() {
         });
     }
 
-    html += `
+    quotaHtml += `
                     </tbody>
                 </table>
             </div>
         </div>
+    `;
+    if (showQuotaTable) html += quotaHtml;
 
-        <!-- Tabla de asignaciones sin cuota y de equipos (permanentes, sin límite) -->
+    // Tabla de asignaciones sin cuota y de equipos (permanentes, sin límite)
+    let assignHtml = `
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
             <div class="px-5 py-3.5 border-b border-gray-100 flex justify-between items-center bg-gray-50">
-                <h3 class="font-bold text-gray-800 text-sm">Empresas en ${moduleName('2')} y ${moduleName('3')}</h3>
+                <h3 class="font-bold text-gray-800 text-sm">Empresas en ${adminMod ? moduleName(adminMod) : `${moduleName('2')} y ${moduleName('3')}`}</h3>
                 <span class="text-xs font-semibold text-gray-500">${assignRows.length} asignaciones</span>
             </div>
             <div class="overflow-x-auto">
@@ -167,11 +181,11 @@ function renderQuotas() {
     `;
 
     if (assignRows.length === 0) {
-        html += `<tr><td colspan="5" class="p-8 text-center text-gray-400">Ninguna empresa asignada todavía a estos apartados.</td></tr>`;
+        assignHtml += `<tr><td colspan="5" class="p-8 text-center text-gray-400">Ninguna empresa asignada todavía a estos apartados.</td></tr>`;
     } else {
         assignRows.forEach(r => {
             const subObj = window.appState.substances.find(s => s.name === r.substance && String(s.module) === r.module);
-            html += `
+            assignHtml += `
                 <tr class="${bajaRowClass(r.obj)}">
                     <td class="p-3.5 font-bold text-gray-900">${escapeHtml(r.company)} ${isActive(r.obj) ? '' : bajaBadge(r.obj)}</td>
                     <td class="p-3.5 text-xs font-semibold ${r.module === '2' ? 'text-emerald-700' : 'text-purple-700'}">${moduleName(r.module)}</td>
@@ -179,15 +193,16 @@ function renderQuotas() {
                     <td class="p-3.5 font-mono text-xs text-gray-600">${escapeHtml(subObj ? subObj.tariff : 'S/N')}</td>
                     <td class="p-3.5 text-right whitespace-nowrap">
                         ${window.can(user, 'editQuotas', r.module) ? (isActive(r.obj)
-                            ? `<button onclick="deactivateAssignment(${jsArg(r.companyId)}, '${r.module}', ${jsArg(r.substance)})" class="px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded font-bold text-xs">Dar de baja</button>`
-                            : `<button onclick="reactivateAssignment(${jsArg(r.companyId)}, '${r.module}', ${jsArg(r.substance)})" class="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded font-bold text-xs">Reactivar</button>`) : ''}
+                            ? `<button onclick="deactivateAssignment(${jsArg(r.companyId)}, ${jsArg(r.module)}, ${jsArg(r.substance)})" class="px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded font-bold text-xs">Dar de baja</button>`
+                            : `<button onclick="reactivateAssignment(${jsArg(r.companyId)}, ${jsArg(r.module)}, ${jsArg(r.substance)})" class="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded font-bold text-xs">Reactivar</button>`) : ''}
                     </td>
                 </tr>
             `;
         });
     }
 
-    html += `</tbody></table></div></div>`;
+    assignHtml += `</tbody></table></div></div>`;
+    if (showAssignTable) html += assignHtml;
     return html;
 }
 

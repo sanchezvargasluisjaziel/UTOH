@@ -85,7 +85,7 @@ test('exportToExcel writes file, logs audit; alerts without XLSX; blocks empresa
     const ctx = load();
     ctx.setSession('u_jefe');
     ctx.exportToExcel();
-    assert.ok(ctx.__swalCalls.find(c => c.method === 'fire' && c.args[0].title === 'No se pudo exportar'));
+    assert.ok(ctx.__swalCalls.find(c => c.method === 'fire' && c.args[0].titleText === 'No se pudo exportar'));
     const log = [];
     ctx.XLSX = fakeXLSX(log);
     ctx.exportToExcel();
@@ -94,6 +94,7 @@ test('exportToExcel writes file, logs audit; alerts without XLSX; blocks empresa
     assert.deepEqual(log[0].wb.sheets, ORDER);
     assert.equal(ctx.appState.auditLogs[0].action, 'Exportó respaldo a Excel');
     assert.equal(ctx.appState.auditLogs[0].kind, 'exportacion');
+    assert.equal(JSON.parse(ctx.localStorage.getItem('utoh_state_v2')).auditLogs[0].action, 'Exportó respaldo a Excel');
     const emp = ctx.appState.users.find(u => u.role === 'empresa');
     ctx.setSession(emp.id);
     ctx.exportToExcel();
@@ -104,7 +105,7 @@ test('resetToDemoData and renderTools are for ing only', () => {
     const ctx = load();
     ctx.setSession('u_jefe');
     ctx.resetToDemoData();
-    assert.ok(ctx.__swalCalls.some(c => c.method === 'fire' && c.args[0].title === 'Sin permiso'));
+    assert.ok(ctx.__swalCalls.some(c => c.method === 'fire' && c.args[0].titleText === 'Sin permiso'));
     assert.match(ctx.renderTools(), /solo para Ing/);
     ctx.setSession('u_ing_sistemas');
     const html = ctx.renderTools();
@@ -116,7 +117,10 @@ test('verifySignatureChainUI: ok, mismatch and broken are reported', async () =>
     const lastAlert = () => ctx.__swalCalls.filter(c => c.method === 'fire').pop().args[0];
     ctx.setSession('u_ing_sistemas');
     await ctx.verifySignatureChainUI();
-    assert.equal(lastAlert().title, 'Cadena de firmas íntegra');
+    assert.equal(lastAlert().titleText, 'Cadena de firmas íntegra');
+    const migrated = ctx.appState.registrationRequests.filter(r => r.migrated).length + ctx.appState.imports.filter(i => i.migrated).length;
+    assert.ok(migrated > 0);
+    assert.ok(lastAlert().text.includes(`(${migrated} registros migrados sin firma no se incluyen)`), lastAlert().text);
     await ctx.submitRegistration(NEW_CO);
     ctx.setSession('u_jefe');
     const co = ctx.appState.companies.find(c => c.name === NEW_CO.name);
@@ -125,14 +129,14 @@ test('verifySignatureChainUI: ok, mismatch and broken are reported', async () =>
     assert.equal(res.ok, true);
     ctx.setSession('u_ing_sistemas');
     await ctx.verifySignatureChainUI();
-    assert.equal(lastAlert().title, 'Cadena de firmas íntegra');
+    assert.equal(lastAlert().titleText, 'Cadena de firmas íntegra');
     ctx.appState.signatureChain.count += 1;
     await ctx.verifySignatureChainUI();
-    assert.equal(lastAlert().title, 'La cadena no coincide');
+    assert.equal(lastAlert().titleText, 'La cadena no coincide');
     ctx.appState.signatureChain.count -= 1;
     req.resolution.reason = 'Alterado';
     await ctx.verifySignatureChainUI();
-    assert.equal(lastAlert().title, 'Cadena de firmas rota');
+    assert.equal(lastAlert().titleText, 'Cadena de firmas rota');
     assert.ok(lastAlert().text.includes(req.folio));
 });
 
@@ -142,7 +146,7 @@ test('verifySignatureChainUI explains missing crypto', async () => {
     ctx.appState.imports.push({ id: 'z', resolution: { signature: 'a', prev: 'GENESIS', folio: 'F', requestId: 'r', decision: 'aprobada', reason: 'x', by: 'u', at: 't' } });
     Object.defineProperty(ctx.crypto, 'subtle', { value: undefined, configurable: true });
     await ctx.verifySignatureChainUI();
-    assert.equal(ctx.__swalCalls.filter(c => c.method === 'fire').pop().args[0].title, 'No se puede verificar');
+    assert.equal(ctx.__swalCalls.filter(c => c.method === 'fire').pop().args[0].titleText, 'No se puede verificar');
 });
 
 test('backup: v2 roundtrip, v1 migrates, bad shape rejected, rtn not rejected', () => {
@@ -179,18 +183,65 @@ test('backup rejects partial v1, v2 without users, and non-ing guards', () => {
     ctx.appState.substances.pop();
     ctx.restoreUTOHCatalog();
     assert.equal(ctx.appState.substances.length, before - 1);
-    assert.equal(ctx.__swalCalls.filter(c => c.method === 'fire' && c.args[0].title === 'Sin permiso').length, 1);
+    assert.equal(ctx.__swalCalls.filter(c => c.method === 'fire' && c.args[0].titleText === 'Sin permiso').length, 1);
     ctx.processRealDatabaseUpload();
-    assert.equal(ctx.__swalCalls.filter(c => c.method === 'fire' && c.args[0].title === 'Sin permiso').length, 2);
+    assert.equal(ctx.__swalCalls.filter(c => c.method === 'fire' && c.args[0].titleText === 'Sin permiso').length, 2);
 });
 
-test('restoreUTOHCatalog as ing audits and saves', () => {
+test('restoreUTOHCatalog as ing audits and saves', async () => {
     const ctx = load();
     ctx.setSession('u_ing_sistemas');
     ctx.renderAll = () => {};
     ctx.closeImportDBModal = () => {};
-    ctx.restoreUTOHCatalog();
+    await ctx.restoreUTOHCatalog();
     assert.equal(ctx.appState.auditLogs[0].kind, 'respaldo');
+});
+
+test('restoreUTOHCatalog confirms (danger) and merges without overwriting', async () => {
+    const ctx = load();
+    ctx.setSession('u_ing_sistemas');
+    ctx.renderAll = () => {};
+    ctx.closeImportDBModal = () => {};
+    const subs = ctx.appState.substances;
+    const officialCount = ctx.OFFICIAL_UTOH_SUBSTANCES.length;
+    const removed = subs.splice(subs.findIndex(s => s.id === 's5'), 1)[0];
+    const r22 = subs.find(s => s.id === 's4');
+    r22.name = 'R-22 (renombrada)';
+    r22.active = false;
+    r22.baja = { at: 'x', by: 'jefe', reason: 'Prueba' };
+    r22.gwp = 999;
+    r22.gwpConfirmed = true;
+    subs.push({ id: 's_custom', name: 'Propia', tariff: '1', module: '2', active: true });
+    await ctx.restoreUTOHCatalog();
+    const confirm = ctx.__swalCalls.find(c => c.method === 'fire' && c.args[0].showCancelButton);
+    assert.ok(confirm);
+    assert.equal(confirm.args[0].confirmButtonColor, '#dc2626');
+    const after = ctx.appState.substances;
+    assert.equal(after.length, officialCount + 1);
+    const back = after.find(s => s.id === 's5');
+    assert.equal(back.name, removed.name);
+    const r22b = after.find(s => s.id === 's4');
+    assert.equal(r22b.name, 'R-22 (renombrada)');
+    assert.equal(r22b.active, false);
+    assert.equal(r22b.baja.reason, 'Prueba');
+    assert.equal(r22b.gwp, 999);
+    assert.equal(r22b.gwpConfirmed, true);
+    assert.ok(after.find(s => s.id === 's_custom'));
+    // Los PCG oficiales se aplican a lo agregado
+    const pcg = ctx.OFFICIAL_PCG.s5;
+    if (pcg && pcg.gwp !== null) assert.equal(back.gwp, pcg.gwp);
+    assert.ok(JSON.parse(ctx.localStorage.getItem('utoh_state_v2')).substances.find(s => s.id === 's5'));
+});
+
+test('restoreUTOHCatalog cancelled changes nothing', async () => {
+    const ctx = load({ swalResult: { isConfirmed: false } });
+    ctx.setSession('u_ing_sistemas');
+    ctx.renderAll = () => {};
+    ctx.closeImportDBModal = () => {};
+    const before = ctx.appState.substances.length;
+    ctx.appState.substances.pop();
+    await ctx.restoreUTOHCatalog();
+    assert.equal(ctx.appState.substances.length, before - 1);
 });
 
 test('applyBackupState replaces state, keeps before-restore copy, logs out missing user', () => {

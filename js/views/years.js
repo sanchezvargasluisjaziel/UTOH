@@ -32,7 +32,7 @@ function renderYears() {
                             <td class="p-3.5 font-extrabold text-indigo-700">AF ${y.year}</td>
                             <td class="p-3.5 text-xs text-gray-600">2 de Enero ${y.year} — 31 de Diciembre ${y.year}</td>
                             <td class="p-3.5 text-right">
-                                ${canYears ? `<button onclick="openEditYearModal('${y.id}')" class="text-indigo-600 hover:underline text-xs font-bold">Editar</button>` : ''}
+                                ${canYears ? `<button onclick="openEditYearModal(${jsArg(y.id)})" class="text-indigo-600 hover:underline text-xs font-bold">Editar</button>` : ''}
                             </td>
                         </tr>
                     `).join('')}

@@ -37,7 +37,9 @@ test('validateCompanyData rtn rules', () => {
     assert.match(ctx.validateCompanyData({ name: 'Nueva', rtn: '08011990100001' }), /RTN/);
     assert.match(ctx.validateCompanyData({ name: 'Nueva', rtn: '0801 1990 100001' }), /RTN/);
     assert.equal(ctx.validateCompanyData({ name: 'Nueva', rtn: '05011995200002' }), null);
-    assert.equal(ctx.validateCompanyData({ name: 'Dos', rtn: '05011995200002' }), null);
+    // Nombre: único frente a CUALQUIER otra empresa (también sin_registro y baja), salvo la que se reutiliza
+    assert.match(ctx.validateCompanyData({ name: 'Dos', rtn: '05011995200002' }), /Ya existe una empresa llamada/);
+    assert.equal(ctx.validateCompanyData({ name: 'Dos', rtn: '05011995200002', excludeId: 'b' }), null);
     assert.match(ctx.validateCompanyData({ name: 'Nueva', rtn: '0101-1990-000001', email: 'UNO@x.com' }), /correo/i);
     assert.equal(ctx.validateCompanyData({ name: 'Nueva', rtn: '0101-1990-000001', email: 'dos@x.com' }), null);
     assert.equal(ctx.validateCompanyData({ name: 'Uno', rtn: '0101-1990-000001', excludeId: 'a' }), null);
@@ -205,4 +207,99 @@ test('migrate throwing falls back to demo without saving', () => {
     assert.equal(ctx.localStorage.getItem('utoh_state_v2'), null);
     assert.equal(ctx.localStorage.getItem('utoh_state_v1'), v1);
     fs.unlinkSync(tmp);
+});
+
+test('migrated resolutions are aprobada and marked migrated', () => {
+    const ctx = load();
+    const v2 = ctx.migrateV1toV2(demoV1(ctx), {});
+    assert.ok(v2.imports.length > 0);
+    v2.imports.forEach(i => {
+        assert.equal(i.resolution.decision, 'aprobada');
+        assert.equal(i.resolution.migrated, true);
+    });
+    v2.registrationRequests.forEach(r => {
+        assert.equal(r.resolution.decision, 'aprobada');
+        assert.equal(r.resolution.migrated, true);
+    });
+    ctx.appState.companies = v2.companies;
+    ctx.appState.registrationRequests = v2.registrationRequests;
+    const html = ctx.registroDetailHtml(v2.registrationRequests[0]);
+    assert.match(html, /Aprobada/);
+    assert.doesNotMatch(html, /Rechazada/);
+    assert.match(html, /Registro migrado de la versión anterior \(sin firma\)/);
+    assert.doesNotMatch(html, /Firma undefined/);
+});
+
+test('migrated company without modules becomes sin_registro with inactive user', () => {
+    const ctx = load();
+    const v1 = demoV1(ctx);
+    v1.companies.push({ id: 'c9', name: 'Sin Apartados', rtn: '0101-1990-000009' });
+    const v2 = ctx.migrateV1toV2(v1, {});
+    const c9 = v2.companies.find(c => c.id === 'c9');
+    assert.equal(c9.status, 'sin_registro');
+    assert.equal(v2.users.find(u => u.companyId === 'c9').active, false);
+    assert.equal(v2.registrationRequests.some(r => r.companyId === 'c9'), false);
+    assert.ok(v2.companies.filter(c => c.id !== 'c9').every(c => c.status === 'activa'));
+    assert.ok(v2.users.filter(u => u.companyId !== 'c9').every(u => u.active === true));
+});
+
+function loadWithFailingMigration(v1) {
+    const fs = require('node:fs');
+    const os = require('node:os');
+    const path = require('node:path');
+    const tmp = path.join(os.tmpdir(), 'utoh-throwing-migrate-2.js');
+    fs.writeFileSync(tmp, 'window.__real = window.migrateV1toV2; const b = window.buildDemoStateV2; window.buildDemoStateV2 = function() { window.migrateV1toV2 = window.__real; const r = b(); window.migrateV1toV2 = function() { throw new Error("boom"); }; return r; };');
+    const files = DEFAULT_FILES.slice();
+    files.splice(files.indexOf('js/core/migrate.js') + 1, 0, tmp);
+    const warn = console.warn;
+    console.warn = () => {};
+    try { return loadApp(files, { now: NOW, localStorage: { utoh_state_v1: v1 } }); } finally { console.warn = warn; fs.unlinkSync(tmp); }
+}
+
+test('failed migration blocks saving over the demo', () => {
+    const v1 = JSON.stringify(demoV1(load()));
+    const ctx = loadWithFailingMigration(v1);
+    assert.equal(ctx._migrationFailed, true);
+    assert.equal(ctx.savePersistedState(), false);
+    assert.equal(ctx.localStorage.getItem('utoh_state_v2'), null);
+    assert.equal(ctx.localStorage.getItem('utoh_state_v1'), v1);
+});
+
+test('retry legacy migration from tools', async () => {
+    const v1 = JSON.stringify(demoV1(load()));
+    const ctx = loadWithFailingMigration(v1);
+    ctx.migrateV1toV2 = ctx.__real;
+    ctx.renderAll = () => {};
+    ctx.setSession('u_ing_sistemas');
+    assert.match(ctx.renderTools(), /Reintentar migración desde la versión anterior/);
+    ctx.appState.companies[0].name = 'Demo en memoria';
+    await ctx.retryLegacyMigration();
+    const confirm = ctx.__swalCalls.find(c => c.method === 'fire' && c.args[0].showCancelButton);
+    assert.equal(confirm.args[0].confirmButtonColor, '#dc2626');
+    assert.equal(ctx._migrationFailed, false);
+    const saved = JSON.parse(ctx.localStorage.getItem('utoh_state_v2'));
+    assert.equal(saved.companies.length, 3);
+    assert.equal(saved.companies[0].name, 'FrioMax S.A.');
+    const before = JSON.parse(ctx.localStorage.getItem('utoh_state_v2_before_restore'));
+    assert.equal(before.companies[0].name, 'Demo en memoria');
+    assert.equal(ctx.localStorage.getItem('utoh_state_v1'), v1);
+    // Sin v1 la opción no aparece
+    const clean = load();
+    clean.setSession('u_ing_sistemas');
+    assert.doesNotMatch(clean.renderTools(), /Reintentar migración/);
+});
+
+test('validateCompanyData rejects names of companies in baja or sin_registro', () => {
+    const ctx = load();
+    ctx.appState.companies = [
+        { id: 'a', name: 'Activa', rtn: '0801-1990-100001', status: 'activa' },
+        { id: 'b', name: 'Sin Registro', rtn: '0501-1995-200002', status: 'sin_registro' },
+        { id: 'c', name: 'Dada De Baja', rtn: '0601-1995-300003', status: 'baja' }
+    ];
+    assert.match(ctx.validateCompanyData({ name: 'dada de baja', rtn: '0101-1990-000001' }), /Ya existe una empresa llamada/);
+    assert.match(ctx.validateCompanyData({ name: 'Sin Registro', rtn: '0101-1990-000001' }), /Ya existe una empresa llamada/);
+    assert.equal(ctx.validateCompanyData({ name: 'Sin Registro', rtn: '0101-1990-000001', excludeId: 'b' }), null);
+    // El RTN sigue la regla actual: el de una sin_registro no cuenta como duplicado; el de una en baja sí
+    assert.equal(ctx.validateCompanyData({ name: 'Otra', rtn: '0501-1995-200002' }), null);
+    assert.match(ctx.validateCompanyData({ name: 'Otra', rtn: '0601-1995-300003' }), /RTN/);
 });

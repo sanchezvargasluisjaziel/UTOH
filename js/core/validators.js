@@ -36,8 +36,10 @@ window.validateCompanyData = function({ name, rtn, email = '', excludeId = null 
     if (!cleanRTN) return 'El RTN es obligatorio.';
     if (!/^[0-9 -]+$/.test(cleanRTN)) return 'El RTN solo puede contener números y guiones.';
     if (!window.formatRTN(cleanRTN)) return 'El RTN debe tener 14 dígitos (formato 0000-0000-000000).';
-    const others = window.appState.companies.filter(c => c.id !== excludeId && window.COMPANY_UNIQUE_STATUSES.includes(c.status || 'activa'));
-    if (others.some(c => String(c.name || '').trim().toLowerCase() === cleanName.toLowerCase())) {
+    // El nombre no se repite con ninguna otra empresa (incluidas sin_registro y baja); RTN y correo solo con las de COMPANY_UNIQUE_STATUSES
+    const allOthers = window.appState.companies.filter(c => c.id !== excludeId);
+    const others = allOthers.filter(c => window.COMPANY_UNIQUE_STATUSES.includes(c.status || 'activa'));
+    if (allOthers.some(c => String(c.name || '').trim().toLowerCase() === cleanName.toLowerCase())) {
         return `Ya existe una empresa llamada "${cleanName}".`;
     }
     const digits = window.normalizeRTN(cleanRTN);

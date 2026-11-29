@@ -184,8 +184,14 @@ window.resolveRegistration = async function(requestId, decision, reason) {
         const at = new Date().toISOString();
         let sig;
         try {
-            sig = await window.signRecord({ folio: req.folio, requestId: req.id, decision, reason: cleanReason, username: user.username, timestamp: at });
+            // Revalidación dentro del trabajo de firma: si ya no procede, la cadena no avanza
+            sig = await window.signRecord({ folio: req.folio, requestId: req.id, decision, reason: cleanReason, username: user.username, timestamp: at }, () => {
+                if (req.status !== 'pendiente') return 'La solicitud ya no está pendiente.';
+                if (Date.parse(req.expiresAt) <= Date.now()) return 'La solicitud ya venció.';
+                return null;
+            });
         } catch (e) {
+            if (e && e.precheck) return { ok: false, error: e.message };
             return { ok: false, error: e && e.message === 'sin_crypto' ? 'sin_crypto' : 'No se pudo firmar la resolución.' };
         }
         // Sin más await: resolución, estado y guardado en el mismo tramo síncrono
@@ -216,7 +222,7 @@ window.expireRegistrationRequests = function(nowMs = Date.now()) {
         touched.add(r.companyId);
         const company = state.companies.find(c => c.id === r.companyId);
         window.logAudit(`Venció la solicitud de registro [${r.folio}] de "${company ? company.name : ''}" en "${regModuleLabel(r.module)}" (5 días sin resolución)`,
-            'Empresas', { companyId: r.companyId, module: r.module, kind: 'vencimiento' });
+            'Empresas', { companyId: r.companyId, module: r.module, kind: 'vencimiento', user: 'Sistema' });
     });
     if (count > 0) {
         touched.forEach(id => window.refreshCompanyRegistrationStatus(id));
@@ -405,15 +411,17 @@ window.resolveImportRequest = async function(impId, decision, reason) {
         const at = new Date().toISOString();
         let sig;
         try {
-            sig = await window.signRecord({ folio: imp.requestFolio, requestId: imp.id, decision, reason: cleanReason, username: user.username, timestamp: at });
+            // Revalidación (estado y cuota) dentro del trabajo de firma: si falla, la cadena no avanza
+            sig = await window.signRecord({ folio: imp.requestFolio, requestId: imp.id, decision, reason: cleanReason, username: user.username, timestamp: at }, () => {
+                if (imp.status !== 'pendiente') return 'La solicitud ya no está pendiente.';
+                return decision === 'aprobada' ? validateForApproval(imp) : null;
+            });
         } catch (e) {
+            if (e && e.precheck) return { ok: false, error: e.message };
             return { ok: false, error: e && e.message === 'sin_crypto' ? 'sin_crypto' : 'No se pudo firmar la resolución.' };
         }
-        // Sin más await: se revalida la cuota y se escribe todo en el mismo tramo síncrono
-        if (imp.status !== 'pendiente') return { ok: false, error: 'La solicitud ya no está pendiente.' };
+        // Sin más await: se escribe todo en el mismo tramo síncrono
         if (decision === 'aprobada') {
-            const err = validateForApproval(imp);
-            if (err) return { ok: false, error: err };
             imp.trackingNumber = window.generateTrackingFolio(imp.fiscalYear, imp.module);
             imp.authCode = window.generateAuthHash();
             imp.validUntil = window.authorizationValidity(imp);
@@ -461,11 +469,12 @@ window.annulImport = async function(impId, reason) {
         const at = new Date().toISOString();
         let sig;
         try {
-            sig = await window.signRecord({ folio: imp.requestFolio, requestId: imp.id, decision: 'anulada', reason: cleanReason, username: user.username, timestamp: at });
+            sig = await window.signRecord({ folio: imp.requestFolio, requestId: imp.id, decision: 'anulada', reason: cleanReason, username: user.username, timestamp: at },
+                () => (imp.status !== 'aprobada' ? 'Solo se puede anular una importación aprobada.' : null));
         } catch (e) {
+            if (e && e.precheck) return { ok: false, error: e.message };
             return { ok: false, error: e && e.message === 'sin_crypto' ? 'sin_crypto' : 'No se pudo firmar la anulación.' };
         }
-        if (imp.status !== 'aprobada') return { ok: false, error: 'Solo se puede anular una importación aprobada.' };
         imp.anulacion = { folio: imp.requestFolio, requestId: imp.id, decision: 'anulada', reason: cleanReason, by: user.username, at, signature: sig.signature, prev: sig.prev, short: sig.short };
         imp.status = 'anulada';
         window.logAudit(`Anuló la importación [${imp.trackingNumber || imp.requestFolio}] de "${imp.company}" en "${window.moduleName(imp.module)}". Motivo: ${cleanReason}. Firma ${sig.short}`,

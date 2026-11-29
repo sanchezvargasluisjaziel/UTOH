@@ -8,13 +8,7 @@ const LOGIN_MODULE_DESCRIPTIONS = {
 const LOGIN_DEMO_PASSWORD = 'Demo2026!';
 const LOGIN_INPUT_CLASS = 'w-full p-2.5 border border-slate-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500';
 
-// dd/mm/aaaa hh:mm (hora local) a partir de una fecha ISO
-window.formatDateTimeMX = function(iso) {
-    const d = new Date(iso);
-    if (isNaN(d.getTime())) return String(iso || '');
-    const p = n => String(n).padStart(2, '0');
-    return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
-};
+// formatDateTimeMX vive en js/core/helpers.js
 
 function authShell(innerHtml) {
     return `

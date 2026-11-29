@@ -22,11 +22,12 @@ window.appState = Object.assign({
             window.PERSISTED_KEYS.forEach(k => { window.appState[k] = migrated[k]; });
             window.savePersistedState();
         } catch (err) {
-            // Se queda la demo v2 en memoria, sin guardar nada; la v1 no se toca.
+            // Se queda la demo v2 en memoria y no se guarda nada mientras dure la marca; la v1 no se toca.
+            window._migrationFailed = true;
             console.warn('No se pudo migrar el estado v1; se conserva intacto:', err);
             const warn = () => {
                 if (typeof customAlert === 'function') {
-                    customAlert('No se pudieron migrar los datos anteriores', 'Los datos de la versión anterior se conservan intactos en este navegador. Mientras tanto se muestran los datos de demostración y no se guardará nada sobre ellos.');
+                    customAlert('No se pudieron migrar los datos anteriores', 'Tus datos anteriores siguen intactos en este navegador. Por ahora se muestran los datos de demostración y ningún cambio se guardará. Ing. en Sistemas puede reintentar la migración desde Herramientas.', 'warning');
                 }
             };
             if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('DOMContentLoaded', warn);
@@ -36,9 +37,9 @@ window.appState = Object.assign({
 
 // Carga los PCG oficiales (js/data/pcg-honduras.js) en el catálogo, también sobre datos ya guardados.
 // Solo llena factores vacíos: un factor capturado a mano distinto al oficial no se toca.
-(function applyOfficialPcg() {
+window.applyOfficialPcg = function(substances) {
     const pcg = window.OFFICIAL_PCG || {};
-    window.appState.substances.forEach(s => {
+    (substances || window.appState.substances || []).forEach(s => {
         const off = pcg[s.id];
         if (!off || String(s.module) !== '1') return;
         const empty = s.gwp === null || s.gwp === undefined || s.gwp === '';
@@ -50,7 +51,8 @@ window.appState = Object.assign({
             s.gwpNote = off.note;
         }
     });
-})();
+};
+window.applyOfficialPcg();
 
 
 const tabs = ['quotas', 'mod1', 'mod2', 'mod3', 'portal', 'companies', 'substances', 'years', 'audit', 'requests', 'history', 'tools'];

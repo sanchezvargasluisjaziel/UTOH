@@ -1,5 +1,5 @@
 /* Componentes de interfaz: alertas, confirmaciones, motivos y notificaciones (toast) sobre SweetAlert2.
-   Todo texto dinámico se pasa con `text:` (nunca `html:`) para que no se interprete como HTML. */
+   Todo texto dinámico se pasa con `text:` y `titleText:` (nunca `html:` ni `title:`) para que no se interprete como HTML. */
 
 const UI_COLOR_CONFIRM = '#4f46e5';
 const UI_COLOR_DANGER = '#dc2626';
@@ -14,7 +14,7 @@ window.customAlert = function(title, message, icon = 'info', customClass) {
         return Promise.resolve();
     }
     return window.Swal.fire({
-        title,
+        titleText: title,
         text: message,
         icon,
         confirmButtonText: 'Entendido',
@@ -34,7 +34,7 @@ window.customConfirm = function(title, message, onConfirm, opts = {}) {
         return Promise.resolve(finish(window.confirm(title + '\n\n' + message)));
     }
     return window.Swal.fire({
-        title,
+        titleText: title,
         text: message,
         icon: opts.icon || 'warning',
         showCancelButton: true,
@@ -61,7 +61,7 @@ window.showToast = function(msg, icon = 'success') {
             }
         });
     }
-    _toastMixin.fire({ icon, title: msg });
+    _toastMixin.fire({ icon, titleText: msg });
 };
 
 // Pide un motivo obligatorio. Devuelve Promise<string|null> (null si se cancela).
@@ -76,7 +76,7 @@ window.askReason = async function(title, { suggested = '', label = 'Motivo', con
 
     const textarea = async () => {
         const r = await window.Swal.fire({
-            title,
+            titleText: title,
             input: 'textarea',
             inputLabel: label,
             inputValue: suggested,
@@ -94,7 +94,7 @@ window.askReason = async function(title, { suggested = '', label = 'Motivo', con
     const inputOptions = {};
     [...options, UI_OTRO].forEach(o => { inputOptions[o] = o; });
     const r = await window.Swal.fire({
-        title,
+        titleText: title,
         input: 'select',
         inputLabel: label,
         inputOptions,

@@ -65,7 +65,8 @@ function historyFormatDecision(d) {
     const map = { aprobada: 'Aprobada', rechazada: 'Rechazada', anulada: 'Anulada', baja: 'Baja', reactivacion: 'Reactivación', reactivada: 'Reactivación' };
     return map[d] || String(d || '');
 }
-function historyStamp(at) { return String(at).slice(0, 16).replace('T', ' '); }
+// Fecha de una firma en hora local (dd/mm/aaaa hh:mm)
+function historyStamp(at) { return at ? window.formatDateTimeMX(at) : ''; }
 
 function historyFirmasHtml(companyId) {
     const recs = window.companySignedRecords(companyId);

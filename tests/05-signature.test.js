@@ -80,3 +80,42 @@ test('collectSignedRecords gathers from all places', () => {
     };
     assert.deepStrictEqual([...ctx.collectSignedRecords(st)].map(r => r.folio), ['a', 'b', 'c', 'd', 'e']);
 });
+
+test('signRecord precheck runs inside the queued job and rejects without advancing the chain', async () => {
+    const ctx = loadApp();
+    let calls = 0;
+    let firstDone = false;
+    const p1 = ctx.signRecord(base(1)).then(r => { firstDone = true; return r; });
+    let sawFirst = null;
+    const p2 = ctx.signRecord(base(2), () => { calls++; sawFirst = ctx.appState.signatureChain.count; return 'La solicitud ya no está pendiente.'; });
+    assert.strictEqual(calls, 0, 'precheck no corre al encolar');
+    await p1;
+    await assert.rejects(p2, err => err.name === 'Error' && err.message === 'La solicitud ya no está pendiente.' && err.precheck === true);
+    assert.strictEqual(calls, 1);
+    assert.strictEqual(sawFirst, 1, 'precheck ve la cadena después del trabajo anterior');
+    assert.ok(firstDone);
+    assert.strictEqual(ctx.appState.signatureChain.count, 1);
+    const r3 = await ctx.signRecord(base(3), () => null);
+    assert.strictEqual(ctx.appState.signatureChain.count, 2);
+    assert.strictEqual(ctx.appState.signatureChain.last, r3.signature);
+});
+
+test('resolve paths use precheck: state changed while queued does not advance the chain', async () => {
+    const ctx = loadApp(undefined, { now: Date.parse('2026-12-01T12:00:00.000Z') });
+    ctx.renderAll = () => {};
+    ctx.setSession('u_jefe');
+    const imp = ctx.appState.imports.find(i => i.status === 'aprobada');
+    // Una firma lenta delante en la cola; mientras espera, la importación deja de estar aprobada
+    let release;
+    const gate = new Promise(r => { release = r; });
+    ctx.signQueue = ctx.signQueue.then(() => gate);
+    const p = ctx.annulImport(imp.id, 'Error de captura');
+    await new Promise(r => setTimeout(r, 0));
+    imp.status = 'cancelada';
+    release();
+    const res = await p;
+    assert.strictEqual(res.ok, false);
+    assert.match(res.error, /aprobada/);
+    assert.strictEqual(ctx.appState.signatureChain.count, 0);
+    assert.strictEqual(imp.anulacion, undefined);
+});

@@ -45,7 +45,9 @@ window.loadLegacyV1State = function() {
 };
 
 // Guarda solo los datos (no la pestaña activa ni estado de la interfaz).
+// Si la migración de la v1 falló no se guarda nada: así la demo en memoria no queda encima de los datos anteriores.
 window.savePersistedState = function() {
+    if (window._migrationFailed) return false;
     try {
         const out = {};
         window.PERSISTED_KEYS.forEach(k => { out[k] = window.appState[k]; });
