@@ -31,9 +31,6 @@ function renderModule3(activeImports) {
                 <p class="text-sm text-gray-500">Medición exclusiva en Unidades de aparatos con gases regulados o no regulados.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                <button onclick="clearModuleData('3')" class="px-3 py-2 bg-white border border-red-200 hover:bg-red-50 text-red-600 rounded-lg text-xs font-bold">
-                    Vaciar Movimientos
-                </button>
                 <button onclick="openModuleImportModal('3')" class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold shadow-sm">
                     + Registrar Importación
                 </button>
@@ -162,8 +159,7 @@ function renderModule3(activeImports) {
                     <td class="p-3.5">${statusBadge(importStatus(imp), imp)}</td>
                     <td class="p-3.5 text-right whitespace-nowrap">
                         <button onclick="openReceiptById('${imp.id}')" class="text-emerald-600 hover:text-emerald-800 font-bold text-xs mr-2">Recibo/QR</button>
-                        <button onclick="openEditImportModal('${imp.id}')" class="text-indigo-600 hover:text-indigo-900 font-bold text-xs mr-2">Editar</button>
-                        <button onclick="deleteImport('${imp.id}')" class="text-red-500 hover:text-red-700 font-bold text-xs">Eliminar</button>
+                        ${renderImportActions(imp)}
                     </td>
                 </tr>
             `;

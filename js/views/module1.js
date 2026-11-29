@@ -11,7 +11,7 @@ function renderModule1(activeImports) {
 
     // Balance: una fila por cada cuota asignada en el año fiscal (las cuotas se asignan en Asignación de Cuota)
     let balanceRows = [];
-    let quotasFY = window.appState.quotas.filter(q => Number(q.year) === currentFY);
+    let quotasFY = window.appState.quotas.filter(q => Number(q.year) === currentFY && isActive(q));
     if (monitored) quotasFY = quotasFY.filter(q => q.company === monitored);
 
     quotasFY.forEach(q => {
@@ -33,9 +33,6 @@ function renderModule1(activeImports) {
             <div class="flex flex-wrap items-center gap-2">
                 <button onclick="switchTab('quotas')" class="px-3 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-lg text-xs font-bold">
                     Asignar Cuota
-                </button>
-                <button onclick="clearModuleData('1')" class="px-3 py-2 bg-white border border-red-200 hover:bg-red-50 text-red-600 rounded-lg text-xs font-bold">
-                    Vaciar Movimientos
                 </button>
                 <button onclick="openModuleImportModal('1')" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shadow-sm">
                     + Registrar Importación
@@ -101,8 +98,8 @@ function renderModule1(activeImports) {
                     <td class="p-3.5 text-right ${remCO2Class}">${fmtCO2Num(bal.remCO2)}</td>
                     <td class="p-3.5 text-right ${bal.availTM < 0 ? 'text-red-600' : 'text-emerald-700'} font-bold">${fmtNum(bal.availTM)}</td>
                     <td class="p-3.5 text-right whitespace-nowrap">
-                        <button onclick="openEditQuotaModal('${row.quotaId}')" class="px-2.5 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded font-bold text-xs mr-1.5">Editar Cuota</button>
-                        <button onclick="deleteQuota('${row.quotaId}')" class="px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded font-bold text-xs">Eliminar</button>
+                        ${window.can(window.currentUser(), 'editQuotas', '1') ? `<button onclick="openEditQuotaModal(${jsArg(row.quotaId)})" class="px-2.5 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded font-bold text-xs mr-1.5">Editar Cuota</button>
+                        <button onclick="deactivateQuota(${jsArg(row.quotaId)})" class="px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded font-bold text-xs">Dar de baja</button>` : ''}
                     </td>
                 </tr>
             `;
@@ -162,8 +159,7 @@ function renderModule1(activeImports) {
                     <td class="p-3.5">${statusBadge(importStatus(imp), imp)}</td>
                     <td class="p-3.5 text-right whitespace-nowrap">
                         <button onclick="openReceiptById('${imp.id}')" class="text-emerald-600 hover:text-emerald-800 font-bold text-xs mr-2">Recibo/QR</button>
-                        <button onclick="openEditImportModal('${imp.id}')" class="text-indigo-600 hover:text-indigo-900 font-bold text-xs mr-2">Editar</button>
-                        <button onclick="deleteImport('${imp.id}')" class="text-red-500 hover:text-red-700 font-bold text-xs">Eliminar</button>
+                        ${renderImportActions(imp)}
                     </td>
                 </tr>
             `;

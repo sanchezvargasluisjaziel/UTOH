@@ -4,7 +4,9 @@
 // 7. CATÁLOGO DE SUSTANCIAS Y EQUIPOS (MÓDULOS 1, 2 Y 3)
 // =========================================================================
 function renderSubstances() {
-    const subs = window.appState.substances;
+    const user = window.currentUser();
+    const canAdd = ['1', '2', '3'].some(m => window.can(user, 'editCatalog', m));
+    const subs = visibleByBaja(window.appState.substances, 'substances');
     let html = `
         <div class="mb-6">
             <span class="text-xs font-bold uppercase tracking-wider text-indigo-600">Arancel Centroamericano UTOH (Sin CFC)</span>
@@ -13,8 +15,8 @@ function renderSubstances() {
         </div>
         ${pendingGwpNotice(subs)}
 
-        <!-- Formulario Agregar Sustancia o Equipo -->
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5 mb-6">
+        <!-- Formulario Agregar Sustancia o Equipo (solo quien puede editar el catálogo) -->
+        ${canAdd ? `<div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5 mb-6">
             <form onsubmit="handleAddSubstance(event)" class="grid grid-cols-1 sm:grid-cols-6 gap-3 items-end">
                 <div>
                     <label class="block text-xs font-bold text-gray-700 mb-1">Nombre de Sustancia / Equipo</label>
@@ -46,9 +48,10 @@ function renderSubstances() {
                     </button>
                 </div>
             </form>
-        </div>
+        </div>` : ''}
 
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+            <div class="px-5 py-3 border-b border-gray-100 bg-gray-50 flex justify-end">${renderBajasToggle('substances')}</div>
             <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse">
                     <thead>
@@ -62,17 +65,19 @@ function renderSubstances() {
                     </thead>
                     <tbody class="divide-y divide-gray-100 text-sm">
                         ${subs.map(s => `
-                            <tr class="hover:bg-gray-50">
+                            <tr class="${bajaRowClass(s)}">
                                 <td class="p-3.5 font-bold text-gray-900">
-                                    ${escapeHtml(s.name)}
+                                    ${escapeHtml(s.name)} ${isActive(s) ? '' : bajaBadge(s)}
                                     ${s.module === '3' && s.refrigerant ? `<span class="block text-xs text-purple-600 font-normal">Refrigerante: ${escapeHtml(s.refrigerant)}</span>` : ''}
                                 </td>
                                 <td class="p-3.5 font-mono text-xs text-gray-700">${escapeHtml(s.tariff)}</td>
                                 <td class="p-3.5 text-xs font-bold">${moduleName(s.module)}</td>
                                 <td class="p-3.5 text-right text-xs">${renderGwpCell(s)}</td>
                                 <td class="p-3.5 text-right whitespace-nowrap">
-                                    <button onclick="openEditSubstanceModal('${s.id}')" class="text-indigo-600 hover:underline font-bold text-xs mr-3">Editar</button>
-                                    <button onclick="deleteSubstance('${s.id}')" class="text-red-500 hover:underline font-bold text-xs">Eliminar</button>
+                                    ${window.can(user, 'editCatalog', s.module) ? `
+                                        ${isActive(s) ? `<button onclick="openEditSubstanceModal(${jsArg(s.id)})" class="text-indigo-600 hover:underline font-bold text-xs mr-3">Editar</button>
+                                        <button onclick="deactivateSubstance(${jsArg(s.id)})" class="text-red-500 hover:underline font-bold text-xs">Dar de baja</button>`
+                                        : `<button onclick="reactivateSubstance(${jsArg(s.id)})" class="text-emerald-700 hover:underline font-bold text-xs">Reactivar</button>`}` : ''}
                                 </td>
                             </tr>
                         `).join('')}
@@ -86,6 +91,10 @@ function renderSubstances() {
 
 function handleAddSubstance(e) {
     e.preventDefault();
+    if (!window.can(window.currentUser(), 'editCatalog', document.getElementById('sub_module').value)) {
+        customAlert('Sin permiso', 'Tu rol no puede agregar elementos en esa clasificación.', 'info');
+        return;
+    }
     const name = document.getElementById('sub_name').value.trim();
     const tariff = document.getElementById('sub_tariff').value.trim();
     const module = document.getElementById('sub_module').value;

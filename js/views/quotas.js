@@ -9,15 +9,17 @@ window.assignFormModule = window.assignFormModule || '1';
 function renderQuotas() {
     const currentFY = getActiveFiscalYear();
     const monitored = getMonitoredCompanyFilter();
-    const companies = window.appState.companies;
+    const companies = window.appState.companies.filter(isActive);
+    const user = window.currentUser();
+    const canQuota = ['1', '2', '3'].some(m => window.can(user, 'editQuotas', m));
     const formMod = window.assignFormModule;
 
-    let quotasList = window.appState.quotas.filter(q => Number(q.year) === currentFY);
+    let quotasList = visibleByBaja(window.appState.quotas.filter(q => Number(q.year) === currentFY), 'quotas');
     if (monitored) quotasList = quotasList.filter(q => q.company === monitored);
 
     // Asignaciones permanentes de los apartados sin cuota y de equipos (solo registran que la empresa importa ahí)
     let assignRows = [];
-    companies.forEach(c => (c.assignments || []).forEach(a => assignRows.push({ company: c.name, module: a.module, substance: a.substance })));
+    window.appState.companies.forEach(c => visibleByBaja(c.assignments || [], 'quotas').forEach(a => assignRows.push({ company: c.name, companyId: c.id, module: a.module, substance: a.substance, obj: a })));
     if (monitored) assignRows = assignRows.filter(r => r.company === monitored);
     assignRows.sort((a, b) => a.company.localeCompare(b.company) || a.module.localeCompare(b.module) || a.substance.localeCompare(b.substance));
 
@@ -29,9 +31,7 @@ function renderQuotas() {
                 <p class="text-sm text-gray-500 mt-0.5">Indique a qué apartado va cada empresa y con qué sustancia o equipo. Solo las sustancias sujetas a cuota llevan cuota anual (TM y TCO₂eq).</p>
             </div>
             <div class="flex items-center gap-2 shrink-0">
-                <button onclick="openQuickCompanyModal()" class="px-3.5 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-lg text-xs font-bold shadow-sm whitespace-nowrap">
-                    + Agregar Empresa
-                </button>
+                ${renderBajasToggle('quotas')}
                 <button onclick="switchTab('mod1')" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shadow-sm whitespace-nowrap">
                     Ver Balance de Cuotas →
                 </button>
@@ -40,8 +40,8 @@ function renderQuotas() {
 
         ${renderGwpNotice(quotasList.map(q => q.substance))}
 
-        <!-- Formulario de asignación (una fila) -->
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5 mb-6">
+        <!-- Formulario de asignación (una fila): solo quien puede editar cuotas -->
+        ${canQuota ? `<div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5 mb-6">
             <form onsubmit="handleQuotaSubmit(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Empresa Importadora</label>
@@ -77,7 +77,7 @@ function renderQuotas() {
                 </div>
             </form>
             <p id="quota_form_hint" class="text-[11px] text-gray-500 mt-2 ${formMod === '1' ? 'hidden' : ''}">Este apartado no lleva cuota: solo se registra que la empresa importa esta sustancia o equipo.</p>
-        </div>
+        </div>` : ''}
 
         <!-- Tabla de cuotas (sujetas a cuota, por año fiscal) -->
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden mb-6">
@@ -117,8 +117,8 @@ function renderQuotas() {
             const remCO2Class = bal.remCO2 !== null && bal.remCO2 < 0 ? 'text-red-600 font-extrabold' : 'text-emerald-700 font-extrabold';
 
             html += `
-                <tr class="hover:bg-gray-50">
-                    <td class="p-3.5 font-bold text-gray-900">${escapeHtml(q.company)}</td>
+                <tr class="${bajaRowClass(q)}">
+                    <td class="p-3.5 font-bold text-gray-900">${escapeHtml(q.company)} ${isActive(q) ? '' : bajaBadge(q)}</td>
                     <td class="p-3.5 font-semibold text-indigo-700">${escapeHtml(q.substance)}</td>
                     <td class="p-3.5 font-mono text-xs text-gray-600">${escapeHtml(tariff)}</td>
                     <td class="p-3.5 text-right font-bold">${fmtNum(bal.limitTM)}</td>
@@ -130,8 +130,10 @@ function renderQuotas() {
                     <td class="p-3.5 text-right ${remCO2Class}">${fmtCO2Num(bal.remCO2)}</td>
                     <td class="p-3.5 text-right ${bal.availTM < 0 ? 'text-red-600' : 'text-emerald-700'} font-bold">${fmtNum(bal.availTM)}</td>
                     <td class="p-3.5 text-right whitespace-nowrap">
-                        <button onclick="openEditQuotaModal('${q.id}')" class="px-2.5 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded font-bold text-xs mr-1.5">Editar Cuota</button>
-                        <button onclick="deleteQuota('${q.id}')" class="px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded font-bold text-xs">Eliminar</button>
+                        ${window.can(user, 'editQuotas', '1') ? (isActive(q)
+                            ? `<button onclick="openEditQuotaModal(${jsArg(q.id)})" class="px-2.5 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded font-bold text-xs mr-1.5">Editar Cuota</button>
+                        <button onclick="deactivateQuota(${jsArg(q.id)})" class="px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded font-bold text-xs">Dar de baja</button>`
+                            : `<button onclick="reactivateQuota(${jsArg(q.id)})" class="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded font-bold text-xs">Reactivar</button>`) : ''}
                     </td>
                 </tr>
             `;
@@ -170,13 +172,15 @@ function renderQuotas() {
         assignRows.forEach(r => {
             const subObj = window.appState.substances.find(s => s.name === r.substance && String(s.module) === r.module);
             html += `
-                <tr class="hover:bg-gray-50">
-                    <td class="p-3.5 font-bold text-gray-900">${escapeHtml(r.company)}</td>
+                <tr class="${bajaRowClass(r.obj)}">
+                    <td class="p-3.5 font-bold text-gray-900">${escapeHtml(r.company)} ${isActive(r.obj) ? '' : bajaBadge(r.obj)}</td>
                     <td class="p-3.5 text-xs font-semibold ${r.module === '2' ? 'text-emerald-700' : 'text-purple-700'}">${moduleName(r.module)}</td>
                     <td class="p-3.5 font-semibold text-gray-800">${escapeHtml(r.substance)}</td>
                     <td class="p-3.5 font-mono text-xs text-gray-600">${escapeHtml(subObj ? subObj.tariff : 'S/N')}</td>
                     <td class="p-3.5 text-right whitespace-nowrap">
-                        <button onclick="removeAssignment(${jsArg(r.company)}, '${r.module}', ${jsArg(r.substance)})" class="px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded font-bold text-xs">Quitar</button>
+                        ${window.can(user, 'editQuotas', r.module) ? (isActive(r.obj)
+                            ? `<button onclick="deactivateAssignment(${jsArg(r.companyId)}, '${r.module}', ${jsArg(r.substance)})" class="px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded font-bold text-xs">Dar de baja</button>`
+                            : `<button onclick="reactivateAssignment(${jsArg(r.companyId)}, '${r.module}', ${jsArg(r.substance)})" class="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded font-bold text-xs">Reactivar</button>`) : ''}
                     </td>
                 </tr>
             `;
@@ -189,7 +193,7 @@ function renderQuotas() {
 
 // Opciones del selector de sustancia según el apartado elegido.
 function assignSubstanceOptions(mod) {
-    const subs = window.appState.substances.filter(s => String(s.module) === String(mod));
+    const subs = window.appState.substances.filter(s => String(s.module) === String(mod) && isActive(s));
     const placeholder = mod === '3' ? 'Seleccione equipo...' : 'Seleccione sustancia...';
     return `<option value="" disabled selected>${placeholder}</option>` +
         subs.map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)} (${escapeHtml(s.tariff)})</option>`).join('');
@@ -214,6 +218,10 @@ function handleQuotaSubmit(e) {
     const company = document.getElementById('quota_company').value;
     const mod = document.getElementById('quota_module').value;
     const substance = document.getElementById('quota_substance').value;
+    if (!window.can(window.currentUser(), 'editQuotas', mod)) {
+        customAlert('Sin permiso', 'Tu rol no puede asignar en ese apartado.', 'info');
+        return;
+    }
     if (mod !== '1') {
         window.saveAssignmentToDB(company, mod, substance);
         return;

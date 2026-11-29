@@ -108,7 +108,8 @@ window.onOrderDateOrCompanyChange = function() {
 
     if (mod === '1') {
         const sel1 = document.getElementById('modal_type_select_mod1');
-        const quotas = window.appState.quotas.filter(q => q.company === compName && Number(q.year) === computedFY);
+        const quotas = window.appState.quotas.filter(q => q.company === compName && Number(q.year) === computedFY && isActive(q) &&
+            isActive(window.appState.substances.find(s => s.name === q.substance && String(s.module) === '1')));
         if (quotas.length === 0) {
             sel1.innerHTML = `<option value="" disabled selected>Sin cuota asignada en AF ${computedFY}</option>`;
             document.getElementById('modal_tariff').value = '';
@@ -119,12 +120,12 @@ window.onOrderDateOrCompanyChange = function() {
         }
     } else if (mod === '2') {
         const sel2 = document.getElementById('modal_type_select_mod2');
-        const subs2 = window.appState.substances.filter(s => String(s.module) === '2');
+        const subs2 = window.appState.substances.filter(s => String(s.module) === '2' && isActive(s));
         sel2.innerHTML = subs2.map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('');
         autoFillTariffAndDetails('2');
     } else if (mod === '3') {
         const sel3 = document.getElementById('modal_type_select_mod3');
-        const subs3 = window.appState.substances.filter(s => String(s.module) === '3');
+        const subs3 = window.appState.substances.filter(s => String(s.module) === '3' && isActive(s));
         sel3.innerHTML = subs3.map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('');
         autoFillTariffAndDetails('3');
     }

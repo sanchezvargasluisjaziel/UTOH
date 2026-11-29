@@ -5,17 +5,18 @@
 // =========================================================================
 function renderYears() {
     const years = [...window.appState.fiscalYears].sort((a,b) => a.year - b.year);
+    const canYears = window.can(window.currentUser(), 'editYears');
     return `
         <div class="mb-6">
             <h2 class="text-2xl font-bold text-gray-800">Gestor de Años Fiscales (2 Ene - 31 Dic)</h2>
             <p class="text-sm text-gray-500">Agregue o edite años fiscales para el control de importaciones.</p>
         </div>
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5 mb-6 max-w-md">
+        ${canYears ? `<div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5 mb-6 max-w-md">
             <form onsubmit="handleAddYear(event)" class="flex gap-2">
                 <input type="number" id="new_fy_input" required min="2020" max="2100" placeholder="Ej. 2028" class="flex-1 p-2 border border-gray-300 rounded-lg text-sm font-bold">
                 <button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-xs font-bold hover:bg-indigo-700">+ Agregar Año</button>
             </form>
-        </div>
+        </div>` : ''}
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden max-w-xl">
             <table class="w-full text-left border-collapse">
                 <thead>
@@ -31,7 +32,7 @@ function renderYears() {
                             <td class="p-3.5 font-extrabold text-indigo-700">AF ${y.year}</td>
                             <td class="p-3.5 text-xs text-gray-600">2 de Enero ${y.year} — 31 de Diciembre ${y.year}</td>
                             <td class="p-3.5 text-right">
-                                <button onclick="openEditYearModal('${y.id}')" class="text-indigo-600 hover:underline text-xs font-bold">Editar</button>
+                                ${canYears ? `<button onclick="openEditYearModal('${y.id}')" class="text-indigo-600 hover:underline text-xs font-bold">Editar</button>` : ''}
                             </td>
                         </tr>
                     `).join('')}
@@ -43,6 +44,7 @@ function renderYears() {
 
 function handleAddYear(e) {
     e.preventDefault();
+    if (!window.can(window.currentUser(), 'editYears')) return;
     const yr = parseInt(document.getElementById('new_fy_input').value, 10);
     const error = validateYear(yr);
     if (error) {

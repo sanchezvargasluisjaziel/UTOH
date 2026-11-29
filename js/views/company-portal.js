@@ -5,7 +5,7 @@
 // =========================================================================
 function renderCompanyPortal() {
     const currentFY = getActiveFiscalYear();
-    const companies = window.appState.companies;
+    const companies = window.appState.companies.filter(isActive);
     if (companies.length === 0) {
         return `<div class="bg-white p-8 rounded-xl border text-center text-gray-500">No hay empresas registradas. Agregue una empresa primero.</div>`;
     }

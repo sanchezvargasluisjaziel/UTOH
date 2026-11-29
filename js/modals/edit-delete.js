@@ -5,7 +5,7 @@
 // =========================================================================
 // Oculta los campos extra del modal de edición (se muestran solo donde aplican).
 window.hideEditExtras = function() {
-    ['edit-modal-limitco2-container', 'edit-modal-gwp-container', 'edit-modal-rtn-container'].forEach(id => document.getElementById(id).classList.add('hidden'));
+    ['edit-modal-limitco2-container', 'edit-modal-gwp-container', 'edit-modal-rtn-container', 'edit-modal-company-container'].forEach(id => document.getElementById(id).classList.add('hidden'));
 };
 
 window.openEditQuotaModal = function(quotaId) {
@@ -30,6 +30,10 @@ window.openEditQuotaModal = function(quotaId) {
 };
 
 window.openEditCompanyModal = function(compId) {
+    if (!window.can(window.currentUser(), 'editCompanies')) {
+        customAlert('Sin permiso', 'Solo la Jefatura puede editar empresas.', 'info');
+        return;
+    }
     hideEditExtras();
     const c = window.appState.companies.find(x => x.id === compId);
     if (!c) return;
@@ -42,6 +46,11 @@ window.openEditCompanyModal = function(compId) {
     document.getElementById('edit-modal-input').value = c.name;
     document.getElementById('edit-modal-rtn-container').classList.remove('hidden');
     document.getElementById('edit-modal-rtn').value = c.rtn || '';
+    document.getElementById('edit-modal-company-container').classList.remove('hidden');
+    document.getElementById('edit-modal-legalrep').value = c.legalRep || '';
+    document.getElementById('edit-modal-email').value = c.email || '';
+    document.getElementById('edit-modal-phone').value = c.phone || '';
+    document.getElementById('edit-modal-address').value = c.address || '';
 
     document.getElementById('edit-modal-module-container').classList.add('hidden');
     document.getElementById('edit-modal-refrigerant-container').classList.add('hidden');
@@ -105,35 +114,35 @@ window.openEditYearModal = function(yearId) {
     document.getElementById('edit-modal').classList.remove('hidden');
 };
 
-window.openEditImportModal = function(impId) {
-    hideEditExtras();
-    const imp = window.appState.imports.find(x => x.id === impId);
-    if (!imp) return;
-    document.getElementById('edit-modal-id').value = imp.id;
-    document.getElementById('edit-modal-type').value = 'import';
-    document.getElementById('edit-modal-title').innerText = `Editar Importación [${imp.trackingNumber}]`;
-
-    document.getElementById('edit-modal-name-container').classList.add('hidden');
-    document.getElementById('edit-modal-module-container').classList.add('hidden');
-    document.getElementById('edit-modal-refrigerant-container').classList.add('hidden');
-
-    document.getElementById('edit-modal-limit-container').classList.remove('hidden');
-    document.getElementById('edit-modal-limit-label').innerText = imp.module === '3' ? 'Cantidad (Unidades)' : 'Cantidad (Toneladas)';
-    document.getElementById('edit-modal-limit').value = imp.qty;
-
-    document.getElementById('edit-modal-date-container').classList.remove('hidden');
-    document.getElementById('edit-modal-date').value = imp.orderDate;
-
-    document.getElementById('edit-modal').classList.remove('hidden');
-};
-
 window.closeEditModal = function() {
     document.getElementById('edit-modal').classList.add('hidden');
+};
+
+// Permiso para guardar una edición. Las importaciones no se editan (spec §6.4): se anulan y se solicitan de nuevo.
+// Una sustancia que cambia de clasificación exige permiso también sobre la nueva.
+window.canSaveEdit = function(type, id, newModule) {
+    const user = window.currentUser();
+    if (type === 'company') return window.can(user, 'editCompanies');
+    if (type === 'quota') return window.can(user, 'editQuotas', '1');
+    if (type === 'year') return window.can(user, 'editYears');
+    if (type === 'substance') {
+        const sub = window.appState.substances.find(x => x.id === id);
+        if (!sub || !window.can(user, 'editCatalog', sub.module)) return false;
+        return newModule === undefined || window.can(user, 'editCatalog', newModule);
+    }
+    return false;
 };
 
 window.saveEdit = function() {
     const id = document.getElementById('edit-modal-id').value;
     const type = document.getElementById('edit-modal-type').value;
+
+    // Quién puede editar qué (spec §5)
+    const newModule = type === 'substance' ? document.getElementById('edit-modal-module').value : undefined;
+    if (!window.canSaveEdit(type, id, newModule)) {
+        customAlert('Sin permiso', 'Tu rol no puede modificar este registro.', 'info');
+        return;
+    }
 
     if (type === 'quota') {
         const q = window.appState.quotas.find(x => x.id === id);
@@ -152,30 +161,19 @@ window.saveEdit = function() {
             showToast('Cuota actualizada correctamente');
         }
     } else if (type === 'company') {
-        const c = window.appState.companies.find(x => x.id === id);
-        if (c) {
-            const oldName = c.name;
-            const newName = document.getElementById('edit-modal-input').value.trim();
-            const newRTN = document.getElementById('edit-modal-rtn').value.trim();
-            const error = validateCompanyData({ name: newName, rtn: newRTN, excludeId: c.id });
-            if (error) {
-                customAlert('No se pudo guardar la empresa', error);
-                return;
-            }
-            c.name = newName;
-            c.rtn = formatRTN(newRTN);
-            delete c.rtnInvalid;
-
-            // Propagar cambio de nombre en cuotas, importaciones y en la empresa seleccionada (portal y vista de empresa)
-            if (oldName !== newName) {
-                window.appState.quotas.forEach(q => { if (q.company === oldName) q.company = newName; });
-                window.appState.imports.forEach(i => { if (i.company === oldName) i.company = newName; });
-                if (window.appState.selectedPortalCompany === oldName) window.appState.selectedPortalCompany = newName;
-            }
-            const renamed = oldName !== newName ? `Cambió el nombre de "${oldName}" a "${newName}". ` : '';
-            logAudit(`${renamed}Editó empresa "${newName}" (RTN ${newRTN})`, 'Empresas');
-            showToast('Empresa actualizada');
+        const r = window.updateCompany(id, {
+            name: document.getElementById('edit-modal-input').value,
+            rtn: document.getElementById('edit-modal-rtn').value,
+            legalRep: document.getElementById('edit-modal-legalrep').value,
+            email: document.getElementById('edit-modal-email').value,
+            phone: document.getElementById('edit-modal-phone').value,
+            address: document.getElementById('edit-modal-address').value
+        });
+        if (!r.ok) {
+            customAlert('No se pudo guardar la empresa', r.error);
+            return;
         }
+        showToast('Empresa actualizada');
     } else if (type === 'substance') {
         const s = window.appState.substances.find(x => x.id === id);
         if (s) {
@@ -240,27 +238,6 @@ window.saveEdit = function() {
             logAudit(`Editó Año Fiscal a ${newYear}`, 'Años Fiscales');
             showToast('Año fiscal actualizado');
         }
-    } else if (type === 'import') {
-        const imp = window.appState.imports.find(x => x.id === id);
-        if (imp) {
-            const newQty = imp.module === '3'
-                ? parseInt(document.getElementById('edit-modal-limit').value, 10)
-                : parseFloat(document.getElementById('edit-modal-limit').value);
-            const newDate = document.getElementById('edit-modal-date').value;
-            const error = validateImportData({
-                mod: imp.module, company: imp.company, substance: imp.type,
-                orderDate: newDate, arrivalDate: imp.arrivalDate, qty: newQty, excludeId: imp.id
-            });
-            if (error) {
-                customAlert('No se pudo guardar el movimiento', error);
-                return;
-            }
-            imp.qty = newQty;
-            imp.orderDate = newDate;
-            imp.fiscalYear = calculateFiscalYear(imp.orderDate);
-            logAudit(`Editó movimiento [${imp.trackingNumber}]: cantidad=${imp.qty}, fecha=${imp.orderDate}`, moduleName(imp.module));
-            showToast('Movimiento actualizado');
-        }
     }
 
     closeEditModal();
@@ -276,81 +253,78 @@ window.countSubstanceUsage = function(name, module) {
     };
 };
 
-window.deleteQuota = function(id) {
-    const quota = window.appState.quotas.find(q => q.id === id);
-    if (quota) {
-        const bal = getQuotaBalance(quota.company, quota.substance, quota.year);
-        if (bal.usedTM > 0) {
-            customAlert('No se puede eliminar la cuota', `${quota.company} ya importó ${fmtNum(bal.usedTM)} TM de ${quota.substance} en el AF ${quota.year}. Elimine primero esas importaciones.`);
+// ---- Bajas lógicas (spec §6.6): solo piden el motivo; la lógica vive en services/db.js ----
+const COMPANY_BAJA_REASONS = ['Suspensión 6 meses (Art. 79 d)', 'Cancelación definitiva (Art. 79 f)', 'A solicitud de la empresa'];
+
+// Pide el motivo y ejecuta la baja o la reactivación; avisa el resultado y vuelve a dibujar.
+async function runBaja(kind, id, reactivate, title, opts, doneMsg) {
+    if (!reactivate) {
+        const blocker = window.deactivationBlocker(kind, id);
+        if (blocker) {
+            customAlert('No se puede dar de baja', blocker);
             return;
         }
     }
-    customConfirm('Eliminar Cuota', '¿Desea eliminar este registro de cuota?', () => {
-        window.appState.quotas = window.appState.quotas.filter(q => q.id !== id);
-        window.renderAll();
-        showToast('Cuota eliminada');
-    });
+    const reason = await window.askReason(title, opts);
+    if (!reason) return;
+    const r = reactivate ? await window.reactivateEntity(kind, id, reason) : await window.deactivateEntity(kind, id, reason);
+    if (!r.ok) {
+        customAlert(reactivate ? 'No se pudo reactivar' : 'No se pudo dar de baja', r.error === 'sin_crypto' ? 'Este navegador no permite firmar en una página sin conexión segura (HTTPS o localhost).' : r.error, 'error');
+        return;
+    }
+    window.renderAll();
+    showToast(doneMsg);
+}
+
+window.deactivateQuota = function(id) {
+    const q = window.appState.quotas.find(x => x.id === id);
+    if (!q) return;
+    return runBaja('quota', id, false, `Dar de baja la cuota de ${q.company} (${q.substance})`, { label: 'Motivo de la baja', confirmText: 'Dar de baja' }, 'Cuota dada de baja');
+};
+window.reactivateQuota = function(id) {
+    return runBaja('quota', id, true, 'Reactivar cuota', { label: 'Motivo de la reactivación', confirmText: 'Reactivar' }, 'Cuota reactivada');
 };
 
-window.deleteCompany = function(id) {
+window.deactivateCompany = function(id) {
     const c = window.appState.companies.find(x => x.id === id);
     if (!c) return;
-    const nQuotas = window.appState.quotas.filter(q => q.company === c.name).length;
-    const nImports = window.appState.imports.filter(i => i.company === c.name).length;
-    const detail = (nQuotas || nImports)
-        ? ` Se eliminarán también ${nQuotas} cuota(s) y ${nImports} importación(es) asociadas.`
-        : '';
-    customConfirm('Dar de baja la empresa', `¿Desea eliminar a "${c.name}"?${detail}`, () => {
-        window.appState.companies = window.appState.companies.filter(x => x.id !== id);
-        window.appState.quotas = window.appState.quotas.filter(q => q.company !== c.name);
-        window.appState.imports = window.appState.imports.filter(i => i.company !== c.name);
-        if (window.appState.selectedPortalCompany === c.name) window.appState.selectedPortalCompany = null;
-        logAudit(`Dio de baja la empresa "${c.name}" (RTN ${c.rtn || 'sin RTN'}), con ${nQuotas} cuota(s) y ${nImports} importación(es)`, 'Empresas');
-        window.renderAll();
-        showToast('Empresa eliminada');
-    });
+    return runBaja('company', id, false, `Dar de baja a "${c.name}"`, { label: 'Motivo de la baja', confirmText: 'Dar de baja', options: COMPANY_BAJA_REASONS }, 'Empresa dada de baja');
+};
+window.reactivateCompany = function(id) {
+    const c = window.appState.companies.find(x => x.id === id);
+    if (!c) return;
+    return runBaja('company', id, true, `Reactivar a "${c.name}"`, { label: 'Motivo de la reactivación', confirmText: 'Reactivar' }, 'Empresa reactivada');
 };
 
-window.deleteSubstance = function(id) {
-    const sub = window.appState.substances.find(s => s.id === id);
-    if (sub) {
-        const usage = countSubstanceUsage(sub.name, sub.module);
-        if (usage.quotas > 0 || usage.imports > 0 || usage.assignments > 0) {
-            customAlert('No se puede eliminar', `"${sub.name}" tiene ${usage.quotas} cuota(s), ${usage.assignments} asignación(es) y ${usage.imports} importación(es) registradas. Elimínelas primero.`);
-            return;
-        }
+window.deactivateSubstance = function(id) {
+    const s = window.appState.substances.find(x => x.id === id);
+    if (!s) return;
+    return runBaja('substance', id, false, `Dar de baja "${s.name}"`, { label: 'Motivo de la baja', confirmText: 'Dar de baja' }, 'Sustancia dada de baja');
+};
+window.reactivateSubstance = function(id) {
+    return runBaja('substance', id, true, 'Reactivar sustancia o equipo', { label: 'Motivo de la reactivación', confirmText: 'Reactivar' }, 'Sustancia reactivada');
+};
+
+window.deactivateAssignment = function(companyId, module, substance) {
+    const c = window.appState.companies.find(x => x.id === companyId);
+    if (!c) return;
+    return runBaja('assignment', `${companyId}|${module}|${substance}`, false, `Dar de baja la asignación de ${c.name} (${substance})`, { label: 'Motivo de la baja', confirmText: 'Dar de baja' }, 'Asignación dada de baja');
+};
+window.reactivateAssignment = function(companyId, module, substance) {
+    return runBaja('assignment', `${companyId}|${module}|${substance}`, true, 'Reactivar asignación', { label: 'Motivo de la reactivación', confirmText: 'Reactivar' }, 'Asignación reactivada');
+};
+
+// El Jefe anula una importación aprobada con motivo (reemplaza al borrado físico).
+window.annulImportPrompt = async function(impId) {
+    const imp = window.appState.imports.find(i => i.id === impId);
+    if (!imp) return;
+    const reason = await window.askReason(`Anular la importación ${imp.trackingNumber || imp.requestFolio || ''}`.trim(), { label: 'Motivo de la anulación', confirmText: 'Anular' });
+    if (!reason) return;
+    const r = await window.annulImport(impId, reason);
+    if (!r.ok) {
+        customAlert('No se pudo anular', r.error === 'sin_crypto' ? 'Este navegador no permite firmar en una página sin conexión segura (HTTPS o localhost).' : r.error, 'error');
+        return;
     }
-    customConfirm('Eliminar Sustancia', '¿Desea eliminar este elemento del catálogo?', () => {
-        window.appState.substances = window.appState.substances.filter(s => s.id !== id);
-        window.renderAll();
-        showToast('Sustancia eliminada');
-    });
-};
-
-window.deleteImport = function(id) {
-    customConfirm('Eliminar Importación', '¿Desea eliminar este movimiento de importación?', () => {
-        window.appState.imports = window.appState.imports.filter(i => i.id !== id);
-        window.renderAll();
-        showToast('Movimiento eliminado');
-    });
-};
-
-window.clearModuleData = function(modNum) {
-    const m = String(modNum);
-    customConfirm('Vaciar movimientos', `¿Desea dejar en blanco los movimientos de "${moduleName(m)}"?${m === '1' ? ' También se borrarán sus cuotas.' : ''}`, () => {
-        window.appState.imports = window.appState.imports.filter(i => String(i.module) !== m);
-        if (m === '1') window.appState.quotas = [];
-        window.renderAll();
-        showToast(`Movimientos de "${moduleName(m)}" eliminados`);
-    });
-};
-
-window.clearAllDemoDataToBlank = function() {
-    customConfirm('Dejar el Sistema en Blanco', '¿Desea borrar las empresas, cuotas e importaciones de prueba para ingresar únicamente sus datos reales?', () => {
-        window.appState.companies = [];
-        window.appState.quotas = [];
-        window.appState.imports = [];
-        window.renderAll();
-        showToast('Sistema limpio y listo para sus empresas reales');
-    });
+    window.renderAll();
+    showToast('Importación anulada');
 };

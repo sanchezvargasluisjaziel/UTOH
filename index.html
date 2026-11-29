@@ -319,33 +319,6 @@
         </div>
     </div>
 
-    <!-- 2. MODAL RÁPIDO PARA AGREGAR EMPRESA DESDE CUALQUIER APARTADO -->
-    <div id="quick-company-modal" class="fixed inset-0 bg-gray-900 bg-opacity-60 hidden z-[60] flex items-center justify-center p-4 backdrop-blur-sm">
-        <div class="bg-white rounded-xl shadow-2xl max-w-lg w-full max-h-[88vh] flex flex-col overflow-hidden text-left">
-            <div class="px-5 py-3.5 border-b border-gray-100 flex justify-between items-center bg-gray-50 shrink-0">
-                <h3 class="text-base font-bold text-gray-900">Agregar Empresa Importadora</h3>
-                <button onclick="closeQuickCompanyModal()" class="text-gray-400 hover:text-red-500">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-                </button>
-            </div>
-            <form onsubmit="handleQuickCompanySubmit(event)" class="p-5 overflow-y-auto flex-1 space-y-3.5">
-                <div>
-                    <label class="block text-xs font-bold text-gray-700 mb-1">Nombre o Razón Social de la Empresa <span class="text-red-500">*</span></label>
-                    <input type="text" id="qc_name" required class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-sm" placeholder="Ej. Importadora de Climas S.A.">
-                </div>
-                <div>
-                    <label class="block text-xs font-bold text-gray-700 mb-1">RTN / Identificador Fiscal <span class="text-red-500">*</span></label>
-                    <input type="text" id="qc_rtn" required maxlength="30" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-sm font-mono" placeholder="Ej. 0801-1999-123456">
-                </div>
-
-                <div class="flex justify-end space-x-2 pt-2 border-t border-gray-100">
-                    <button type="button" onclick="closeQuickCompanyModal()" class="px-4 py-2 bg-white border border-gray-300 rounded-lg text-xs font-semibold text-gray-700 hover:bg-gray-50">Cancelar</button>
-                    <button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-xs font-bold hover:bg-indigo-700 shadow-sm">Guardar Empresa</button>
-                </div>
-            </form>
-        </div>
-    </div>
-
     <!-- Detalle de solicitud (bandeja de Solicitudes) -->
     <div id="request-detail-modal" class="fixed inset-0 bg-gray-900 bg-opacity-60 hidden z-[65] flex items-center justify-center p-4 backdrop-blur-sm">
         <div class="bg-white rounded-xl shadow-2xl max-w-xl w-full max-h-[88vh] flex flex-col overflow-hidden text-left">
@@ -379,6 +352,24 @@
                 <div id="edit-modal-rtn-container" class="hidden">
                     <label class="block text-xs font-bold text-gray-700 mb-1">RTN / Identificador Fiscal <span class="text-red-500">*</span></label>
                     <input type="text" id="edit-modal-rtn" maxlength="30" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-sm font-mono">
+                </div>
+                <div id="edit-modal-company-container" class="hidden space-y-3">
+                    <div>
+                        <label class="block text-xs font-bold text-gray-700 mb-1">Representante Legal</label>
+                        <input type="text" id="edit-modal-legalrep" maxlength="120" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-700 mb-1">Correo</label>
+                        <input type="email" id="edit-modal-email" maxlength="120" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-700 mb-1">Teléfono</label>
+                        <input type="text" id="edit-modal-phone" maxlength="40" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-gray-700 mb-1">Dirección</label>
+                        <input type="text" id="edit-modal-address" maxlength="200" class="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-sm">
+                    </div>
                 </div>
 
                 <!-- Campos para editar Sustancia / Equipo -->
@@ -683,7 +674,6 @@
     <script src="js/views/audit.js"></script>
     <script src="js/views/login.js"></script>
     <script src="js/views/requests.js"></script>
-    <script src="js/modals/quick-company.js"></script>
     <script src="js/modals/import-modal.js"></script>
     <script src="js/modals/edit-delete.js"></script>
     <script src="js/modals/receipt.js"></script>

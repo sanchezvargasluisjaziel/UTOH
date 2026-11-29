@@ -22,13 +22,56 @@ window.moduleName = function(mod) {
     return window.MODULE_NAMES[String(mod)] || 'Sistema';
 };
 
+// Activo = no dado de baja (bajas lógicas: `active:false` o, en empresas, `status:'baja'`).
+window.isActive = function(x) {
+    return !!x && x.active !== false && x.status !== 'baja';
+};
+
+// "Mostrar bajas" por catálogo (estado de interfaz, no se guarda).
+window.showBajas = function(cat) {
+    return !!(window.appState.showBajas && window.appState.showBajas[cat]);
+};
+window.toggleShowBajas = function(cat) {
+    if (!window.appState.showBajas) window.appState.showBajas = {};
+    window.appState.showBajas[cat] = !window.showBajas(cat);
+    window.renderAll();
+};
+window.renderBajasToggle = function(cat) {
+    return `<label class="text-xs font-bold text-gray-600 flex items-center gap-2 cursor-pointer"><input type="checkbox" ${window.showBajas(cat) ? 'checked' : ''} onchange="toggleShowBajas('${cat}')" class="rounded h-3.5 w-3.5">Mostrar bajas</label>`;
+};
+// Filtra una lista del catálogo: oculta las bajas salvo que el filtro esté activo.
+window.visibleByBaja = function(list, cat) {
+    return window.showBajas(cat) ? list : list.filter(window.isActive);
+};
+// Insignia "Baja" con el motivo en title (escapado).
+window.bajaBadge = function(x) {
+    const reason = x && x.baja && x.baja.reason ? x.baja.reason : '';
+    const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (v => String(v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'));
+    return `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-red-100 text-red-700 whitespace-nowrap"${reason ? ` title="${esc(reason)}"` : ''}>Baja</span>`;
+};
+// Clase de fila atenuada para lo dado de baja.
+window.bajaRowClass = function(x) {
+    return window.isActive(x) ? 'hover:bg-gray-50' : 'bg-gray-50 opacity-60';
+};
+
+// Botón de acción de una fila de importación: Anular (solo Jefe, solo aprobadas). No se editan (spec §6.4). Nada se borra físicamente.
+window.renderImportActions = function(imp) {
+    const user = typeof window.currentUser === 'function' ? window.currentUser() : null;
+    const id = window.jsArg(imp.id);
+    let html = '';
+    if (window.importStatus(imp) === 'aprobada' && window.can(user, 'annul', imp.module)) {
+        html += `<button onclick="annulImportPrompt(${id})" class="text-red-500 hover:text-red-700 font-bold text-xs">Anular</button>`;
+    }
+    return html;
+};
+
 // Apartados en los que participa una empresa en un año fiscal: con cuota si tiene cuotas asignadas,
 // los asignados en Asignación de Cuota (sin cuota / equipos) y cualquiera donde haya registrado importaciones.
 window.companyModules = function(companyName, fy) {
     const mods = new Set();
-    if (window.appState.quotas.some(q => q.company === companyName && Number(q.year) === Number(fy))) mods.add('1');
+    if (window.appState.quotas.some(q => q.company === companyName && Number(q.year) === Number(fy) && window.isActive(q))) mods.add('1');
     const comp = window.appState.companies.find(c => c.name === companyName);
-    ((comp && comp.assignments) || []).forEach(a => mods.add(String(a.module)));
+    ((comp && comp.assignments) || []).filter(window.isActive).forEach(a => mods.add(String(a.module)));
     window.appState.imports
         .filter(i => i.company === companyName && Number(i.fiscalYear) === Number(fy))
         .forEach(i => mods.add(String(i.module)));
@@ -41,7 +84,7 @@ window.companiesInModule = function(mod, importsList) {
     const monitored = getMonitoredCompanyFilter();
     const names = new Set(importsList.map(i => i.company));
     window.appState.companies.forEach(c => {
-        if ((c.assignments || []).some(a => a.module === String(mod))) names.add(c.name);
+        if (window.isActive(c) && (c.assignments || []).some(a => window.isActive(a) && a.module === String(mod))) names.add(c.name);
     });
     return [...names].filter(n => !monitored || n === monitored).sort((a, b) => a.localeCompare(b));
 };
@@ -49,7 +92,7 @@ window.companiesInModule = function(mod, importsList) {
 // Sustancias o equipos de una empresa en un apartado: asignados más los que importó en la lista dada.
 window.substancesOfCompanyInModule = function(companyName, mod, compImports) {
     const comp = window.appState.companies.find(c => c.name === companyName);
-    const names = new Set(((comp && comp.assignments) || []).filter(a => a.module === String(mod)).map(a => a.substance));
+    const names = new Set(((comp && comp.assignments) || []).filter(a => window.isActive(a) && a.module === String(mod)).map(a => a.substance));
     compImports.forEach(i => names.add(i.type));
     return [...names];
 };

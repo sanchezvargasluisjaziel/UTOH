@@ -83,7 +83,13 @@ window.validateImportData = function({ mod, company, substance, orderDate, arriv
     mod = String(mod);
     const comp = window.appState.companies.find(c => c.name === company);
     if (!comp) return 'Seleccione una empresa registrada.';
-    if (!window.appState.substances.some(s => s.name === substance && String(s.module) === mod)) return 'Seleccione una sustancia o equipo válido para este apartado.';
+    const subObj = window.appState.substances.find(s => s.name === substance && String(s.module) === mod);
+    if (!subObj) return 'Seleccione una sustancia o equipo válido para este apartado.';
+    // Lo nuevo no se hace con bajas; editar o aprobar lo ya registrado sí se permite
+    if (!excludeId) {
+        if (!window.isActive(comp)) return 'La empresa está dada de baja.';
+        if (!window.isActive(subObj)) return 'La sustancia o equipo está dado de baja en el catálogo.';
+    }
     if (!isValidISODate(orderDate)) return 'Capture una fecha de orden válida.';
     if (arrivalDate) {
         if (!isValidISODate(arrivalDate)) return 'La fecha de llegada no es válida.';
@@ -96,6 +102,7 @@ window.validateImportData = function({ mod, company, substance, orderDate, arriv
         const fy = calculateFiscalYear(orderDate);
         const bal = getQuotaBalance(company, substance, fy, excludeId);
         if (!bal.quota) return `${company} no tiene cuota asignada de ${substance} en el AF ${fy}.`;
+        if (!excludeId && !window.isActive(bal.quota)) return `La cuota de ${substance} para ${company} en el AF ${fy} está dada de baja.`;
         // Al solicitar se descuenta lo pendiente (cuota comprometida); al aprobar solo lo aprobado
         const availTM = checkPending ? bal.availTM : bal.remTM;
         const availCO2 = checkPending ? bal.availCO2 : bal.remCO2;
@@ -182,8 +189,14 @@ window.validateAssignmentData = function({ company, module, substance }) {
     if (!window.appState.substances.some(s => s.name === substance && String(s.module) === String(module))) {
         return String(module) === '3' ? 'Seleccione un equipo del catálogo.' : 'Seleccione una sustancia del catálogo.';
     }
-    if ((comp.assignments || []).some(a => a.module === String(module) && a.substance === substance)) {
-        return `"${company}" ya está asignada a "${substance}" en "${moduleName(module)}".`;
+    if (!window.isActive(comp)) return 'La empresa está dada de baja.';
+    const sub = window.appState.substances.find(s => s.name === substance && String(s.module) === String(module));
+    if (!window.isActive(sub)) return `"${substance}" está dada de baja en el catálogo.`;
+    const dup = (comp.assignments || []).find(a => a.module === String(module) && a.substance === substance);
+    if (dup) {
+        return window.isActive(dup)
+            ? `"${company}" ya está asignada a "${substance}" en "${moduleName(module)}".`
+            : `"${company}" tiene esa asignación dada de baja. Reactívela en lugar de crear otra.`;
     }
     return null;
 };
