@@ -6,6 +6,10 @@
 window.openReceiptById = function(impId, mode = 'both') {
     const imp = window.appState.imports.find(x => x.id === impId);
     if (!imp) return;
+    if (!imp.trackingNumber) {
+        customAlert('Sin autorización', 'La solicitud aún no tiene autorización.', 'info');
+        return;
+    }
 
     document.getElementById('rec_tracking_number').innerText = imp.trackingNumber || 'UTOH-2026-M1-000000';
     document.getElementById('rec_company').innerText = imp.company;

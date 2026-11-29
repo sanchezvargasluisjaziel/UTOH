@@ -255,3 +255,180 @@ window.pendingRequestsCount = function(user) {
     const imps = (state.imports || []).filter(i => i.status === 'pendiente' && inScope(i)).length;
     return regs + imps;
 };
+
+// =========================================================================
+// Solicitudes de importación (spec §6.4)
+// =========================================================================
+
+// Vigencia informativa (Art. 26 c): llegada (o fecha de orden) + 30 días; en el apartado 1 no pasa del 31/12 del AF.
+window.authorizationValidity = function(imp) {
+    const base = String(imp.arrivalDate || imp.orderDate || '');
+    const t = Date.parse(base + 'T00:00:00Z');
+    if (isNaN(t)) return '';
+    let out = new Date(t + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    if (String(imp.module) === '1') {
+        const cap = `${Number(imp.fiscalYear) || window.calculateFiscalYear(imp.orderDate)}-12-31`;
+        if (out > cap) out = cap;
+    }
+    return out;
+};
+
+window.submitImportRequest = function(data) {
+    const state = window.appState;
+    const d = data || {};
+    const user = window.currentUser();
+    if (!user || user.role !== 'empresa') return { ok: false, error: 'Solo las empresas pueden solicitar importaciones.' };
+    const company = state.companies.find(c => c.id === user.companyId);
+    if (!company || company.status !== 'activa') return { ok: false, error: 'Tu empresa no está activa.' };
+    const mod = String(d.module);
+    if (!REG_VALID_MODULES.includes(mod) || !window.approvedModules(company.id).includes(mod)) {
+        return { ok: false, error: 'Tu empresa no tiene aprobado este apartado.' };
+    }
+    const qty = Number(d.qty);
+    const productDescription = String(d.productDescription === undefined || d.productDescription === null ? '' : d.productDescription).trim();
+    const error = window.validateImportData({
+        mod, company: company.name, substance: d.substance, orderDate: d.orderDate, arrivalDate: d.arrivalDate, qty,
+        description: mod === '3' ? productDescription : undefined
+    });
+    if (error) return { ok: false, error };
+
+    const fiscalYear = window.calculateFiscalYear(d.orderDate);
+    if (!state.fiscalYears.some(y => Number(y.year) === fiscalYear)) {
+        state.fiscalYears.push({ id: 'fy_' + Date.now(), year: fiscalYear });
+    }
+    const extra = { ...d };
+    ['module', 'substance', 'tariff', 'qty', 'orderDate', 'arrivalDate', 'productDescription'].forEach(k => delete extra[k]);
+    const nowIso = new Date().toISOString();
+    const requestFolio = window.nextFolio(state, `SOL-IMP-${fiscalYear}-M${mod}`);
+    const label = window.currentUserLabel();
+    const imp = {
+        ...extra,
+        id: regNewId('imp_'),
+        module: mod,
+        company: company.name,
+        companyId: company.id,
+        type: d.substance,
+        tariff: d.tariff,
+        qty: mod === '3' ? parseInt(qty, 10) : qty,
+        orderDate: d.orderDate,
+        arrivalDate: d.arrivalDate || '',
+        fiscalYear,
+        productDescription: mod === '3' ? productDescription : '',
+        status: 'pendiente',
+        requestFolio,
+        requestedBy: label,
+        requestedAt: nowIso,
+        registeredBy: label,
+        registeredAt: nowIso
+    };
+    state.imports.unshift(imp);
+    window.logAudit(`Solicitó importación [${requestFolio}] en "${window.moduleName(mod)}": ${imp.qty} ${mod === '3' ? 'Unidades' : 'Ton'} de ${imp.type} para ${company.name} (AF ${fiscalYear})`,
+        window.moduleName(mod), { companyId: company.id, module: mod, kind: 'solicitud' });
+    regPersist();
+    return { ok: true, imp };
+};
+
+// Revalida contra lo aprobado (sin descontar pendientes) excluyendo la propia solicitud.
+function validateForApproval(imp) {
+    return window.validateImportData({
+        mod: imp.module, company: imp.company, substance: imp.type, orderDate: imp.orderDate, arrivalDate: imp.arrivalDate,
+        qty: parseFloat(imp.qty), description: String(imp.module) === '3' ? imp.productDescription : undefined,
+        excludeId: imp.id, checkPending: false
+    });
+}
+
+function cleanText(v) { return String(v === undefined || v === null ? '' : v).trim(); }
+
+window.resolveImportRequest = async function(impId, decision, reason) {
+    const state = window.appState;
+    const imp = state.imports.find(i => i.id === impId);
+    if (!imp) return { ok: false, error: 'No se encontró la solicitud.' };
+    const user = window.currentUser();
+    if (!window.can(user, 'decide', imp.module)) return { ok: false, error: 'No tienes permiso para resolver esta solicitud.' };
+    if (decision !== 'aprobada' && decision !== 'rechazada') return { ok: false, error: 'Decisión no válida.' };
+    if (imp._resolving) return { ok: false, error: 'La solicitud ya se está resolviendo.' };
+    if (imp.status !== 'pendiente') return { ok: false, error: 'La solicitud ya no está pendiente.' };
+    const cleanReason = cleanText(reason);
+    if (!cleanReason) return { ok: false, error: 'El motivo es obligatorio.' };
+    if (decision === 'aprobada') {
+        const err = validateForApproval(imp);
+        if (err) return { ok: false, error: err };
+    }
+
+    // Marca no enumerable: no se guarda con el estado
+    Object.defineProperty(imp, '_resolving', { value: true, configurable: true, enumerable: false, writable: true });
+    try {
+        const at = new Date().toISOString();
+        let sig;
+        try {
+            sig = await window.signRecord({ folio: imp.requestFolio, requestId: imp.id, decision, reason: cleanReason, username: user.username, timestamp: at });
+        } catch (e) {
+            return { ok: false, error: e && e.message === 'sin_crypto' ? 'sin_crypto' : 'No se pudo firmar la resolución.' };
+        }
+        // Sin más await: se revalida la cuota y se escribe todo en el mismo tramo síncrono
+        if (imp.status !== 'pendiente') return { ok: false, error: 'La solicitud ya no está pendiente.' };
+        if (decision === 'aprobada') {
+            const err = validateForApproval(imp);
+            if (err) return { ok: false, error: err };
+            imp.trackingNumber = window.generateTrackingFolio(imp.fiscalYear, imp.module);
+            imp.authCode = window.generateAuthHash();
+            imp.validUntil = window.authorizationValidity(imp);
+            imp.deliveredToAdmin = true;
+            imp.deliveredToCompany = true;
+        }
+        imp.resolution = { folio: imp.requestFolio, requestId: imp.id, decision, reason: cleanReason, by: user.username, at, signature: sig.signature, prev: sig.prev, short: sig.short };
+        imp.status = decision;
+        window.logAudit(`${decision === 'aprobada' ? 'Aprobó' : 'Rechazó'} la solicitud de importación [${imp.requestFolio}] de "${imp.company}" en "${window.moduleName(imp.module)}"${imp.trackingNumber ? ` (folio ${imp.trackingNumber})` : ''}. Motivo: ${cleanReason}. Firma ${sig.short}`,
+            window.moduleName(imp.module), { companyId: imp.companyId, module: imp.module, kind: 'resolucion' });
+        regPersist();
+        return { ok: true, imp };
+    } finally {
+        delete imp._resolving;
+    }
+};
+
+// La empresa cancela una solicitud suya pendiente.
+window.cancelImportRequest = function(impId) {
+    const imp = window.appState.imports.find(i => i.id === impId);
+    if (!imp) return { ok: false, error: 'No se encontró la solicitud.' };
+    const user = window.currentUser();
+    if (!user || user.role !== 'empresa' || user.companyId !== imp.companyId) return { ok: false, error: 'No tienes permiso para esta acción.' };
+    if (imp.status !== 'pendiente' || imp._resolving) return { ok: false, error: 'Solo se puede cancelar una solicitud pendiente.' };
+    imp.status = 'cancelada';
+    window.logAudit(`Canceló la solicitud de importación [${imp.requestFolio}] en "${window.moduleName(imp.module)}"`,
+        window.moduleName(imp.module), { companyId: imp.companyId, module: imp.module, kind: 'cancelacion' });
+    regPersist();
+    return { ok: true, imp };
+};
+
+// El Jefe anula una importación aprobada (baja lógica con motivo y firma).
+window.annulImport = async function(impId, reason) {
+    const imp = window.appState.imports.find(i => i.id === impId);
+    if (!imp) return { ok: false, error: 'No se encontró la importación.' };
+    const user = window.currentUser();
+    if (!window.can(user, 'annul', imp.module)) return { ok: false, error: 'No tienes permiso para anular.' };
+    if (imp._resolving) return { ok: false, error: 'La importación ya se está resolviendo.' };
+    if (imp.status !== 'aprobada') return { ok: false, error: 'Solo se puede anular una importación aprobada.' };
+    const cleanReason = cleanText(reason);
+    if (!cleanReason) return { ok: false, error: 'El motivo es obligatorio.' };
+
+    Object.defineProperty(imp, '_resolving', { value: true, configurable: true, enumerable: false, writable: true });
+    try {
+        const at = new Date().toISOString();
+        let sig;
+        try {
+            sig = await window.signRecord({ folio: imp.requestFolio, requestId: imp.id, decision: 'anulada', reason: cleanReason, username: user.username, timestamp: at });
+        } catch (e) {
+            return { ok: false, error: e && e.message === 'sin_crypto' ? 'sin_crypto' : 'No se pudo firmar la anulación.' };
+        }
+        if (imp.status !== 'aprobada') return { ok: false, error: 'Solo se puede anular una importación aprobada.' };
+        imp.anulacion = { folio: imp.requestFolio, requestId: imp.id, decision: 'anulada', reason: cleanReason, by: user.username, at, signature: sig.signature, prev: sig.prev, short: sig.short };
+        imp.status = 'anulada';
+        window.logAudit(`Anuló la importación [${imp.trackingNumber || imp.requestFolio}] de "${imp.company}" en "${window.moduleName(imp.module)}". Motivo: ${cleanReason}. Firma ${sig.short}`,
+            window.moduleName(imp.module), { companyId: imp.companyId, module: imp.module, kind: 'anulacion' });
+        regPersist();
+        return { ok: true, imp };
+    } finally {
+        delete imp._resolving;
+    }
+};

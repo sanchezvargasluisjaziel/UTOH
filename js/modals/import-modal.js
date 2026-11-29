@@ -1,17 +1,33 @@
-/* Modal de registro de importación por módulo. */
+/* Modal de solicitud de importación por apartado (lo usa la empresa; el Jefe resuelve). */
 
 // =========================================================================
 // 10. MODAL DE REGISTRO DE IMPORTACIÓN ESPECÍFICO POR MÓDULO
 // =========================================================================
+// Empresa en sesión y sus apartados aprobados (null si no es empresa).
+function importModalCompany() {
+    const user = window.currentUser();
+    if (!user || user.role !== 'empresa') return null;
+    const company = window.appState.companies.find(c => c.id === user.companyId);
+    return company ? { user, company, modules: window.approvedModules(company.id) } : null;
+}
+
 window.openContextImportModal = function() {
-    const tab = window.appState.activeTab;
-    if (tab === 'mod2') openModuleImportModal('2');
-    else if (tab === 'mod3') openModuleImportModal('3');
-    else openModuleImportModal('1');
+    const ctx = importModalCompany();
+    if (!ctx || ctx.modules.length === 0) {
+        customAlert('Sin apartados aprobados', 'Solo las empresas con un apartado aprobado pueden solicitar importaciones.', 'info');
+        return;
+    }
+    const m = /^mod([123])$/.exec(window.appState.activeTab || '');
+    openModuleImportModal(m && ctx.modules.includes(m[1]) ? m[1] : ctx.modules[0]);
 };
 
 window.openModuleImportModal = function(modNum) {
     const mod = String(modNum);
+    const ctx = importModalCompany();
+    if (!ctx || !ctx.modules.includes(mod)) {
+        customAlert('No disponible', 'Tu empresa no tiene aprobado este apartado.', 'error');
+        return;
+    }
     document.getElementById('modal_current_module').value = mod;
     document.getElementById('fields-mod1').classList.toggle('hidden', mod !== '1');
     document.getElementById('fields-mod2').classList.toggle('hidden', mod !== '2');
@@ -22,15 +38,15 @@ window.openModuleImportModal = function(modNum) {
     const qtyInput = document.getElementById('modal_qty');
 
     if (mod === '1') {
-        titleEl.innerText = `Registrar Importación — ${moduleName('1')}`;
+        titleEl.innerText = `Solicitar importación — ${moduleName('1')}`;
         qtyLabel.innerHTML = 'Cantidad a Importar (Toneladas) <span class="text-red-500">*</span>';
         qtyInput.step = '0.01';
     } else if (mod === '2') {
-        titleEl.innerText = `Registrar Importación — ${moduleName('2')}`;
+        titleEl.innerText = `Solicitar importación — ${moduleName('2')}`;
         qtyLabel.innerHTML = 'Cantidad a Importar (Toneladas) <span class="text-red-500">*</span>';
         qtyInput.step = '0.01';
     } else {
-        titleEl.innerText = `Registrar Importación — ${moduleName('3')}`;
+        titleEl.innerText = `Solicitar importación — ${moduleName('3')}`;
         qtyLabel.innerHTML = 'Cantidad de Aparatos (Unidades) <span class="text-red-500">*</span>';
         qtyInput.step = '1';
     }
@@ -41,12 +57,10 @@ window.openModuleImportModal = function(modNum) {
     document.getElementById('modal_qty').value = '';
     document.getElementById('modal_qty_co2_text').innerText = '';
 
-    // Cualquier empresa del catálogo puede importar; en el apartado con cuota se valida su cuota
+    // Empresa fija: la de la sesión
     const compSel = document.getElementById('modal_company');
-    const companies = window.appState.companies;
-    compSel.innerHTML = companies.length > 0
-        ? companies.map(c => `<option value="${escapeHtml(c.name)}">${escapeHtml(c.name)}</option>`).join('')
-        : `<option value="" disabled selected>Agregue primero una empresa...</option>`;
+    compSel.innerHTML = `<option value="${escapeHtml(ctx.company.name)}" selected>${escapeHtml(ctx.company.name)}</option>`;
+    compSel.disabled = true;
 
     onOrderDateOrCompanyChange();
     document.getElementById('import-modal').classList.remove('hidden');
@@ -101,7 +115,7 @@ window.autoFillTariffAndDetails = function(mod) {
         const fy = calculateFiscalYear(document.getElementById('modal_order_date').value);
         const bal = getQuotaBalance(compName, selectEl.value, fy);
         document.getElementById('mod1_quota_available_text').innerText =
-            `Cuota restante antes de esta orden: ${fmtNum(bal.remTM)} Ton (${fmtCO2(bal.remCO2)})`;
+            `Cuota disponible (descontando solicitudes pendientes): ${fmtNum(bal.availTM)} Ton (${fmtCO2(bal.availCO2)})`;
     } else if (mod === '3' && subObj && subObj.refrigerant) {
         document.getElementById('modal_contained_gas').value = subObj.refrigerant;
     }
@@ -125,59 +139,28 @@ window.updateQtyCO2Preview = function() {
 window.handleImportSubmit = function(e) {
     e.preventDefault();
     const mod = document.getElementById('modal_current_module').value;
-    const company = document.getElementById('modal_company').value;
     const orderDate = document.getElementById('modal_order_date').value;
-    const arrivalDate = document.getElementById('modal_arrival_date').value;
-    const qty = parseFloat(document.getElementById('modal_qty').value);
-    const tariff = document.getElementById('modal_tariff').value;
-    const fiscalYear = calculateFiscalYear(orderDate);
-
     const selectEl = document.getElementById(`modal_type_select_mod${mod}`);
-    const substanceOrType = selectEl ? selectEl.value : '';
-    const error = validateImportData({
-        mod, company, substance: substanceOrType, orderDate, arrivalDate, qty,
-        description: mod === '3' ? document.getElementById('modal_product_desc').value : undefined
-    });
-    if (error) {
-        customAlert('No se pudo registrar la importación', error);
+    const data = {
+        module: mod,
+        substance: selectEl ? selectEl.value : '',
+        tariff: document.getElementById('modal_tariff').value,
+        qty: parseFloat(document.getElementById('modal_qty').value),
+        orderDate,
+        arrivalDate: document.getElementById('modal_arrival_date').value
+    };
+    if (mod === '3') {
+        data.productDescription = document.getElementById('modal_product_desc').value;
+        data.contained = document.getElementById('modal_contained_gas').value;
+        data.regStatus = document.getElementById('modal_reg_status').value;
+    }
+    const res = window.submitImportRequest(data);
+    if (!res.ok) {
+        customAlert('No se pudo enviar la solicitud', res.error, 'error');
         return;
     }
-
-    // Asegurar que el año fiscal exista en la lista
-    if (!window.appState.fiscalYears.some(y => Number(y.year) === fiscalYear)) {
-        window.appState.fiscalYears.push({ id: 'fy_' + Date.now(), year: fiscalYear });
-    }
-
-    const trackingNumber = generateTrackingFolio(fiscalYear, mod);
-    const authCode = generateAuthHash();
-    const registeredBy = window.currentUserLabel();
-
-    const newImp = {
-        id: 'imp_' + Date.now(),
-        module: mod,
-        company,
-        type: substanceOrType,
-        tariff,
-        qty: mod === '3' ? parseInt(qty, 10) : qty,
-        orderDate,
-        arrivalDate,
-        fiscalYear,
-        trackingNumber,
-        authCode,
-        registeredBy,
-        registeredAt: new Date().toISOString(),
-        deliveredToAdmin: true,
-        deliveredToCompany: true,
-        productDescription: mod === '3' ? document.getElementById('modal_product_desc').value.trim() : '',
-        contained: mod === '3' ? document.getElementById('modal_contained_gas').value : '',
-        regStatus: mod === '3' ? document.getElementById('modal_reg_status').value : ''
-    };
-
-    window.appState.imports.unshift(newImp);
-    logAudit(`Registró importación [${trackingNumber}] en "${moduleName(mod)}": ${newImp.qty} ${mod === '3' ? 'Unidades' : 'Ton'} de ${substanceOrType} para ${company} (AF ${fiscalYear})`, moduleName(mod));
-
     closeModal();
-    document.getElementById('global-fiscal-year').value = fiscalYear;
+    document.getElementById('global-fiscal-year').value = res.imp.fiscalYear;
     window.renderAll();
-    openReceiptById(newImp.id, 'both');
+    showToast(`Solicitud ${res.imp.requestFolio} enviada. El Jefe UTOH la revisará.`);
 };

@@ -107,7 +107,7 @@ window.getCurrentUserLabel = function() {
 window.getReportImports = function(mod) {
     const fy = getActiveFiscalYear();
     const monitored = getMonitoredCompanyFilter();
-    let list = window.appState.imports.filter(i => String(i.module) === String(mod) && Number(i.fiscalYear) === fy);
+    let list = window.appState.imports.filter(i => String(i.module) === String(mod) && Number(i.fiscalYear) === fy && (i.status === undefined || i.status === 'aprobada'));
     if (monitored) list = list.filter(i => i.company === monitored);
     return filterByMonth(list, 'mod' + mod).slice().sort((a, b) => String(a.orderDate).localeCompare(String(b.orderDate)));
 };

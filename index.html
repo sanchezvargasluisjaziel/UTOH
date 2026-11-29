@@ -160,9 +160,9 @@
                     Importar BD
                 </button>
 
-                <!-- Botón Contextual Registrar Importación -->
+                <!-- Botón contextual Solicitar Importación -->
                 <button id="top-register-btn" onclick="openContextImportModal()" class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shadow-sm transition-colors flex items-center">
-                    + Registrar Importación
+                    + Solicitar Importación
                 </button>
 
                 <!-- Usuario en sesión, cambio rápido de demo y cierre de sesión -->
@@ -195,7 +195,7 @@
             <div class="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-indigo-900 text-white" id="modal-header-bar">
                 <div>
                     <span class="text-[10px] uppercase tracking-wider font-bold text-indigo-200 block" id="modal-module-subtitle">Registro Oficial UTOH</span>
-                    <h3 class="text-lg font-bold" id="modal-module-title">Registrar Importación</h3>
+                    <h3 class="text-lg font-bold" id="modal-module-title">Solicitar importación</h3>
                 </div>
                 <button onclick="closeModal()" class="text-indigo-200 hover:text-white">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
@@ -225,7 +225,6 @@
                 <div>
                     <div class="flex justify-between items-center mb-1">
                         <label class="block text-xs font-bold text-gray-700" id="modal_company_label">Empresa Importadora <span class="text-red-500">*</span></label>
-                        <button type="button" onclick="openQuickCompanyModal(document.getElementById('modal_current_module').value)" class="text-xs text-indigo-600 hover:underline font-bold">+ Nueva Empresa</button>
                     </div>
                     <select id="modal_company" required onchange="onOrderDateOrCompanyChange()" class="w-full p-2.5 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"></select>
                 </div>

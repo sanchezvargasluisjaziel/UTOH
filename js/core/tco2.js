@@ -40,15 +40,22 @@ window.getQuotaBalance = function(company, substance, fy, excludeImportId = null
     const imps = window.appState.imports.filter(i =>
         String(i.module) === '1' && i.company === company && i.type === substance &&
         Number(i.fiscalYear) === Number(fy) && i.id !== excludeImportId);
+    const sumQty = list => round2(list.reduce((a, i) => a + (parseFloat(i.qty) || 0), 0));
+    // Aprobadas (o sin status, por compatibilidad) consumen cuota; las pendientes la comprometen.
+    const usedTM = sumQty(imps.filter(i => i.status === undefined || i.status === 'aprobada'));
+    const pendingTM = sumQty(imps.filter(i => i.status === 'pendiente'));
     const limitTM = q ? (Number(q.limit) || 0) : 0;
     const limitCO2 = q ? getQuotaCO2Limit(q) : null;
-    const usedTM = round2(imps.reduce((a, i) => a + (parseFloat(i.qty) || 0), 0));
-    const usedCO2 = getGwp(substance) === null ? null : calcCO2(usedTM, substance);
+    const hasGwp = getGwp(substance) !== null;
+    const usedCO2 = hasGwp ? calcCO2(usedTM, substance) : null;
+    const pendingCO2 = hasGwp ? calcCO2(pendingTM, substance) : null;
+    const noCO2 = limitCO2 === null || usedCO2 === null;
     return {
         quota: q || null,
-        limitTM, usedTM, remTM: round2(limitTM - usedTM),
-        limitCO2, usedCO2,
-        remCO2: (limitCO2 === null || usedCO2 === null) ? null : round2(limitCO2 - usedCO2)
+        limitTM, usedTM, pendingTM, remTM: round2(limitTM - usedTM), availTM: round2(limitTM - usedTM - pendingTM),
+        limitCO2, usedCO2, pendingCO2,
+        remCO2: noCO2 ? null : round2(limitCO2 - usedCO2),
+        availCO2: (noCO2 || pendingCO2 === null) ? null : round2(limitCO2 - usedCO2 - pendingCO2)
     };
 };
 

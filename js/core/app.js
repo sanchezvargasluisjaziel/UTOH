@@ -153,22 +153,13 @@ function updateTopRegisterButton() {
     const btn = document.getElementById('top-register-btn');
     if (!btn) return;
     const user = window.currentUser();
-    const canRequest = !!user && window.userModules(user).some(m => window.can(user, 'requestImport', m));
+    // Solo la empresa solicita, y con al menos un apartado aprobado
+    const canRequest = !!user && user.role === 'empresa' && window.userModules(user).some(m => window.can(user, 'requestImport', m));
     btn.style.display = canRequest ? '' : 'none';
+    btn.innerText = '+ Solicitar Importación';
     const tab = window.appState.activeTab;
-    if (tab === 'mod1') {
-        btn.innerText = '+ Registrar Importación';
-        btn.className = 'px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shadow-sm transition-colors flex items-center';
-    } else if (tab === 'mod2') {
-        btn.innerText = '+ Registrar Importación';
-        btn.className = 'px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold shadow-sm transition-colors flex items-center';
-    } else if (tab === 'mod3') {
-        btn.innerText = '+ Registrar Importación';
-        btn.className = 'px-3.5 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-xs font-bold shadow-sm transition-colors flex items-center';
-    } else {
-        btn.innerText = '+ Registrar Importación';
-        btn.className = 'px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shadow-sm transition-colors flex items-center';
-    }
+    const color = tab === 'mod2' ? 'emerald' : (tab === 'mod3' ? 'purple' : 'indigo');
+    btn.className = `px-3.5 py-1.5 bg-${color}-600 hover:bg-${color}-700 text-white rounded-lg text-xs font-bold shadow-sm transition-colors flex items-center`;
 }
 
 function switchTab(tabId) {
