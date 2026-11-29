@@ -26,8 +26,11 @@ const DEFAULT_FILES = [
     'js/core/ui.js',
     'js/services/db.js',
     'js/services/requests.js',
+    'js/services/export-xlsx.js',
     'js/views/requests.js',
-    'js/views/history.js'
+    'js/views/history.js',
+    'js/views/tools.js',
+    'js/modals/import-db.js'
 ];
 
 function memoryStorage(initial) {

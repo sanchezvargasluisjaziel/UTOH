@@ -93,6 +93,9 @@ function updateShellForUser(user) {
     const resetBtn = document.getElementById('sidebar-reset-btn');
     if (resetBtn) resetBtn.style.display = window.can(user, 'techTools') ? '' : 'none';
 
+    const exportBtn = document.getElementById('top-export-btn');
+    if (exportBtn) exportBtn.style.display = window.can(user, 'export') ? '' : 'none';
+
     const nameEl = document.getElementById('top-user-name');
     const roleEl = document.getElementById('top-user-role');
     if (nameEl) nameEl.textContent = user.username;

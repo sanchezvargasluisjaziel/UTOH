@@ -167,6 +167,7 @@ test('reset with v1 present gives demo v2 and marker clears on first save', () =
     const first = load({ localStorage: { utoh_state_v1: v1 } });
     first.customConfirm = (t, m, cb) => cb();
     first.location = { reload() {} };
+    first.setSession('u_ing_sistemas');
     first.resetToDemoData();
     assert.equal(first.localStorage.getItem('utoh_state_v2'), null);
     assert.equal(first.localStorage.getItem('utoh_demo_reset'), '1');

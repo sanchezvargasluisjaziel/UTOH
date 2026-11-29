@@ -13,6 +13,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
     <!-- SweetAlert2: diálogos y notificaciones -->
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
     <link rel="stylesheet" href="css/styles.css">
 </head>
 <body class="h-screen flex flex-col overflow-hidden text-slate-800">
@@ -155,10 +156,10 @@
                     Verificar Folio / QR
                 </button>
 
-                <!-- Botón Importar BD -->
-                <button onclick="openImportDBModal()" class="px-3 py-1.5 bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 rounded-lg text-xs font-semibold flex items-center transition-colors">
-                    <svg class="w-4 h-4 mr-1 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
-                    Importar BD
+                <!-- Exportar a Excel (se muestra según permisos) -->
+                <button id="top-export-btn" onclick="exportToExcel()" style="display:none" class="px-3 py-1.5 bg-white hover:bg-gray-50 text-gray-700 border border-gray-300 rounded-lg text-xs font-semibold flex items-center transition-colors">
+                    <svg class="w-4 h-4 mr-1 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                    Exportar a Excel
                 </button>
 
                 <!-- Botón contextual Solicitar Importación -->
@@ -625,10 +626,10 @@
     <div id="import-db-modal" class="fixed inset-0 bg-gray-900 bg-opacity-60 hidden z-[70] flex items-center justify-center p-4 backdrop-blur-sm">
         <div class="bg-white rounded-xl shadow-2xl max-w-lg w-full p-6 text-left space-y-4">
             <div class="flex justify-between items-center border-b pb-3">
-                <h3 class="text-lg font-bold text-gray-900">Cargar / Sincronizar Base de Datos Real</h3>
+                <h3 class="text-lg font-bold text-gray-900">Cargar respaldo (JSON)</h3>
                 <button onclick="closeImportDBModal()" class="text-gray-400 hover:text-red-500">✕</button>
             </div>
-            <p class="text-xs text-gray-600">Suba un archivo JSON con sus empresas, cuotas o registros de importación reales, o restaure el listado oficial UTOH.</p>
+            <p class="text-xs text-gray-600">Suba un respaldo en formato JSON (versión actual o anterior) para reemplazar los datos, o restaure el listado oficial UTOH.</p>
             <input type="file" id="db_file_input" accept=".json" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-gray-50">
             <div class="flex flex-wrap justify-between items-center gap-2 pt-3 border-t">
                 <button type="button" onclick="restoreUTOHCatalog()" class="px-3 py-2 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-bold hover:bg-emerald-100">
@@ -663,6 +664,7 @@
     <script src="js/core/ui.js"></script>
     <script src="js/services/db.js"></script>
     <script src="js/services/requests.js"></script>
+    <script src="js/services/export-xlsx.js"></script>
     <script src="js/views/quotas.js"></script>
     <script src="js/views/module1.js"></script>
     <script src="js/views/module2.js"></script>
@@ -675,6 +677,7 @@
     <script src="js/views/login.js"></script>
     <script src="js/views/requests.js"></script>
     <script src="js/views/history.js"></script>
+    <script src="js/views/tools.js"></script>
     <script src="js/modals/import-modal.js"></script>
     <script src="js/modals/edit-delete.js"></script>
     <script src="js/modals/receipt.js"></script>

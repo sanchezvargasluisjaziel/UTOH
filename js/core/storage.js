@@ -64,6 +64,10 @@ window.savePersistedState = function() {
 
 // Borra lo guardado y recarga con los datos de demostración.
 window.resetToDemoData = function() {
+    if (typeof window.can === 'function' && !window.can(window.currentUser(), 'techTools')) {
+        customAlert('Sin permiso', 'Solo Ing. en Sistemas puede restaurar los datos de demostración.', 'warning');
+        return;
+    }
     customConfirm('Restaurar datos de demostración', 'Se perderán todos los datos actuales y se cargarán de nuevo los datos de ejemplo. ¿Continuar?', () => {
         // Solo se borra la v2 (la v1 queda de respaldo); la marca evita volver a migrarla.
         try {
@@ -71,5 +75,5 @@ window.resetToDemoData = function() {
             localStorage.setItem(window.DEMO_RESET_KEY, '1');
         } catch (err) { /* sin acceso a localStorage */ }
         location.reload();
-    });
+    }, { danger: true, confirmText: 'Restaurar' });
 };

@@ -1,4 +1,4 @@
-/* Importación de base de datos real (JSON). */
+/* Cargar respaldo (JSON): acepta un respaldo v2 o uno v1 (que se migra). Solo Ing. en Sistemas. */
 
 window.MAX_DB_FILE_BYTES = 2 * 1024 * 1024;
 window.MAX_DB_RECORDS = 50000;
@@ -12,14 +12,21 @@ window.closeImportDBModal = function() {
 };
 
 window.restoreUTOHCatalog = function() {
-    window.appState.substances = [...window.OFFICIAL_UTOH_SUBSTANCES];
+    if (!window.can(window.currentUser(), 'techTools')) {
+        customAlert('Sin permiso', 'Solo Ing. en Sistemas puede restaurar el catálogo.', 'warning');
+        return;
+    }
+    window.appState.substances = JSON.parse(JSON.stringify(window.OFFICIAL_UTOH_SUBSTANCES));
+    window.logAudit('Restauró el catálogo oficial UTOH', 'Sistema', { kind: 'respaldo' });
+    window.savePersistedState();
     window.renderAll();
     closeImportDBModal();
     showToast('Catálogo oficial UTOH restaurado');
 };
 
 // Revisa la forma de cada registro del archivo antes de tocar el estado. Devuelve un mensaje o null.
-window.validateDatabasePayload = function(data) {
+window.validateDatabasePayload = function(data, opts) {
+    opts = opts || {};
     if (!data || typeof data !== 'object' || Array.isArray(data)) return 'El archivo debe contener un objeto JSON con "companies", "quotas" y/o "imports".';
     const keys = ['companies', 'quotas', 'imports'].filter(k => data[k] !== undefined);
     if (keys.length === 0) return 'El archivo no contiene "companies", "quotas" ni "imports".';
@@ -41,7 +48,7 @@ window.validateDatabasePayload = function(data) {
         if (!isStr(c.name) || c.name.trim().length > 120) return `${at}: "name" faltante o demasiado largo.`;
         if (names.has(c.name.trim().toLowerCase())) return `${at}: la empresa "${c.name}" está repetida.`;
         names.add(c.name.trim().toLowerCase());
-        if (c.rtn !== undefined && (typeof c.rtn !== 'string' || c.rtn.length > 30)) return `${at}: "rtn" no es válido.`;
+        if (c.rtn !== undefined && c.rtn !== null && typeof c.rtn !== 'string') return `${at}: "rtn" no es válido.`;
         if (c.assignments !== undefined && (!Array.isArray(c.assignments) || c.assignments.some(x => !x || !['2', '3'].includes(String(x.module)) || typeof x.substance !== 'string' || x.substance.length > 200))) return `${at}: "assignments" debe ser una lista de {module: "2"|"3", substance}.`;
     }
     const companyNames = new Set(companies.map(c => c.name));
@@ -65,12 +72,116 @@ window.validateDatabasePayload = function(data) {
         if (!isNum(m.qty) || m.qty <= 0) return `${at}: "qty" debe ser un número mayor a cero.`;
         if (!isValidISODate(m.orderDate)) return `${at}: "orderDate" debe tener el formato AAAA-MM-DD.`;
         if (!Number.isInteger(m.fiscalYear)) return `${at}: "fiscalYear" no es válido.`;
-        if (!isStr(m.trackingNumber)) return `${at}: falta "trackingNumber".`;
+        if (!opts.v2 && !isStr(m.trackingNumber)) return `${at}: falta "trackingNumber".`;
     }
     return null;
 };
 
+// ¿El archivo tiene la forma del estado v2 (guardado actual)?
+window.isV2BackupPayload = function(data) {
+    return !!data && typeof data === 'object' && !Array.isArray(data) &&
+        ['users', 'registrationRequests', 'counters', 'signatureChain'].some(k => data[k] !== undefined);
+};
+
+// Valida un respaldo v2: arreglos y objetos como en PERSISTED_KEYS y los mismos límites. Devuelve mensaje o null.
+window.validateV2Backup = function(data) {
+    for (const k of window.PERSISTED_KEYS) {
+        if (data[k] === undefined) return `Falta "${k}" en el respaldo.`;
+        if (window.PERSISTED_OBJECT_KEYS.includes(k)) {
+            if (!data[k] || typeof data[k] !== 'object' || Array.isArray(data[k])) return `"${k}" debe ser un objeto.`;
+        } else {
+            if (!Array.isArray(data[k])) return `"${k}" debe ser una lista.`;
+            if (data[k].length > window.MAX_DB_RECORDS) return `"${k}" excede el máximo de ${window.MAX_DB_RECORDS} registros.`;
+            if (data[k].some(x => !x || typeof x !== 'object' || Array.isArray(x))) return `"${k}" contiene un registro que no es un objeto.`;
+        }
+    }
+    return null;
+};
+
+// Usuarios del respaldo: id, usuario y rol válidos; al menos un ing y un jefe activos.
+function validateBackupUsers(users) {
+    const ids = new Set();
+    for (const [i, u] of users.entries()) {
+        if (typeof u.id !== 'string' || !u.id || ids.has(u.id)) return `users[${i}]: "id" faltante o repetido.`;
+        ids.add(u.id);
+        if (typeof u.username !== 'string' || !u.username.trim()) return `users[${i}]: falta "username".`;
+        if (typeof u.role !== 'string' || !Object.prototype.hasOwnProperty.call(window.ROLE_LABELS, u.role)) return `users[${i}]: "role" no es válido.`;
+    }
+    for (const role of ['ing', 'jefe']) {
+        if (!users.some(u => u.role === role && u.active !== false)) return `El respaldo debe incluir al menos un usuario activo con rol "${role}".`;
+    }
+    return null;
+}
+
+// Marca las empresas con RTN inválido (no rechaza el archivo) y asegura los años fiscales usados.
+function prepareBackupState(st) {
+    st.companies.forEach(c => {
+        const f = c.rtn ? window.formatRTN(c.rtn) : null;
+        if (f) { c.rtn = f; delete c.rtnInvalid; } else c.rtnInvalid = true;
+    });
+    [...st.quotas.map(q => q.year), ...st.imports.map(i => i.fiscalYear)].forEach(y => {
+        if (y !== undefined && y !== null && !st.fiscalYears.some(fy => Number(fy.year) === Number(y))) {
+            st.fiscalYears.push({ id: 'fy_' + y, year: Number(y) });
+        }
+    });
+    return st;
+}
+
+// Convierte el contenido del archivo en un estado listo para aplicar: { error } o { state, version }.
+window.buildStateFromBackup = function(data) {
+    if (window.isV2BackupPayload(data)) {
+        const error = window.validateV2Backup(data);
+        if (error) return { error };
+        const dbError = window.validateDatabasePayload({ companies: data.companies, quotas: data.quotas, imports: data.imports }, { v2: true });
+        if (dbError) return { error: dbError };
+        const userError = validateBackupUsers(data.users);
+        if (userError) return { error: userError };
+        const st = {};
+        window.PERSISTED_KEYS.forEach(k => { st[k] = JSON.parse(JSON.stringify(data[k])); });
+        return { state: prepareBackupState(st), version: 2 };
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data) || !['companies', 'quotas', 'imports'].every(k => Array.isArray(data[k]))) {
+        return { error: 'El respaldo está incompleto: debe incluir las listas "companies", "quotas" e "imports".' };
+    }
+    const error = window.validateDatabasePayload(data);
+    if (error) return { error };
+    const cur = window.appState;
+    const copy = v => JSON.parse(JSON.stringify(v));
+    const v1 = {
+        companies: copy(data.companies),
+        substances: Array.isArray(data.substances) ? copy(data.substances) : copy(cur.substances),
+        fiscalYears: Array.isArray(data.fiscalYears) ? copy(data.fiscalYears) : copy(cur.fiscalYears),
+        quotas: copy(data.quotas),
+        imports: copy(data.imports),
+        auditLogs: Array.isArray(data.auditLogs) ? copy(data.auditLogs) : []
+    };
+    const migrated = window.migrateV1toV2(v1);
+    const st = {};
+    window.PERSISTED_KEYS.forEach(k => { st[k] = migrated[k]; });
+    return { state: prepareBackupState(st), version: 1 };
+};
+
+// Reemplaza el estado, guarda y deja constancia en la bitácora.
+window.applyBackupState = function(st, version) {
+    // Copia del estado actual por si el respaldo no era el correcto (nunca se toca utoh_state_v1)
+    try {
+        const prev = {};
+        window.PERSISTED_KEYS.forEach(k => { prev[k] = window.appState[k]; });
+        localStorage.setItem('utoh_state_v2_before_restore', JSON.stringify(prev));
+    } catch (e) { /* sin acceso a localStorage */ }
+    window.PERSISTED_KEYS.forEach(k => { window.appState[k] = st[k]; });
+    window.logAudit(`Cargó un respaldo JSON (versión ${version === 2 ? 'actual' : 'anterior, migrado'})`, 'Sistema', { kind: 'respaldo' });
+    window.savePersistedState();
+    // Si la sesión ya no existe en el respaldo, se vuelve a la pantalla de inicio de sesión
+    if (!window.currentUser() && typeof window.logout === 'function') window.logout();
+    window.renderAll();
+};
+
 window.processRealDatabaseUpload = function() {
+    if (!window.can(window.currentUser(), 'techTools')) {
+        customAlert('Sin permiso', 'Solo Ing. en Sistemas puede cargar un respaldo.', 'warning');
+        return;
+    }
     const fileInput = document.getElementById('db_file_input');
     if (!fileInput.files || fileInput.files.length === 0) {
         customAlert('Atención', 'Seleccione un archivo .json primero.');
@@ -97,27 +208,18 @@ window.processRealDatabaseUpload = function() {
             customAlert('Error de formato', 'El archivo no es un JSON válido.');
             return;
         }
-        const error = validateDatabasePayload(data);
-        if (error) {
-            customAlert('Archivo no válido', error);
+        const built = window.buildStateFromBackup(data);
+        if (built.error) {
+            customAlert('Archivo no válido', built.error);
             return;
         }
-        customConfirm('Reemplazar datos', 'Las empresas, cuotas e importaciones incluidas en el archivo reemplazarán a las actuales. ¿Continuar?', () => {
-            if (Array.isArray(data.companies)) window.appState.companies = data.companies;
-            if (Array.isArray(data.quotas)) window.appState.quotas = data.quotas;
-            if (Array.isArray(data.imports)) window.appState.imports = data.imports;
-            // Asegurar que existan los años fiscales usados por los datos cargados
-            [...window.appState.quotas.map(q => q.year), ...window.appState.imports.map(i => i.fiscalYear)].forEach(y => {
-                if (!window.appState.fiscalYears.some(fy => Number(fy.year) === Number(y))) {
-                    window.appState.fiscalYears.push({ id: 'fy_' + y, year: Number(y) });
-                }
-            });
-            logAudit('Cargó una base de datos desde archivo JSON', 'Sistema');
-            window.renderAll();
+        customConfirm('Reemplazar datos', 'Los datos actuales serán reemplazados por los del respaldo. Se guardará una copia del estado actual en este navegador. ¿Continuar?', () => {
+            if (!window.can(window.currentUser(), 'techTools')) return;
+            window.applyBackupState(built.state, built.version);
             closeImportDBModal();
             fileInput.value = '';
-            showToast('Base de datos cargada con éxito');
-        });
+            showToast('Respaldo cargado con éxito');
+        }, { danger: true, confirmText: 'Reemplazar' });
     };
     reader.readAsText(file);
 };
