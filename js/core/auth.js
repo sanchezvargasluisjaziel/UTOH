@@ -70,6 +70,10 @@ window.login = async function(identifier, password) {
         return { ok: false, reason: 'inactivo' };
     }
 
+    // En memoria a propósito: solo sirve para los avisos de esta pestaña
+    window.previousLoginAt = window.previousLoginAt || {};
+    delete window.appState.inboxFilter; // el filtro de la bandeja no pasa de un usuario a otro
+    window.previousLoginAt[user.id] = user.lastLoginAt || null;
     user.lastLoginAt = new Date().toISOString();
     window.setSession(user.id);
     if (user.role === 'empresa') window.logAudit('Inició sesión', 'Empresas', { companyId: user.companyId, kind: 'sesion' });
@@ -81,6 +85,11 @@ window.login = async function(identifier, password) {
 window.switchDemoUser = function(userId) {
     const user = (window.appState.users || []).find(u => u.id === userId && u.active !== false);
     if (!user) return false;
+    // En memoria a propósito: solo sirve para los avisos de esta pestaña
+    window.previousLoginAt = window.previousLoginAt || {};
+    delete window.appState.inboxFilter; // el filtro de la bandeja no pasa de un usuario a otro
+    window.previousLoginAt[user.id] = user.lastLoginAt || null;
+    user.lastLoginAt = new Date().toISOString();
     window.setSession(user.id);
     window.logAudit('Cambio de usuario (demo)', 'Sistema', user.role === 'empresa' ? { companyId: user.companyId, kind: 'sesion' } : {});
     persistQuiet();

@@ -49,6 +49,7 @@
                 <button onclick="switchTab('requests')" id="tab-requests" class="tab-inactive flex items-center px-6 py-3 text-left w-full transition-colors duration-150 font-medium text-sm">
                     <svg class="w-5 h-5 mr-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>
                     Solicitudes
+                    <span id="tab-requests-badge" class="hidden ml-auto bg-red-600 text-white text-[10px] font-bold rounded-full px-1.5 py-0.5 min-w-[1.25rem] text-center"></span>
                 </button>
 
                 <button onclick="switchTab('quotas')" id="tab-quotas" class="tab-active flex items-center px-6 py-3 text-left w-full transition-colors duration-150 font-medium text-sm">
@@ -342,6 +343,18 @@
                     <button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-xs font-bold hover:bg-indigo-700 shadow-sm">Guardar Empresa</button>
                 </div>
             </form>
+        </div>
+    </div>
+
+    <!-- Detalle de solicitud (bandeja de Solicitudes) -->
+    <div id="request-detail-modal" class="fixed inset-0 bg-gray-900 bg-opacity-60 hidden z-[65] flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white rounded-xl shadow-2xl max-w-xl w-full max-h-[88vh] flex flex-col overflow-hidden text-left">
+            <div class="px-5 py-3.5 border-b border-gray-100 flex justify-between items-center bg-gray-50 shrink-0">
+                <h3 class="text-base font-bold text-gray-900" id="request-detail-title">Solicitud</h3>
+                <button type="button" onclick="closeRequestDetail()" class="text-gray-400 hover:text-red-500">✕</button>
+            </div>
+            <div class="p-5 overflow-y-auto flex-1 space-y-4" id="request-detail-body"></div>
+            <div class="px-5 py-3 border-t border-gray-100 flex justify-end space-x-2 shrink-0" id="request-detail-actions"></div>
         </div>
     </div>
 
@@ -665,6 +678,7 @@
     <script src="js/views/years.js"></script>
     <script src="js/views/audit.js"></script>
     <script src="js/views/login.js"></script>
+    <script src="js/views/requests.js"></script>
     <script src="js/modals/quick-company.js"></script>
     <script src="js/modals/import-modal.js"></script>
     <script src="js/modals/edit-delete.js"></script>

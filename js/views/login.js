@@ -163,6 +163,7 @@ window.handleLoginSubmit = async function(e) {
         }
         window.appState.activeTab = window.landingTab(res.user);
         window.renderAll();
+        if (typeof window.notifyOnLogin === 'function') window.notifyOnLogin(res.user);
     } finally {
         if (btn) btn.disabled = false;
     }

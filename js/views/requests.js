@@ -1,0 +1,339 @@
+/* Bandeja de solicitudes (spec §6.8). Los ayudantes de arriba no tocan el DOM y se prueban en Node. */
+
+// ------------------------------------------------------------------ ayudantes sin DOM
+
+const REQ_STATUS_LABEL = { pendiente: 'Pendiente', aprobada: 'Aprobada', rechazada: 'Rechazada', vencida: 'Vencida', cancelada: 'Cancelada', anulada: 'Anulada' };
+const REQ_STATUS_CLASS = {
+    pendiente: 'bg-amber-100 text-amber-800', aprobada: 'bg-emerald-100 text-emerald-800', rechazada: 'bg-red-100 text-red-800',
+    vencida: 'bg-gray-200 text-gray-700', cancelada: 'bg-gray-200 text-gray-700', anulada: 'bg-gray-200 text-gray-700'
+};
+
+// Apartado visible para el usuario: null = todos, '1'|'2'|'3' = solo ese, false = ninguno.
+function inboxScope(user) {
+    if (!user) return false;
+    if (user.role === 'jefe') return null;
+    if (window.ROLE_MODULE && window.ROLE_MODULE[user.role]) return window.ROLE_MODULE[user.role];
+    return false;
+}
+
+// Solicitudes de la bandeja para el usuario, más recientes primero.
+window.listInboxItems = function(user, { kind, module, status } = {}) {
+    const scope = inboxScope(user);
+    if (scope === false) return [];
+    const state = window.appState;
+    const now = Date.now();
+    const items = [];
+    const okModule = m => (scope === null || String(m) === scope) && (!module || String(m) === String(module));
+    const okStatus = s => !status || status === 'todas' || s === status;
+    if (!kind || kind === 'registro') {
+        (state.registrationRequests || []).forEach(r => {
+            if (!okModule(r.module) || !okStatus(r.status)) return;
+            const c = state.companies.find(x => x.id === r.companyId);
+            const item = { kind: 'registro', id: r.id, folio: r.folio, companyName: c ? c.name : '(empresa no encontrada)', module: String(r.module), status: r.status, createdAt: r.createdAt, expiresAt: r.expiresAt };
+            if (r.status === 'pendiente') item.remainingMs = Date.parse(r.expiresAt) - now;
+            items.push(item);
+        });
+    }
+    if (!kind || kind === 'importacion') {
+        (state.imports || []).forEach(i => {
+            // Los movimientos anteriores sin estado no son solicitudes
+            if (!i.status || !okModule(i.module) || !okStatus(i.status)) return;
+            items.push({ kind: 'importacion', id: i.id, folio: i.requestFolio || '', companyName: i.company || '', module: String(i.module), status: i.status, createdAt: i.requestedAt || i.orderDate || '' });
+        });
+    }
+    return items.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+};
+
+// '3 d 4 h', 'menos de 1 h' o 'vencida'.
+window.formatRemaining = function(ms) {
+    if (!(ms > 0)) return 'vencida';
+    const hours = Math.floor(ms / 3600000);
+    if (hours < 1) return 'menos de 1 h';
+    const d = Math.floor(hours / 24);
+    return `${d} d ${hours % 24} h`;
+};
+
+// Reglas que se revisan al aprobar una importación: [{ label, ok }]
+window.importRuleChecks = function(imp) {
+    const state = window.appState;
+    const mod = String(imp.module);
+    const checks = [];
+    const company = state.companies.find(c => c.id === imp.companyId) || state.companies.find(c => c.name === imp.company);
+    checks.push({ label: 'Empresa activa', ok: !!company && company.status === 'activa' });
+    const approved = company && typeof window.approvedModules === 'function' ? window.approvedModules(company.id) : [];
+    checks.push({ label: 'Apartado aprobado para la empresa', ok: approved.map(String).includes(mod) });
+    if (mod === '1') {
+        // Con checkPending:false y sin contar esta solicitud: refleja lo que pasaría al aprobar
+        const err = window.validateImportData({
+            mod, company: imp.company, substance: imp.type, orderDate: imp.orderDate, arrivalDate: imp.arrivalDate,
+            qty: parseFloat(imp.qty), excludeId: imp.id, checkPending: false
+        });
+        checks.push({ label: err ? `Cuota disponible: ${err}` : 'Cuota disponible suficiente', ok: !err });
+    }
+    if (mod === '3') {
+        const err = window.checkUsedEquipmentRule({ condition: imp.condition, gasSubstanceId: imp.gasSubstanceId });
+        checks.push({ label: err || 'Regla de equipos usados (sin gas sujeto a cuota)', ok: !err });
+    }
+    return checks;
+};
+
+// Cuota antes y después de aprobar (solo apartado 1); null en los demás.
+window.quotaImpact = function(imp) {
+    if (String(imp.module) !== '1') return null;
+    const bal = window.getQuotaBalance(imp.company, imp.type, imp.fiscalYear, imp.id);
+    const qty = parseFloat(imp.qty) || 0;
+    const r2 = n => Math.round(n * 100) / 100;
+    return {
+        before: { usedTM: bal.usedTM, remTM: bal.remTM },
+        after: { usedTM: r2(bal.usedTM + qty), remTM: r2(bal.remTM - qty) }
+    };
+};
+
+// Avisos para la empresa al entrar: resoluciones posteriores a `since` (ISO). [{ msg, icon }]
+window.loginNotices = function(user, since) {
+    if (!user) return [];
+    const state = window.appState;
+    if (user.role === 'jefe') {
+        const n = window.pendingRequestsCount(user);
+        return n > 0 ? [{ msg: n === 1 ? 'Tienes 1 solicitud pendiente' : `Tienes ${n} solicitudes pendientes`, icon: 'info' }] : [];
+    }
+    if (user.role !== 'empresa') return [];
+    const sinceMs = since ? Date.parse(since) : 0;
+    const found = [];
+    const add = (what, folio, r) => {
+        if (!r || r.migrated || !r.resolution || r.resolution.migrated || !(Date.parse(r.resolution.at) > (sinceMs || 0))) return;
+        const ok = r.resolution.decision === 'aprobada';
+        found.push({ at: Date.parse(r.resolution.at), msg: `${what} ${ok ? 'aprobada' : 'rechazada'} · ${folio || ''}`.trim(), icon: ok ? 'success' : 'error' });
+    };
+    (state.registrationRequests || []).filter(r => r.companyId === user.companyId).forEach(r => add('Solicitud de registro', r.folio, r));
+    (state.imports || []).filter(i => i.companyId === user.companyId).forEach(i => add('Solicitud de importación', i.requestFolio, i));
+    found.sort((a, b) => a.at - b.at);
+    const notices = found.slice(0, 3).map(({ msg, icon }) => ({ msg, icon }));
+    if (found.length > 3) notices.push({ msg: `y ${found.length - 3} más`, icon: 'info' });
+    return notices;
+};
+
+// Muestra los avisos al entrar. Los toasts de SweetAlert se reemplazan entre sí, así que se escalonan.
+window.notifyOnLogin = function(user) {
+    const since = user && window.previousLoginAt ? window.previousLoginAt[user.id] : null;
+    const notices = window.loginNotices(user, since);
+    notices.forEach((n, i) => {
+        if (i === 0 || typeof window.setTimeout !== 'function') window.showToast(n.msg, n.icon);
+        else window.setTimeout(() => window.showToast(n.msg, n.icon), i * 3300);
+    });
+    return notices;
+};
+
+// ------------------------------------------------------------------ vista
+
+function reqBadge(status) {
+    return `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${REQ_STATUS_CLASS[status] || 'bg-gray-100 text-gray-700'}">${escapeHtml(REQ_STATUS_LABEL[status] || status)}</span>`;
+}
+
+function reqDate(iso) {
+    if (!iso) return '—';
+    return typeof window.formatDateTimeMX === 'function' ? window.formatDateTimeMX(iso) : String(iso);
+}
+
+function inboxFilter() {
+    if (!window.appState.inboxFilter) window.appState.inboxFilter = { module: '', status: 'pendiente' };
+    return window.appState.inboxFilter;
+}
+
+window.setInboxFilter = function(key, value) {
+    inboxFilter()[key] = value;
+    window.renderAll();
+};
+
+function renderInboxSection(title, items, kind, canDecide) {
+    const rows = items.map(it => {
+        const remaining = it.kind === 'registro' && it.status === 'pendiente'
+            ? `<span class="${it.remainingMs < 86400000 ? 'text-red-600' : 'text-gray-700'} font-semibold">${escapeHtml(window.formatRemaining(it.remainingMs))}</span>` : '<span class="text-gray-300">—</span>';
+        return `<tr class="hover:bg-gray-50">
+            <td class="p-3 font-mono text-xs text-gray-600 whitespace-nowrap">${escapeHtml(it.folio)}</td>
+            <td class="p-3 font-semibold text-gray-800">${escapeHtml(it.companyName)}</td>
+            <td class="p-3 text-xs">${escapeHtml(window.moduleName(it.module))}</td>
+            <td class="p-3 text-xs text-gray-500 whitespace-nowrap">${escapeHtml(reqDate(it.createdAt))}</td>
+            ${kind === 'registro' ? `<td class="p-3 text-xs">${remaining}</td>` : ''}
+            <td class="p-3">${reqBadge(it.status)}</td>
+            <td class="p-3 text-right"><button onclick="openRequestDetail(${jsArg(it.kind)}, ${jsArg(it.id)})" class="px-3 py-1 rounded-lg text-xs font-bold ${canDecide && it.status === 'pendiente' ? 'bg-indigo-600 text-white hover:bg-indigo-700' : 'bg-white border border-gray-300 text-gray-700 hover:bg-gray-50'}">${canDecide && it.status === 'pendiente' ? 'Revisar' : 'Ver detalle'}</button></td>
+        </tr>`;
+    }).join('');
+    const cols = kind === 'registro' ? 7 : 6;
+    return `
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden mb-6">
+            <div class="px-5 py-3 border-b border-gray-100 bg-gray-50 flex justify-between items-center">
+                <h3 class="text-sm font-bold text-gray-800">${escapeHtml(title)}</h3>
+                <span class="text-xs font-semibold text-gray-500">${items.length} solicitud(es)</span>
+            </div>
+            <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
+                <thead><tr class="bg-gray-50 border-b text-xs uppercase text-gray-500">
+                    <th class="p-3">Folio</th><th class="p-3">Empresa</th><th class="p-3">Apartado</th><th class="p-3">Solicitada</th>
+                    ${kind === 'registro' ? '<th class="p-3">Vence en</th>' : ''}<th class="p-3">Estado</th><th class="p-3"></th>
+                </tr></thead>
+                <tbody class="divide-y text-sm">${rows || `<tr><td colspan="${cols}" class="p-8 text-center text-gray-400">Sin solicitudes con estos filtros.</td></tr>`}</tbody>
+            </table></div>
+        </div>`;
+}
+
+window.renderRequests = function() {
+    const user = window.currentUser();
+    const f = inboxFilter();
+    const modules = inboxScope(user) === null ? ['1', '2', '3'] : (inboxScope(user) ? [inboxScope(user)] : []);
+    if (f.module && !modules.includes(f.module)) f.module = '';
+    const canDecide = window.can(user, 'decide');
+    const filt = { module: f.module, status: f.status };
+    const regs = window.listInboxItems(user, { ...filt, kind: 'registro' });
+    const imps = window.listInboxItems(user, { ...filt, kind: 'importacion' });
+    const statuses = ['pendiente', 'aprobada', 'rechazada', 'vencida', 'cancelada', 'anulada'];
+    return `
+        <div class="mb-5 flex flex-wrap justify-between items-end gap-3">
+            <div>
+                <h2 class="text-2xl font-bold text-gray-800">Solicitudes</h2>
+                <p class="text-sm text-gray-500">${canDecide ? 'Revisa y resuelve las solicitudes de registro e importación.' : 'Solo lectura: solicitudes de tu apartado.'}</p>
+            </div>
+            <div class="flex flex-wrap gap-2 text-xs">
+                <label class="font-semibold text-gray-600">Apartado
+                    <select onchange="setInboxFilter('module', this.value)" class="ml-1 p-1.5 border border-gray-300 rounded-lg bg-white">
+                        <option value="">Todos</option>
+                        ${modules.map(m => `<option value="${m}" ${f.module === m ? 'selected' : ''}>${escapeHtml(window.moduleName(m))}</option>`).join('')}
+                    </select></label>
+                <label class="font-semibold text-gray-600">Estado
+                    <select onchange="setInboxFilter('status', this.value)" class="ml-1 p-1.5 border border-gray-300 rounded-lg bg-white">
+                        <option value="todas" ${f.status === 'todas' ? 'selected' : ''}>Todos</option>
+                        ${statuses.map(s => `<option value="${s}" ${f.status === s ? 'selected' : ''}>${escapeHtml(REQ_STATUS_LABEL[s])}</option>`).join('')}
+                    </select></label>
+            </div>
+        </div>
+        ${renderInboxSection('Registro de empresas', regs, 'registro', canDecide)}
+        ${renderInboxSection('Importaciones', imps, 'importacion', canDecide)}`;
+};
+
+// ------------------------------------------------------------------ detalle y decisión
+
+function detailRow(label, value) {
+    return `<div><div class="text-[11px] uppercase font-bold text-gray-400">${escapeHtml(label)}</div><div class="text-sm text-gray-800 break-words">${escapeHtml(value === undefined || value === null || value === '' ? '—' : value)}</div></div>`;
+}
+
+function resolutionBlock(res) {
+    if (!res) return '';
+    const ok = res.decision === 'aprobada';
+    return `<div class="rounded-lg border ${ok ? 'border-emerald-200 bg-emerald-50' : 'border-red-200 bg-red-50'} p-3 text-sm">
+        <div class="font-bold ${ok ? 'text-emerald-800' : 'text-red-800'} mb-1">Resolución: ${ok ? 'Aprobada' : 'Rechazada'}</div>
+        <div class="text-xs text-gray-700">Motivo: ${escapeHtml(res.reason)}</div>
+        <div class="text-xs text-gray-700">Por ${escapeHtml(res.by)} · ${escapeHtml(reqDate(res.at))}</div>
+        <div class="text-xs font-mono text-gray-700">Firma ${escapeHtml(res.short)}</div></div>`;
+}
+
+function findRequest(kind, id) {
+    const s = window.appState;
+    return kind === 'registro' ? (s.registrationRequests || []).find(r => r.id === id) : (s.imports || []).find(i => i.id === id);
+}
+
+function registroDetailHtml(r) {
+    const c = window.appState.companies.find(x => x.id === r.companyId) || {};
+    const remaining = r.status === 'pendiente' ? window.formatRemaining(Date.parse(r.expiresAt) - Date.now()) : '';
+    return `
+        <div class="grid grid-cols-2 gap-3">
+            ${detailRow('Folio', r.folio)}${detailRow('Estado', REQ_STATUS_LABEL[r.status] || r.status)}
+            ${detailRow('Apartado', window.moduleName(r.module))}${detailRow('Solicitada', reqDate(r.createdAt))}
+            ${detailRow('Vence', reqDate(r.expiresAt) + (remaining ? ` (${remaining})` : ''))}
+            ${detailRow('Empresa', c.name)}${detailRow('RTN', c.rtn)}${detailRow('Representante legal', c.legalRep)}
+            ${detailRow('Correo', c.email)}${detailRow('Teléfono', c.phone)}${detailRow('Dirección', c.address)}
+        </div>${resolutionBlock(r.resolution)}`;
+}
+
+function importacionDetailHtml(imp) {
+    const checks = window.importRuleChecks(imp);
+    const impact = window.quotaImpact(imp);
+    const mod3 = String(imp.module) === '3';
+    const impactHtml = impact ? `
+        <div><div class="text-xs font-bold text-gray-700 mb-1">Impacto en la cuota (TM)</div>
+        <table class="w-full text-xs border border-gray-200 rounded"><thead><tr class="bg-gray-50 text-gray-500"><th class="p-2 text-left"></th><th class="p-2 text-right">Importado</th><th class="p-2 text-right">Restante</th></tr></thead><tbody>
+            <tr><td class="p-2 font-semibold">Antes</td><td class="p-2 text-right">${escapeHtml(fmtNum(impact.before.usedTM))}</td><td class="p-2 text-right">${escapeHtml(fmtNum(impact.before.remTM))}</td></tr>
+            <tr><td class="p-2 font-semibold">Después de aprobar</td><td class="p-2 text-right">${escapeHtml(fmtNum(impact.after.usedTM))}</td><td class="p-2 text-right ${impact.after.remTM < 0 ? 'text-red-600 font-bold' : ''}">${escapeHtml(fmtNum(impact.after.remTM))}</td></tr>
+        </tbody></table></div>` : '';
+    const rules = checks.map(c => `<li class="flex items-start gap-2 text-xs ${c.ok ? 'text-emerald-700' : 'text-red-700'}"><span class="font-bold">${c.ok ? '✓' : '✗'}</span><span>${escapeHtml(c.label)}</span></li>`).join('');
+    return `
+        <div class="grid grid-cols-2 gap-3">
+            ${detailRow('Folio', imp.requestFolio)}${detailRow('Estado', REQ_STATUS_LABEL[imp.status] || imp.status)}
+            ${detailRow('Empresa', imp.company)}${detailRow('Apartado', window.moduleName(imp.module))}
+            ${detailRow(mod3 ? 'Equipo' : 'Sustancia', imp.type)}${detailRow(mod3 ? 'Unidades' : 'Cantidad (TM)', imp.qty)}
+            ${detailRow('Fecha de orden', imp.orderDate)}${detailRow('Llegada estimada', imp.arrivalDate)}
+            ${detailRow('Año fiscal', imp.fiscalYear)}${detailRow('Solicitada', reqDate(imp.requestedAt))}
+            ${mod3 ? detailRow('Estado del equipo', imp.condition) + detailRow('Marca', imp.brand) + detailRow('Origen', imp.origin) + detailRow('Gas', imp.gasLabel) + detailRow('Clasificación', window.regulatedLabel(imp)) : ''}
+        </div>
+        ${impactHtml}
+        <div><div class="text-xs font-bold text-gray-700 mb-1">Reglas</div><ul class="space-y-1">${rules}</ul></div>
+        ${resolutionBlock(imp.resolution)}`;
+}
+
+window.openRequestDetail = function(kind, id) {
+    const modal = document.getElementById('request-detail-modal');
+    const item = findRequest(kind, id);
+    if (!modal || !item) return;
+    const user = window.currentUser();
+    const titleEl = document.getElementById('request-detail-title');
+    const bodyEl = document.getElementById('request-detail-body');
+    const actions = document.getElementById('request-detail-actions');
+    if (titleEl) titleEl.textContent = kind === 'registro' ? 'Solicitud de registro' : 'Solicitud de importación';
+    if (bodyEl) bodyEl.innerHTML = kind === 'registro' ? registroDetailHtml(item) : importacionDetailHtml(item);
+    const canDecide = item.status === 'pendiente' && window.can(user, 'decide', item.module);
+    if (actions) {
+        actions.innerHTML = canDecide ? `
+            <button type="button" id="request-detail-reject" onclick="decideRequest(${jsArg(kind)}, ${jsArg(id)}, 'rechazada')" class="px-4 py-2 bg-red-600 text-white rounded-lg text-xs font-bold hover:bg-red-700 shadow-sm disabled:opacity-50">Rechazar</button>
+            <button type="button" id="request-detail-approve" onclick="decideRequest(${jsArg(kind)}, ${jsArg(id)}, 'aprobada')" class="px-4 py-2 bg-emerald-600 text-white rounded-lg text-xs font-bold hover:bg-emerald-700 shadow-sm disabled:opacity-50">Aprobar</button>` : '';
+    }
+    modal.classList.remove('hidden');
+};
+
+window.closeRequestDetail = function() {
+    const modal = document.getElementById('request-detail-modal');
+    if (modal) modal.classList.add('hidden');
+};
+
+let deciding = false;
+
+function setDecisionButtons(busy, decision) {
+    const a = document.getElementById('request-detail-approve');
+    const r = document.getElementById('request-detail-reject');
+    [a, r].forEach(b => { if (b) b.disabled = busy; });
+    if (busy) {
+        const b = decision === 'aprobada' ? a : r;
+        if (b) b.textContent = 'Firmando…';
+    } else {
+        if (a) a.textContent = 'Aprobar';
+        if (r) r.textContent = 'Rechazar';
+    }
+}
+
+window.decideRequest = async function(kind, id, decision) {
+    if (deciding) return;
+    const item = findRequest(kind, id);
+    if (!item) return;
+    deciding = true;
+    try {
+        const approve = decision === 'aprobada';
+        const art = kind === 'registro' ? 'Art. 8' : 'Art. 26';
+        const reason = await window.askReason(
+            `${approve ? 'Aprobar' : 'Rechazar'} ${kind === 'registro' ? 'registro' : 'importación'} ${(kind === 'registro' ? item.folio : item.requestFolio) || ''}`.trim(),
+            { suggested: approve ? `Cumple requisitos del ${art} del Acuerdo 006-2012` : '', label: 'Motivo (obligatorio)', confirmText: approve ? 'Aprobar' : 'Rechazar' });
+        if (reason === null || reason === undefined) return;
+        setDecisionButtons(true, decision);
+        const res = kind === 'registro'
+            ? await window.resolveRegistration(id, decision, reason)
+            : await window.resolveImportRequest(id, decision, reason);
+        if (!res.ok) {
+            setDecisionButtons(false);
+            const msg = res.error === 'sin_crypto' ? 'Este navegador no permite firmar en esta dirección. Abre el sistema desde localhost o HTTPS.' : res.error;
+            await window.customAlert('No se pudo resolver', msg, 'error');
+            return;
+        }
+        const rec = kind === 'registro' ? res.request : res.imp;
+        window.closeRequestDetail();
+        window.showToast(`Solicitud ${approve ? 'aprobada' : 'rechazada'} · ${rec.resolution.short}`, approve ? 'success' : 'error');
+        window.renderAll();
+    } finally {
+        deciding = false;
+    }
+};

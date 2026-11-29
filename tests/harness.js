@@ -25,7 +25,8 @@ const DEFAULT_FILES = [
     'js/core/validators.js',
     'js/core/ui.js',
     'js/services/db.js',
-    'js/services/requests.js'
+    'js/services/requests.js',
+    'js/views/requests.js'
 ];
 
 function memoryStorage(initial) {

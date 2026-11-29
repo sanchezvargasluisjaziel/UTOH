@@ -77,6 +77,12 @@ function updateShellForUser(user) {
         });
         flush();
     }
+    const badge = document.getElementById('tab-requests-badge');
+    if (badge) {
+        const n = typeof window.pendingRequestsCount === 'function' ? window.pendingRequestsCount(user) : 0;
+        badge.textContent = n > 99 ? '99+' : String(n);
+        badge.classList.toggle('hidden', n <= 0);
+    }
     const mobSel = document.getElementById('mobile-nav-select');
     if (mobSel) {
         mobSel.innerHTML = '';
@@ -114,6 +120,7 @@ window.onDemoUserChange = function(userId) {
     if (!window.switchDemoUser(userId)) return;
     window.appState.activeTab = window.landingTab(window.currentUser());
     window.renderAll();
+    if (typeof window.notifyOnLogin === 'function') window.notifyOnLogin(window.currentUser());
 };
 
 window.doLogout = function() {
