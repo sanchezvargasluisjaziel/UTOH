@@ -102,7 +102,7 @@ window.renderResolutionBlock = function(imp, status) {
         if (!r) return wrap;
         wrap.append(row('Motivo:', r.reason || '---'));
         wrap.append(row('Resuelto por:', r.by || '---'));
-        wrap.append(row('Fecha:', r.at || '---'));
+        wrap.append(row('Fecha:', r.at ? window.formatDateTimeMX(r.at) : '---'));
         if (r.migrated || !r.signature) {
             wrap.append(mk('div', 'text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded p-2', 'Registro migrado de la versión anterior (sin firma)'));
         } else {
@@ -155,7 +155,7 @@ window.showResolutionDetail = function(impId) {
         title,
         'Motivo: ' + (r.reason || '---'),
         'Por: ' + (r.by || '---'),
-        'Fecha: ' + (r.at || '---'),
+        'Fecha: ' + (r.at ? window.formatDateTimeMX(r.at) : '---'),
         'Firma: ' + (r.short || (r.migrated ? 'Registro migrado (sin firma)' : '---'))
     ].join('\n') : '';
     const lines = ['Estado: ' + (window.STATUS_LABELS[status] || status)];

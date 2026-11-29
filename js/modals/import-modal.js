@@ -41,19 +41,25 @@ window.openModuleImportModal = function(modNum) {
         titleEl.innerText = `Solicitar importación — ${moduleName('1')}`;
         qtyLabel.innerHTML = 'Cantidad a Importar (Toneladas) <span class="text-red-500">*</span>';
         qtyInput.step = '0.01';
+        qtyInput.min = '0.01';
     } else if (mod === '2') {
         titleEl.innerText = `Solicitar importación — ${moduleName('2')}`;
         qtyLabel.innerHTML = 'Cantidad a Importar (Toneladas) <span class="text-red-500">*</span>';
         qtyInput.step = '0.01';
+        qtyInput.min = '0.01';
     } else {
         titleEl.innerText = `Solicitar importación — ${moduleName('3')}`;
         qtyLabel.innerHTML = 'Cantidad de Aparatos (Unidades) <span class="text-red-500">*</span>';
         qtyInput.step = '1';
+        qtyInput.min = '1'; // con min 0.01 y paso 1 el navegador rechaza los enteros
     }
 
-    const fy = getActiveFiscalYear();
-    document.getElementById('modal_order_date').value = `${fy}-06-15`;
-    document.getElementById('modal_arrival_date').value = `${fy}-06-30`;
+    // Fecha de orden = hoy (hora local); llegada estimada = hoy + 15 días
+    const isoLocal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const today = new Date();
+    const arrival = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 15);
+    document.getElementById('modal_order_date').value = isoLocal(today);
+    document.getElementById('modal_arrival_date').value = isoLocal(arrival);
     document.getElementById('modal_qty').value = '';
     document.getElementById('modal_qty_co2_text').innerText = '';
     if (mod === '3') resetEquipmentFields();

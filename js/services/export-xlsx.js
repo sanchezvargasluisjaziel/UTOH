@@ -114,7 +114,7 @@ window.buildExportSheets = function(user) {
         }), ['Usuario', 'Correo', 'Rol', 'Empresa', 'Activo', 'Alta', 'Último acceso']);
         sheet('Historial', (s.auditLogs || []).map(a => {
             const c = a.companyId ? companyById(a.companyId) : null;
-            return { 'Fecha': a.timestamp, 'Usuario': a.user, 'Apartado': a.module, 'Empresa': c ? c.name : '', 'Tipo': a.kind || 'general', 'Acción': a.action };
+            return { 'Fecha': a.timestamp, 'Usuario': a.user, 'Apartado': a.module, 'Empresa': c ? c.name : '', 'Tipo': (window.HISTORY_KINDS && window.HISTORY_KINDS[a.kind || 'general']) || a.kind || 'General', 'Acción': a.action };
         }), ['Fecha', 'Usuario', 'Apartado', 'Empresa', 'Tipo', 'Acción']);
     }
     return out;

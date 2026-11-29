@@ -1,9 +1,10 @@
 /* Historial por empresa (spec §6.7). companyHistory y companySignedRecords no tocan el DOM y se prueban en Node. */
 
-const HISTORY_KINDS = {
+const HISTORY_KINDS = window.HISTORY_KINDS = {
     registro: 'Registro', resolucion: 'Resolución', vencimiento: 'Vencimiento', cancelacion: 'Cancelación',
-    sesion: 'Sesión', solicitud: 'Solicitud', anulacion: 'Anulación', baja: 'Baja', reactivacion: 'Reactivación',
-    edicion: 'Edición', general: 'General'
+    sesion: 'Inicio de sesión', solicitud: 'Solicitud', anulacion: 'Anulación', baja: 'Baja', reactivacion: 'Reactivación',
+    edicion: 'Edición', cuota: 'Cuota', asignacion: 'Asignación', exportacion: 'Exportación', respaldo: 'Respaldo',
+    general: 'General'
 };
 
 // Entradas de la bitácora ligadas a la empresa por companyId (sin buscar texto), más recientes primero.
