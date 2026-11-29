@@ -449,7 +449,7 @@
                         ✓
                     </div>
                     <div>
-                        <h3 class="text-base font-bold leading-tight">Comprobante Oficial de Registro de Importación</h3>
+                        <h3 class="text-base font-bold leading-tight" id="rec_title">Comprobante Oficial de Registro de Importación</h3>
                         <p class="text-[11px] text-slate-300" id="rec_timestamp">Emitido por Sistema SARAH / UTOH</p>
                     </div>
                 </div>
@@ -460,8 +460,9 @@
 
             <!-- Cuerpo del Comprobante -->
             <div class="p-6 overflow-y-auto flex-1 space-y-4 bg-white" id="printable-receipt-area">
+                <div id="rec_annulled_banner" class="hidden text-center text-3xl font-extrabold tracking-widest text-red-600 border-4 border-red-600 rounded-xl py-3">ANULADA</div>
                 <!-- Banner de Entrega Dual (Administrador + Empresa Importadora) -->
-                <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 flex flex-col gap-2">
+                <div id="rec_dual_banner" class="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 flex flex-col gap-2">
                     <div class="flex items-start justify-between gap-2">
                         <div class="flex items-center gap-2">
                             <span class="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-white text-xs font-bold shrink-0">✓</span>
@@ -496,7 +497,7 @@
                 <!-- Caja de Folio de Seguimiento -->
                 <div class="bg-slate-900 text-white p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-inner">
                     <div>
-                        <span class="text-[10px] uppercase tracking-widest text-indigo-300 font-bold block">Número de Seguimiento / Folio Oficial</span>
+                        <span class="text-[10px] uppercase tracking-widest text-indigo-300 font-bold block" id="rec_folio_label">Número de Seguimiento / Folio Oficial</span>
                         <span class="text-lg sm:text-xl font-mono font-extrabold tracking-wider text-emerald-400" id="rec_tracking_number">UTOH-2026-M1-000000</span>
                     </div>
                     <button type="button" onclick="copyTrackingFolio()" class="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-semibold border border-white/20 self-start sm:self-auto">
@@ -506,7 +507,7 @@
 
                 <!-- QR + Detalles de la Operación -->
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center bg-gray-50 p-4 rounded-xl border border-gray-200">
-                    <div class="flex flex-col items-center justify-center bg-white p-3 rounded-xl border border-gray-200 shadow-sm">
+                    <div id="rec_qr_box" class="flex flex-col items-center justify-center bg-white p-3 rounded-xl border border-gray-200 shadow-sm">
                         <canvas id="receipt-qr-canvas" width="180" height="180" class="w-full max-w-[160px] h-auto"></canvas>
                         <span class="text-[10px] font-bold text-gray-500 mt-1.5 uppercase tracking-wider">QR de Consulta</span>
                         <a id="rec_qr_link" href="#" target="_blank" rel="noopener" class="text-[10px] font-semibold text-indigo-600 hover:underline mt-0.5">Abrir liga del QR</a>
@@ -577,8 +578,11 @@
                     </table>
                 </div>
 
+                <!-- Bloque Resolución (se llena con JS) -->
+                <div id="rec_resolution"></div>
+
                 <!-- Sello Digital y Firma de Auditoría con Doble Acuse -->
-                <div class="border-t border-dashed border-gray-300 pt-3 text-[11px] text-gray-500 space-y-2">
+                <div id="rec_seal_box" class="border-t border-dashed border-gray-300 pt-3 text-[11px] text-gray-500 space-y-2">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <div id="rec_seal_admin_box" class="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
                             <div class="text-[10px] font-bold uppercase tracking-wider text-indigo-700">1. Acuse Ejemplar Administrador (UTOH)</div>

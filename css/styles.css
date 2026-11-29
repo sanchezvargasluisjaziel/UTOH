@@ -62,3 +62,6 @@ body {
         page-break-inside: avoid;
     }
 }
+
+/* Texto multilinea en SweetAlert (se usa text:, no html:) */
+.swal-pre-line { white-space: pre-line; text-align: left; }

@@ -25,6 +25,8 @@
         <section id="status" class="mx-5 mt-5 p-3.5 rounded-xl border text-xs"></section>
 
         <!-- Datos del comprobante (se llenan con JS usando textContent) -->
+        <section id="status-warning" class="hidden mx-5 mt-3 p-3 rounded-xl border bg-red-50 border-red-200 text-red-800 text-xs font-bold"></section>
+
         <section id="details" class="hidden px-5 pt-4 pb-2">
             <div class="bg-slate-900 text-white rounded-xl p-4 mb-4">
                 <span class="text-[10px] uppercase tracking-widest text-indigo-300 font-bold block">Folio</span>
@@ -32,6 +34,8 @@
             </div>
             <dl id="fields" class="text-sm divide-y divide-gray-100"></dl>
         </section>
+
+        <p id="status-notice" class="hidden mx-5 mb-2 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5">Una anulación posterior solo se ve en el sistema.</p>
 
         <footer class="px-5 py-4 mt-2 bg-gray-50 border-t border-gray-200 text-[11px] text-gray-500 leading-relaxed">
             Esta página muestra los datos guardados en el código QR. La validación oficial contra la base de datos
@@ -76,6 +80,8 @@
             document.getElementById('fields').append(row);
         }
 
+        const stLabel = s => Object.prototype.hasOwnProperty.call(STATUS_LABELS, s) ? STATUS_LABELS[s] : String(s);
+
         const param = new URLSearchParams(window.location.search).get('d');
         const rec = decodeReceiptPayload(param);
         if (!rec) {
@@ -94,11 +100,21 @@
         if (!isUnits) addField('Equivalente (TCO₂eq)', fmtCO2Num(rec.co2));
         addField('Fecha de orden', rec.orderDate);
         addField('Año fiscal', String(rec.fiscalYear));
+        if (rec.status) addField('Estado al emitir', stLabel(rec.status));
+        if (rec.fd) addField('Firma digital', rec.fd);
         document.getElementById('details').classList.remove('hidden');
+        document.getElementById('status-notice').classList.remove('hidden');
 
         // Si este navegador tiene los registros del sistema (mismo sitio), se comparan con el QR.
-        const saved = loadPersistedState();
-        const local = saved ? saved.imports.find(i => i.trackingNumber === rec.folio) : null;
+        // Solo lectura: nunca se escribe en localStorage.
+        let local = null;
+        try {
+            const raw = window.localStorage.getItem('utoh_state_v2');
+            const saved = raw ? JSON.parse(raw) : null;
+            if (saved && Array.isArray(saved.imports)) local = saved.imports.find(i => i && i.trackingNumber === rec.folio) || null;
+        } catch (err) {
+            local = null;
+        }
         if (!local) {
             setStatus('info', 'Datos del comprobante',
                 'Estos son los datos con los que se emitió el comprobante. Todavía no es una validación oficial.');
@@ -106,7 +122,16 @@
             const same = local.company === rec.company && local.type === rec.type &&
                 String(local.module) === rec.module && Number(local.qty) === rec.qty &&
                 local.orderDate === rec.orderDate && Number(local.fiscalYear) === rec.fiscalYear;
-            if (same) {
+            const currentStatus = local.status || 'aprobada';
+            const emitted = rec.status || 'aprobada';
+            const changed = currentStatus !== emitted;
+            if (changed) {
+                const warn = document.getElementById('status-warning');
+                warn.textContent = 'El estado actual en este navegador es: ' + stLabel(currentStatus);
+                warn.classList.remove('hidden');
+                setStatus(currentStatus === 'aprobada' ? 'info' : 'error', 'El estado cambió después de emitirse',
+                    'Estado al emitir: ' + stLabel(emitted) + '. Estado actual en este navegador: ' + stLabel(currentStatus) + '.');
+            } else if (same) {
                 setStatus('ok', '✓ Coincide con los registros de este equipo',
                     'El folio existe en los registros guardados en este navegador y sus datos son iguales a los del QR.');
             } else {

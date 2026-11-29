@@ -8,7 +8,7 @@ const UI_OTRO = 'Otro';
 let _toastMixin = null;
 
 // Aviso informativo con un solo botón. Devuelve Promise<void>.
-window.customAlert = function(title, message, icon = 'info') {
+window.customAlert = function(title, message, icon = 'info', customClass) {
     if (!window.Swal) {
         window.alert(title + '\n\n' + message);
         return Promise.resolve();
@@ -18,7 +18,8 @@ window.customAlert = function(title, message, icon = 'info') {
         text: message,
         icon,
         confirmButtonText: 'Entendido',
-        confirmButtonColor: UI_COLOR_CONFIRM
+        confirmButtonColor: UI_COLOR_CONFIRM,
+        ...(customClass ? { customClass } : {})
     }).then(() => undefined);
 };
 

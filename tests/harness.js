@@ -83,6 +83,8 @@ function loadApp(files = DEFAULT_FILES, opts = {}) {
     context.crypto = nodeCrypto.webcrypto;
     context.TextEncoder = TextEncoder;
     context.TextDecoder = TextDecoder;
+    context.btoa = btoa;
+    context.atob = atob;
     context.console = console;
     context.setTimeout = setTimeout;
     context.clearTimeout = clearTimeout;

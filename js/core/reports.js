@@ -153,24 +153,29 @@ function buildModuleReport(mod) {
         const units = list.reduce((a, i) => a + (parseInt(i.qty, 10) || 0), 0);
         html += `<table style="width:100%; border-collapse:collapse;"><thead><tr>
             <th ${TH}>Folio</th><th ${TH}>Fecha orden</th><th ${TH}>Empresa</th><th ${TH}>Equipo / Descripción</th>
-            <th ${TH}>Refrigerante</th><th ${TH}>Fracción</th><th ${TH}>Cantidad (Unidades)</th></tr></thead><tbody>
-            ${list.length === 0 ? `<tr><td ${TD} colspan="7">Sin movimientos en el periodo.</td></tr>` : list.map(i => `<tr>
+            <th ${TH}>Estado (nuevo/usado)</th><th ${TH}>Tipo</th><th ${TH}>Marca</th><th ${TH}>Origen</th><th ${TH}>Gas</th>
+            <th ${TH}>Fracción</th><th ${TH}>Cantidad (Unidades)</th><th ${TH}>Estado</th></tr></thead><tbody>
+            ${list.length === 0 ? `<tr><td ${TD} colspan="12">Sin movimientos en el periodo.</td></tr>` : list.map(i => `<tr>
                 <td ${TD}>${escapeHtml(i.trackingNumber)}</td><td ${TD}>${escapeHtml(i.orderDate)}</td><td ${TD}>${escapeHtml(i.company)}</td>
                 <td ${TD}>${escapeHtml(i.type)}${i.productDescription ? `<br><i>${escapeHtml(i.productDescription)}</i>` : ''}</td>
-                <td ${TD}>${escapeHtml(i.contained || 'N/A')}</td><td ${TD}>${escapeHtml(i.tariff)}</td>
-                <td ${TDR}>${fmtNum(i.qty, 0)}</td></tr>`).join('')}
-            </tbody><tfoot><tr><td ${TD} colspan="6"><b>Total (${list.length} movimientos)</b></td><td ${TDR}><b>${fmtNum(units, 0)}</b></td></tr></tfoot></table>`;
+                <td ${TD}>${equipmentCondition(i) === 'usado' ? 'Usado' : 'Nuevo'}</td>
+                <td ${TD}>${(i.itemKind || 'equipo') === 'parte' ? 'Parte o repuesto' : 'Equipo'}</td>
+                <td ${TD}>${escapeHtml(i.brand || '—')}</td><td ${TD}>${escapeHtml(i.origin || '—')}</td>
+                <td ${TD}>${escapeHtml(i.gasLabel || i.contained || 'N/A')}</td><td ${TD}>${escapeHtml(i.tariff)}</td>
+                <td ${TDR}>${fmtNum(i.qty, 0)}</td><td ${TD}>${escapeHtml(STATUS_LABELS[importStatus(i)] || importStatus(i))}</td></tr>`).join('')}
+            </tbody><tfoot><tr><td ${TD} colspan="10"><b>Total aprobadas (${list.length} movimientos)</b></td><td ${TDR}><b>${fmtNum(units, 0)}</b></td><td ${TD}></td></tr></tfoot></table>`;
     } else {
         const tm = round2(list.reduce((a, i) => a + (parseFloat(i.qty) || 0), 0));
         html += `<table style="width:100%; border-collapse:collapse;"><thead><tr>
             <th ${TH}>Folio</th><th ${TH}>Fecha orden</th><th ${TH}>Empresa</th><th ${TH}>Sustancia</th>
-            <th ${TH}>Fracción</th><th ${TH}>Cantidad (TM)</th><th ${TH}>Cantidad (TCO₂eq)</th></tr></thead><tbody>
-            ${list.length === 0 ? `<tr><td ${TD} colspan="7">Sin movimientos en el periodo.</td></tr>` : list.map(i => `<tr>
+            <th ${TH}>Fracción</th><th ${TH}>Cantidad (TM)</th><th ${TH}>Cantidad (TCO₂eq)</th><th ${TH}>Estado</th></tr></thead><tbody>
+            ${list.length === 0 ? `<tr><td ${TD} colspan="8">Sin movimientos en el periodo.</td></tr>` : list.map(i => `<tr>
                 <td ${TD}>${escapeHtml(i.trackingNumber)}</td><td ${TD}>${escapeHtml(i.orderDate)}</td><td ${TD}>${escapeHtml(i.company)}</td>
                 <td ${TD}>${escapeHtml(i.type)}</td><td ${TD}>${escapeHtml(i.tariff)}</td>
-                <td ${TDR}>${fmtNum(i.qty)}</td><td ${TDR}>${fmtCO2Num(calcCO2(i.qty, i.type))}</td></tr>`).join('')}
-            </tbody><tfoot><tr><td ${TD} colspan="5"><b>Total (${list.length} movimientos)</b></td>
-                <td ${TDR}><b>${fmtNum(tm)}</b></td><td ${TDR}><b>${fmtCO2Num(sumCO2(list))}</b></td></tr></tfoot></table>`;
+                <td ${TDR}>${fmtNum(i.qty)}</td><td ${TDR}>${fmtCO2Num(calcCO2(i.qty, i.type))}</td>
+                <td ${TD}>${escapeHtml(STATUS_LABELS[importStatus(i)] || importStatus(i))}</td></tr>`).join('')}
+            </tbody><tfoot><tr><td ${TD} colspan="5"><b>Total aprobadas (${list.length} movimientos)</b></td>
+                <td ${TDR}><b>${fmtNum(tm)}</b></td><td ${TDR}><b>${fmtCO2Num(sumCO2(list))}</b></td><td ${TD}></td></tr></tfoot></table>`;
     }
 
     if (mod === '1') {
@@ -178,13 +183,14 @@ function buildModuleReport(mod) {
         if (monitored) quotas = quotas.filter(q => q.company === monitored);
         html += `<h2 style="font-size:13px; font-weight:800; margin:18px 0 6px;">Balance anual de cuotas (AF ${fy}, no depende del mes seleccionado)</h2>
             <table style="width:100%; border-collapse:collapse;"><thead><tr>
-            <th ${TH}>Empresa</th><th ${TH}>Sustancia</th><th ${TH}>Cuota (TM)</th><th ${TH}>Cuota (TCO₂eq)</th><th ${TH}>Importado (TM)</th><th ${TH}>Importado (TCO₂eq)</th><th ${TH}>Restante (TM)</th><th ${TH}>Restante (TCO₂eq)</th></tr></thead><tbody>
-            ${quotas.length === 0 ? `<tr><td ${TD} colspan="8">Sin cuotas asignadas.</td></tr>` : quotas.map(q => {
+            <th ${TH}>Empresa</th><th ${TH}>Sustancia</th><th ${TH}>Cuota (TM)</th><th ${TH}>Cuota (TCO₂eq)</th><th ${TH}>Importado (TM)</th><th ${TH}>Importado (TCO₂eq)</th><th ${TH}>Comprometido (pendiente, TM)</th><th ${TH}>Restante (TM)</th><th ${TH}>Restante (TCO₂eq)</th><th ${TH}>Disponible (TM)</th></tr></thead><tbody>
+            ${quotas.length === 0 ? `<tr><td ${TD} colspan="10">Sin cuotas asignadas.</td></tr>` : quotas.map(q => {
                 const b = getQuotaBalance(q.company, q.substance, fy);
                 return `<tr><td ${TD}>${escapeHtml(q.company)}</td><td ${TD}>${escapeHtml(q.substance)}</td>
                     <td ${TDR}>${fmtNum(b.limitTM)}</td><td ${TDR}>${fmtCO2Num(b.limitCO2)}</td>
                     <td ${TDR}>${fmtNum(b.usedTM)}</td><td ${TDR}>${fmtCO2Num(b.usedCO2)}</td>
-                    <td ${TDR}>${fmtNum(b.remTM)}</td><td ${TDR}>${fmtCO2Num(b.remCO2)}</td></tr>`;
+                    <td ${TDR}>${fmtNum(b.pendingTM)}</td>
+                    <td ${TDR}>${fmtNum(b.remTM)}</td><td ${TDR}>${fmtCO2Num(b.remCO2)}</td><td ${TDR}>${fmtNum(b.availTM)}</td></tr>`;
             }).join('')}</tbody></table>`;
     }
     return html;

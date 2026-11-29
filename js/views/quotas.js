@@ -96,8 +96,10 @@ function renderQuotas() {
                             <th class="p-3.5 font-semibold text-right">Cuota (TCO₂eq)</th>
                             <th class="p-3.5 font-semibold text-right">Importado (TM)</th>
                             <th class="p-3.5 font-semibold text-right">Importado (TCO₂eq)</th>
+                            <th class="p-3.5 font-semibold text-right">Comprometido (pendiente)</th>
                             <th class="p-3.5 font-semibold text-right">Restante (TM)</th>
                             <th class="p-3.5 font-semibold text-right">Restante (TCO₂eq)</th>
+                            <th class="p-3.5 font-semibold text-right">Disponible (TM)</th>
                             <th class="p-3.5 font-semibold text-right">Acciones</th>
                         </tr>
                     </thead>
@@ -105,7 +107,7 @@ function renderQuotas() {
     `;
 
     if (quotasList.length === 0) {
-        html += `<tr><td colspan="10" class="p-8 text-center text-gray-400">Sin cuotas registradas en el AF ${currentFY}.</td></tr>`;
+        html += `<tr><td colspan="12" class="p-8 text-center text-gray-400">Sin cuotas registradas en el AF ${currentFY}.</td></tr>`;
     } else {
         quotasList.forEach(q => {
             const subObj = window.appState.substances.find(s => s.name === q.substance && String(s.module) === '1');
@@ -123,8 +125,10 @@ function renderQuotas() {
                     <td class="p-3.5 text-right font-bold">${fmtCO2Num(bal.limitCO2)}</td>
                     <td class="p-3.5 text-right text-gray-700">${fmtNum(bal.usedTM)}</td>
                     <td class="p-3.5 text-right text-gray-700">${fmtCO2Num(bal.usedCO2)}</td>
+                    <td class="p-3.5 text-right text-sky-700 font-bold">${fmtNum(bal.pendingTM)}</td>
                     <td class="p-3.5 text-right ${remClass}">${fmtNum(bal.remTM)}</td>
                     <td class="p-3.5 text-right ${remCO2Class}">${fmtCO2Num(bal.remCO2)}</td>
+                    <td class="p-3.5 text-right ${bal.availTM < 0 ? 'text-red-600' : 'text-emerald-700'} font-bold">${fmtNum(bal.availTM)}</td>
                     <td class="p-3.5 text-right whitespace-nowrap">
                         <button onclick="openEditQuotaModal('${q.id}')" class="px-2.5 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded font-bold text-xs mr-1.5">Editar Cuota</button>
                         <button onclick="deleteQuota('${q.id}')" class="px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded font-bold text-xs">Eliminar</button>

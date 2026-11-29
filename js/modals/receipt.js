@@ -6,12 +6,32 @@
 window.openReceiptById = function(impId, mode = 'both') {
     const imp = window.appState.imports.find(x => x.id === impId);
     if (!imp) return;
-    if (!imp.trackingNumber) {
+    const status = window.importStatus(imp);
+    if (status === 'pendiente') {
+        customAlert('Solicitud en revisión', 'La solicitud sigue pendiente de resolución por la Jefatura. Aún no hay comprobante.', 'info');
+        return;
+    }
+    if (status === 'cancelada') {
+        customAlert('Solicitud cancelada', 'La empresa canceló esta solicitud. No genera comprobante.', 'info');
+        return;
+    }
+    const rejected = status === 'rechazada';
+    const annulled = status === 'anulada';
+    if (!rejected && !imp.trackingNumber) {
         customAlert('Sin autorización', 'La solicitud aún no tiene autorización.', 'info');
         return;
     }
 
-    document.getElementById('rec_tracking_number').innerText = imp.trackingNumber || 'UTOH-2026-M1-000000';
+    // Título, folio y bloques según el estado
+    document.getElementById('rec_title').innerText = rejected ? 'Resolución de rechazo' : 'Comprobante Oficial de Registro de Importación';
+    document.getElementById('rec_folio_label').innerText = rejected ? 'Folio de la Solicitud' : 'Número de Seguimiento / Folio Oficial';
+    document.getElementById('rec_annulled_banner').classList.toggle('hidden', !annulled);
+    document.getElementById('rec_dual_banner').classList.toggle('hidden', rejected || annulled);
+    document.getElementById('rec_seal_box').classList.toggle('hidden', rejected);
+    document.getElementById('rec_qr_box').classList.toggle('hidden', rejected || annulled);
+    renderResolutionBlock(imp, status);
+
+    document.getElementById('rec_tracking_number').innerText = rejected ? (imp.requestFolio || '---') : (imp.trackingNumber || 'UTOH-2026-M1-000000');
     document.getElementById('rec_company').innerText = imp.company;
     document.getElementById('rec_module').innerText = `${moduleName(imp.module)} (AF ${imp.fiscalYear})`;
     document.getElementById('rec_substance').innerText = imp.module === '3' && imp.productDescription
@@ -27,10 +47,10 @@ window.openReceiptById = function(impId, mode = 'both') {
     document.getElementById('rec_arrival_date').innerText = imp.arrivalDate || 'Pendiente';
     document.getElementById('rec_user').innerText = imp.registeredBy || 'Admin 1 (Sistema)';
     document.getElementById('rec_company_recipient').innerText = imp.company;
-    document.getElementById('rec_auth_hash').innerText = imp.authCode || generateAuthHash();
+    document.getElementById('rec_auth_hash').innerText = imp.authCode || (rejected ? '---' : generateAuthHash());
 
     const qBreakdown = document.getElementById('rec_quota_breakdown');
-    if (String(imp.module) === '1') {
+    if (String(imp.module) === '1' && status === 'aprobada') {
         qBreakdown.classList.remove('hidden');
         const bal = getQuotaBalance(imp.company, imp.type, imp.fiscalYear);
         document.getElementById('rec_quota_limit').innerText = fmtNum(bal.limitTM);
@@ -45,8 +65,8 @@ window.openReceiptById = function(impId, mode = 'both') {
 
     // Código QR: liga a verificar.html con los datos del comprobante
     const qrCanvas = document.getElementById('receipt-qr-canvas');
-    const verifyUrl = buildVerifyUrl(imp);
-    if (qrCanvas && window.QRious) {
+    const verifyUrl = rejected || annulled ? '' : buildVerifyUrl(imp);
+    if (verifyUrl && qrCanvas && window.QRious) {
         new QRious({
             element: qrCanvas,
             value: verifyUrl,
@@ -55,13 +75,98 @@ window.openReceiptById = function(impId, mode = 'both') {
         });
     }
     const qrLink = document.getElementById('rec_qr_link');
-    if (qrLink) qrLink.href = verifyUrl;
+    if (qrLink && verifyUrl) qrLink.href = verifyUrl;
     // Desde file:// (doble clic) la liga no abre en un celular: solo funciona publicada en un sitio web.
     const qrNote = document.getElementById('rec_qr_note');
     if (qrNote) qrNote.classList.toggle('hidden', /^https?:$/.test(window.location.protocol));
 
     switchReceiptCopyMode(mode);
     document.getElementById('receipt-modal').classList.remove('hidden');
+};
+
+// Bloque "Resolución" del comprobante. Todo dato entra con textContent.
+window.renderResolutionBlock = function(imp, status) {
+    const box = document.getElementById('rec_resolution');
+    if (!box) return;
+    box.replaceChildren();
+    const mk = (tag, cls, text) => { const el = document.createElement(tag); if (cls) el.className = cls; if (text !== undefined) el.textContent = text; return el; };
+    const row = (label, value, mono) => {
+        const d = mk('div', 'flex justify-between gap-3 border-b border-gray-200 pb-1');
+        d.append(mk('span', 'text-gray-500', label), mk('span', 'font-semibold text-gray-900 text-right break-all' + (mono ? ' font-mono' : ''), value));
+        return d;
+    };
+    const section = (title, r, st) => {
+        const wrap = mk('div', 'space-y-1.5 text-xs');
+        wrap.append(mk('div', 'text-xs font-bold text-slate-800 uppercase tracking-wider', title));
+        wrap.append(row('Estado:', window.STATUS_LABELS[st] || String(st)));
+        if (!r) return wrap;
+        wrap.append(row('Motivo:', r.reason || '---'));
+        wrap.append(row('Resuelto por:', r.by || '---'));
+        wrap.append(row('Fecha:', r.at || '---'));
+        if (r.migrated || !r.signature) {
+            wrap.append(mk('div', 'text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded p-2', 'Registro migrado de la versión anterior (sin firma)'));
+        } else {
+            wrap.append(row('Firma digital:', r.short || '---', true));
+            const btn = mk('button', 'px-2.5 py-1 bg-white border border-gray-300 rounded text-[11px] font-bold text-gray-700 hover:bg-gray-100', 'Copiar firma completa');
+            btn.type = 'button';
+            btn.addEventListener('click', () => window.copyResolutionSignature(r.signature));
+            wrap.append(btn);
+        }
+        return wrap;
+    };
+    const holder = mk('div', 'text-xs bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-3');
+    if (status === 'anulada') {
+        holder.append(section('Resolución original', imp.resolution, 'aprobada'));
+        holder.append(section('Anulación', imp.anulacion, 'anulada'));
+    } else {
+        holder.append(section('Resolución', imp.resolution, status));
+    }
+    if (imp.validUntil && status === 'aprobada') {
+        holder.append(row('Vigente hasta:', imp.validUntil));
+    }
+    box.append(holder);
+};
+
+window.copyTextFallback = function(text, done) {
+    const tmp = document.createElement('input');
+    tmp.value = String(text);
+    document.body.appendChild(tmp);
+    tmp.select();
+    document.execCommand('copy');
+    document.body.removeChild(tmp);
+    if (done) done();
+};
+
+window.copyResolutionSignature = function(text) {
+    const done = () => showToast('Firma digital copiada');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(String(text)).then(done, () => window.copyTextFallback(text, done));
+    } else {
+        window.copyTextFallback(text, done);
+    }
+};
+
+// Detalle de la resolución (al hacer clic en la insignia de estado).
+window.showResolutionDetail = function(impId) {
+    const imp = window.appState.imports.find(x => x.id === impId);
+    if (!imp) return;
+    const status = window.importStatus(imp);
+    const part = (title, r) => r ? [
+        title,
+        'Motivo: ' + (r.reason || '---'),
+        'Por: ' + (r.by || '---'),
+        'Fecha: ' + (r.at || '---'),
+        'Firma: ' + (r.short || (r.migrated ? 'Registro migrado (sin firma)' : '---'))
+    ].join('\n') : '';
+    const lines = ['Estado: ' + (window.STATUS_LABELS[status] || status)];
+    if (status === 'anulada') {
+        lines.push(part('Resolución original', imp.resolution), part('Anulación', imp.anulacion));
+    } else if (imp.resolution) {
+        lines.push(part('Resolución', imp.resolution));
+    } else {
+        lines.push('Sin resolución registrada.');
+    }
+    customAlert('Detalle del estado', lines.filter(Boolean).join('\n\n'), 'info', { htmlContainer: 'swal-pre-line' });
 };
 
 window.switchReceiptCopyMode = function(mode) {

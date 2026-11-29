@@ -96,3 +96,63 @@ function getMonitoredCompanyFilter() {
     }
     return null;
 }
+
+// ---- Estado de las solicitudes de importación ----
+window.IMPORT_STATUSES = ['pendiente', 'aprobada', 'rechazada', 'cancelada', 'anulada'];
+window.STATUS_LABELS = { pendiente: 'Pendiente', aprobada: 'Aprobada', rechazada: 'Rechazada', cancelada: 'Cancelada', anulada: 'Anulada' };
+window.STATUS_CLASSES = {
+    pendiente: 'bg-amber-100 text-amber-800',
+    aprobada: 'bg-emerald-100 text-emerald-800',
+    rechazada: 'bg-red-100 text-red-800',
+    cancelada: 'bg-gray-200 text-gray-700',
+    anulada: 'bg-slate-300 text-slate-800'
+};
+
+// Estado efectivo: los registros anteriores sin estado cuentan como aprobados.
+window.importStatus = function(imp) {
+    return (imp && imp.status) || 'aprobada';
+};
+
+// Motivo visible de una importación (anulación primero, luego resolución).
+window.statusReason = function(imp) {
+    const r = imp && (imp.status === 'anulada' && imp.anulacion ? imp.anulacion : imp.resolution);
+    return r && r.reason ? r.reason : '';
+};
+
+// Insignia HTML del estado. Estado desconocido: texto escapado en gris. El motivo va en title (escapado).
+window.statusBadge = function(status, imp) {
+    const esc = typeof window.escapeHtml === 'function' ? window.escapeHtml : (v => String(v).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'));
+    const known = Object.prototype.hasOwnProperty.call(window.STATUS_LABELS, status);
+    const label = known ? window.STATUS_LABELS[status] : String(status === undefined || status === null ? '' : status);
+    const cls = known ? window.STATUS_CLASSES[status] : 'bg-gray-100 text-gray-600';
+    const reason = imp ? window.statusReason(imp) : '';
+    const title = reason ? ` title="${esc(reason)}"` : '';
+    const click = imp && imp.id ? ` onclick="showResolutionDetail(${esc(JSON.stringify(String(imp.id)))})" style="cursor:pointer"` : '';
+    return `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${cls}"${title}${click}>${esc(label)}</span>`;
+};
+
+// Filtro de estado por apartado (estado de interfaz, no se guarda).
+window.getStatusFilter = function(mod) {
+    const f = window.appState.statusFilter && window.appState.statusFilter[String(mod)];
+    return f && window.IMPORT_STATUSES.includes(f) ? f : 'todos';
+};
+window.setStatusFilter = function(mod, value) {
+    if (!window.appState.statusFilter) window.appState.statusFilter = {};
+    window.appState.statusFilter[String(mod)] = window.IMPORT_STATUSES.includes(value) ? value : 'todos';
+    window.renderAll();
+};
+window.applyStatusFilter = function(list, mod) {
+    const f = window.getStatusFilter(mod);
+    return f === 'todos' ? list : list.filter(i => window.importStatus(i) === f);
+};
+window.renderStatusFilter = function(mod) {
+    const f = window.getStatusFilter(mod);
+    const opts = [['todos', 'Todos']].concat(window.IMPORT_STATUSES.map(s => [s, window.STATUS_LABELS[s]]));
+    return `<label class="text-xs font-bold text-gray-600 flex items-center gap-2">Estado
+        <select onchange="setStatusFilter('${String(mod)}', this.value)" class="p-2 border border-gray-300 rounded-lg text-xs bg-white">
+            ${opts.map(([v, l]) => `<option value="${v}" ${f === v ? 'selected' : ''}>${l}</option>`).join('')}
+        </select></label>`;
+};
+window.countPending = function(list) {
+    return list.filter(i => i.status === 'pendiente').length;
+};

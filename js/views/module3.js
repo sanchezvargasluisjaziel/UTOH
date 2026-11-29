@@ -5,18 +5,23 @@
 // =========================================================================
 function renderModule3(activeImports) {
     const currentFY = getActiveFiscalYear();
-    const allMod3 = filterByMonth(activeImports.filter(i => String(i.module) === '3'), 'mod3');
+    const allMod3Raw = filterByMonth(activeImports.filter(i => String(i.module) === '3'), 'mod3');
+    const allMod3 = allMod3Raw;
+    // Los totales por empresa cuentan solo las aprobadas
+    const isApproved = i => importStatus(i) === 'aprobada';
     // Pestaña interna (nuevos/usados) y filtro de tipo: estado de interfaz, no se guarda
     const view = window.appState.mod3View === 'usado' ? 'usado' : 'nuevo';
     const kind = ['equipo', 'parte'].includes(window.appState.mod3Kind) ? window.appState.mod3Kind : 'todos';
+    // Contadores y totales ignoran el filtro de estado; solo la tabla de movimientos lo aplica
     const countNuevos = allMod3.filter(i => equipmentCondition(i) === 'nuevo').length;
     const countUsados = allMod3.length - countNuevos;
-    const mod3Imports = allMod3.filter(i => equipmentCondition(i) === view && (kind === 'todos' || (i.itemKind || 'equipo') === kind));
+    const tabList = allMod3.filter(i => equipmentCondition(i) === view && (kind === 'todos' || (i.itemKind || 'equipo') === kind));
+    const mod3Imports = applyStatusFilter(tabList, '3');
     const tabCls = on => `px-4 py-2 text-xs font-bold rounded-lg border ${on ? 'bg-purple-600 text-white border-purple-600' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`;
 
     // Empresas con importaciones de equipos dentro del periodo (año fiscal y mes activos)
     // Empresas asignadas a este apartado en Asignación de Cuota más las que importaron en el periodo
-    const mod3Companies = companiesInModule('3', mod3Imports);
+    const mod3Companies = companiesInModule('3', tabList.filter(isApproved));
 
     let html = `
         <div class="mb-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -36,6 +41,7 @@ function renderModule3(activeImports) {
         </div>
 
         ${renderReportToolbar('mod3')}
+        <div class="mb-4">${renderStatusFilter('3')}</div>
 
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div class="flex gap-2">
@@ -63,7 +69,7 @@ function renderModule3(activeImports) {
                         <tr class="bg-gray-50 border-b border-gray-200 text-xs uppercase text-gray-500">
                             <th class="p-3.5 font-semibold">Empresa Importadora</th>
                             <th class="p-3.5 font-semibold">Categorías de Equipos</th>
-                            <th class="p-3.5 font-semibold text-right">Total (Unidades)</th>
+                            <th class="p-3.5 font-semibold text-right">Total (Unidades, aprobadas)</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-100 text-sm">
@@ -73,7 +79,7 @@ function renderModule3(activeImports) {
         html += `<tr><td colspan="3" class="p-6 text-center text-gray-400">Ninguna empresa asignada ni con importaciones en este apartado durante el periodo.</td></tr>`;
     } else {
         mod3Companies.forEach(name => {
-            const compImports = mod3Imports.filter(i => i.company === name);
+            const compImports = tabList.filter(i => i.company === name && isApproved(i));
             const cats = substancesOfCompanyInModule(name, '3', compImports);
             const totalUnits = compImports.reduce((acc, cur) => acc + parseInt(cur.qty || 0, 10), 0);
 
@@ -97,7 +103,7 @@ function renderModule3(activeImports) {
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
             <div class="px-5 py-3.5 border-b border-gray-100 flex justify-between items-center bg-gray-50">
                 <h3 class="font-bold text-gray-800 text-sm">Movimientos de Importación Registrados</h3>
-                <span class="text-xs font-semibold text-gray-500">${mod3Imports.length} movimientos</span>
+                <span class="text-xs font-semibold text-gray-500">${mod3Imports.length} movimientos · aprobadas: ${tabList.filter(isApproved).length} · pendientes: ${countPending(tabList)}</span>
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse">
@@ -115,6 +121,7 @@ function renderModule3(activeImports) {
                             <th class="p-3.5 font-semibold">Clasificación</th>
                             <th class="p-3.5 font-semibold">Arancel</th>
                             <th class="p-3.5 font-semibold text-right">Cantidad (Unidades)</th>
+                            <th class="p-3.5 font-semibold">Solicitud</th>
                             <th class="p-3.5 font-semibold text-right">Acciones</th>
                         </tr>
                     </thead>
@@ -122,14 +129,14 @@ function renderModule3(activeImports) {
     `;
 
     if (mod3Imports.length === 0) {
-        html += `<tr><td colspan="13" class="p-8 text-center text-gray-400">Sin movimientos registrados en este apartado.</td></tr>`;
+        html += `<tr><td colspan="14" class="p-8 text-center text-gray-400">Sin movimientos registrados en este apartado.</td></tr>`;
     } else {
         mod3Imports.forEach(imp => {
             html += `
                 <tr class="hover:bg-gray-50">
                     <td class="p-3.5">
                         <button onclick="openReceiptById('${imp.id}')" class="font-mono text-xs font-bold text-purple-700 hover:underline bg-purple-50 px-2 py-1 rounded">
-                            ${escapeHtml(imp.trackingNumber || 'VER-QR')}
+                            ${escapeHtml(imp.trackingNumber || imp.requestFolio || 'VER-QR')}
                         </button>
                     </td>
                     <td class="p-3.5 text-xs">
@@ -152,6 +159,7 @@ function renderModule3(activeImports) {
                     <td class="p-3.5 text-xs text-gray-700">${escapeHtml(regulatedLabel(imp))}</td>
                     <td class="p-3.5 font-mono text-xs text-gray-600">${escapeHtml(imp.tariff)}</td>
                     <td class="p-3.5 text-right font-bold text-gray-900">${fmtNum(imp.qty, 0)}</td>
+                    <td class="p-3.5">${statusBadge(importStatus(imp), imp)}</td>
                     <td class="p-3.5 text-right whitespace-nowrap">
                         <button onclick="openReceiptById('${imp.id}')" class="text-emerald-600 hover:text-emerald-800 font-bold text-xs mr-2">Recibo/QR</button>
                         <button onclick="openEditImportModal('${imp.id}')" class="text-indigo-600 hover:text-indigo-900 font-bold text-xs mr-2">Editar</button>

@@ -54,8 +54,10 @@ function renderCompanyPortal() {
                                     </thead>
                                     <tbody class="text-gray-600">
                                         <tr><td>Asignada</td><td class="text-right font-bold">${fmtNum(bal.limitTM)}</td><td class="text-right">${fmtCO2Num(bal.limitCO2)}</td></tr>
-                                        <tr><td>Usado</td><td class="text-right font-bold">${fmtNum(bal.usedTM)}</td><td class="text-right">${fmtCO2Num(bal.usedCO2)}</td></tr>
-                                        <tr class="font-extrabold ${bal.remTM < 0 ? 'text-red-600' : 'text-emerald-700'}"><td>Disponible</td><td class="text-right">${fmtNum(bal.remTM)}</td><td class="text-right">${fmtCO2Num(bal.remCO2)}</td></tr>
+                                        <tr><td>Usado (aprobadas)</td><td class="text-right font-bold">${fmtNum(bal.usedTM)}</td><td class="text-right">${fmtCO2Num(bal.usedCO2)}</td></tr>
+                                        <tr class="text-sky-700"><td>Comprometido (pendiente)</td><td class="text-right font-bold">${fmtNum(bal.pendingTM)}</td><td class="text-right">${fmtCO2Num(bal.pendingCO2)}</td></tr>
+                                        <tr class="font-extrabold ${bal.remTM < 0 ? 'text-red-600' : 'text-emerald-700'}"><td>Cuota Restante</td><td class="text-right">${fmtNum(bal.remTM)}</td><td class="text-right">${fmtCO2Num(bal.remCO2)}</td></tr>
+                                        <tr class="font-extrabold ${bal.availTM < 0 ? 'text-red-600' : 'text-emerald-700'}"><td>Disponible</td><td class="text-right">${fmtNum(bal.availTM)}</td><td class="text-right">${fmtCO2Num(bal.availCO2)}</td></tr>
                                     </tbody>
                                 </table>
                             </div>
@@ -90,7 +92,7 @@ function renderCompanyPortal() {
                             ? `<tr><td colspan="8" class="p-6 text-center text-gray-400">No hay comprobantes registrados para esta empresa en el AF ${currentFY}.</td></tr>`
                             : compImports.map(imp => `
                                 <tr class="hover:bg-gray-50">
-                                    <td class="p-3.5 font-mono text-xs font-bold text-indigo-700">${escapeHtml(imp.trackingNumber)}</td>
+                                    <td class="p-3.5 font-mono text-xs font-bold text-indigo-700">${escapeHtml(imp.trackingNumber || imp.requestFolio || '')} ${statusBadge(importStatus(imp), imp)}</td>
                                     <td class="p-3.5 text-xs font-semibold">${moduleName(imp.module)}</td>
                                     <td class="p-3.5 font-semibold">${escapeHtml(imp.type)}</td>
                                     <td class="p-3.5 text-xs">${escapeHtml(imp.orderDate)}</td>
