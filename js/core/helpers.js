@@ -66,8 +66,7 @@ window.generateAuthHash = function() {
 
 window.logAudit = function(actionText, moduleName = 'Sistema', meta = {}) {
     meta = meta || {};
-    const u = typeof window.currentUser === 'function' ? window.currentUser() : null;
-    const user = u ? `${window.ROLE_LABELS[u.role] || u.role} (${u.username})` : 'Sistema';
+    const user = typeof window.currentUserLabel === 'function' ? window.currentUserLabel() : 'Sistema';
     const now = new Date();
     const ts = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
     const entry = {

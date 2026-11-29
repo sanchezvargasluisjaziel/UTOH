@@ -15,7 +15,18 @@
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <link rel="stylesheet" href="css/styles.css">
 </head>
-<body class="h-screen flex overflow-hidden text-slate-800">
+<body class="h-screen flex flex-col overflow-hidden text-slate-800">
+
+    <!-- BANDA FIJA DE MODO DEMOSTRACIÓN (visible en login y en el sistema) -->
+    <div id="demo-band" class="shrink-0 bg-amber-100 border-b border-amber-300 text-amber-900 text-[11px] sm:text-xs font-semibold text-center px-3 py-1.5 z-30">
+        Modo demostración: los datos viven en este navegador y las contraseñas y firmas no ofrecen seguridad real.
+    </div>
+
+    <!-- PANTALLA DE ACCESO (login / registro), página completa -->
+    <div id="auth-screen" class="flex-1 overflow-y-auto bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900"></div>
+
+    <!-- SISTEMA (oculto hasta iniciar sesión) -->
+    <div id="app-shell" class="hidden flex-1 min-h-0">
 
     <!-- BARRA LATERAL (SIDEBAR) -->
     <aside class="w-64 bg-white border-r border-gray-200 hidden md:flex flex-col justify-between shrink-0 z-20">
@@ -33,7 +44,12 @@
 
             <!-- Menú de Navegación -->
             <nav class="mt-3 space-y-0.5 overflow-y-auto max-h-[calc(100vh-150px)]">
-                <div class="px-6 py-1.5 text-[11px] font-bold uppercase tracking-wider text-gray-400">Control Principal</div>
+                <div class="nav-head px-6 py-1.5 text-[11px] font-bold uppercase tracking-wider text-gray-400">Control Principal</div>
+
+                <button onclick="switchTab('requests')" id="tab-requests" class="tab-inactive flex items-center px-6 py-3 text-left w-full transition-colors duration-150 font-medium text-sm">
+                    <svg class="w-5 h-5 mr-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>
+                    Solicitudes
+                </button>
 
                 <button onclick="switchTab('quotas')" id="tab-quotas" class="tab-active flex items-center px-6 py-3 text-left w-full transition-colors duration-150 font-medium text-sm">
                     <svg class="w-5 h-5 mr-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
@@ -55,16 +71,19 @@
                     Equipos y aparatos regulados
                 </button>
 
-                <div class="my-1 border-t border-gray-100"></div>
-                <div class="px-6 py-1 text-[11px] font-bold uppercase tracking-wider text-indigo-500">Portal de Importadores</div>
+                <div class="nav-head px-6 py-1 text-[11px] font-bold uppercase tracking-wider text-indigo-500 border-t border-gray-100 mt-1">Portal de Importadores</div>
 
                 <button onclick="switchTab('portal')" id="tab-portal" class="tab-inactive flex items-center px-6 py-3 text-left w-full transition-colors duration-150 font-medium text-sm">
                     <svg class="w-5 h-5 mr-3 shrink-0 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
-                    Vista de Empresa
+                    Mi Portal
                 </button>
 
-                <div class="my-1 border-t border-gray-100"></div>
-                <div class="px-6 py-1 text-[11px] font-bold uppercase tracking-wider text-gray-400">Catálogos y Configuración</div>
+                <button onclick="switchTab('history')" id="tab-history" class="tab-inactive flex items-center px-6 py-3 text-left w-full transition-colors duration-150 font-medium text-sm">
+                    <svg class="w-5 h-5 mr-3 shrink-0 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                    Mi historial
+                </button>
+
+                <div class="nav-head px-6 py-1 text-[11px] font-bold uppercase tracking-wider text-gray-400 border-t border-gray-100 mt-1">Catálogos y Configuración</div>
 
                 <button onclick="switchTab('companies')" id="tab-companies" class="tab-inactive flex items-center px-6 py-3 text-left w-full transition-colors duration-150 font-medium text-sm">
                     <svg class="w-5 h-5 mr-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
@@ -85,16 +104,17 @@
                     <svg class="w-5 h-5 mr-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
                     Registro de Auditoría
                 </button>
+
+                <button onclick="switchTab('tools')" id="tab-tools" class="tab-inactive flex items-center px-6 py-3 text-left w-full transition-colors duration-150 font-medium text-sm">
+                    <svg class="w-5 h-5 mr-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                    Herramientas
+                </button>
             </nav>
         </div>
 
         <!-- Pie de Barra Lateral -->
         <div class="p-4 border-t border-gray-100 bg-gray-50 space-y-2">
-            <button onclick="clearAllDemoDataToBlank()" class="w-full py-2 px-3 bg-white hover:bg-red-50 text-red-600 border border-red-200 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center">
-                <svg class="w-3.5 h-3.5 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
-                Dejar el Sistema en Blanco
-            </button>
-            <button onclick="resetToDemoData()" class="w-full py-2 px-3 bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 rounded-lg text-xs font-semibold transition-colors">
+            <button id="sidebar-reset-btn" onclick="resetToDemoData()" style="display:none" class="w-full py-2 px-3 bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 rounded-lg text-xs font-semibold transition-colors">
                 Restaurar datos de demostración
             </button>
             <div class="flex items-center justify-between text-[11px] text-gray-500 px-1">
@@ -105,22 +125,13 @@
     </aside>
 
     <!-- CONTENEDOR PRINCIPAL -->
-    <div class="flex-1 flex flex-col h-screen overflow-hidden">
+    <div class="flex-1 flex flex-col h-full overflow-hidden">
 
         <!-- BARRA SUPERIOR (HEADER) -->
         <header class="min-h-[4rem] py-2 bg-white border-b border-gray-200 flex flex-wrap items-center justify-between px-4 md:px-6 shrink-0 z-10 gap-2">
             <!-- Selector Móvil -->
             <div class="md:hidden flex items-center shrink-0">
                 <select onchange="switchTab(this.value)" id="mobile-nav-select" class="text-xs font-semibold border border-gray-300 rounded-lg p-2 bg-gray-50 text-indigo-700">
-                    <option value="quotas">Asignación de Cuota</option>
-                    <option value="mod1">Sustancias reguladas sujetas a cuota</option>
-                    <option value="mod2">Sustancias reguladas sin cuota</option>
-                    <option value="mod3">Equipos y aparatos regulados</option>
-                    <option value="portal">Vista de Empresa</option>
-                    <option value="companies">Catálogo de Empresas</option>
-                    <option value="substances">Catálogo de Sustancias</option>
-                    <option value="years">Años Fiscales</option>
-                    <option value="audit">Auditoría</option>
                 </select>
             </div>
 
@@ -154,17 +165,17 @@
                     + Registrar Importación
                 </button>
 
-                <!-- Selector de Rol Administrador / Monitoreo Personal de Empresa -->
-                <div class="relative flex items-center bg-gray-50 px-3 py-1.5 rounded-lg border border-gray-200">
-                    <svg class="w-4 h-4 text-indigo-600 mr-1.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
-                    <select id="user-role-selector" onchange="onRoleSelectorChange()" class="text-xs font-semibold text-gray-700 bg-transparent outline-none cursor-pointer max-w-[180px] truncate">
-                        <optgroup label="Accesos de Administrador">
-                            <option value="Admin 1 (Sistema)">Admin 1 (Sistema)</option>
-                            <option value="Admin 2 (Aduana)">Admin 2 (Aduana)</option>
-                            <option value="Admin 3 (Auditor)">Admin 3 (Auditor)</option>
-                        </optgroup>
-                        <optgroup label="Monitoreo Personal (Empresas)" id="user-role-companies"></optgroup>
-                    </select>
+                <!-- Usuario en sesión, cambio rápido de demo y cierre de sesión -->
+                <div class="flex items-center gap-2">
+                    <div class="text-right leading-tight hidden sm:block">
+                        <div id="top-user-name" class="text-xs font-bold text-slate-800 max-w-[160px] truncate"></div>
+                        <div id="top-user-role" class="text-[10px] font-semibold text-indigo-600 max-w-[160px] truncate"></div>
+                    </div>
+                    <label class="flex items-center bg-gray-50 px-2 py-1.5 rounded-lg border border-gray-200 text-[10px] font-semibold text-gray-500 gap-1">
+                        <span class="hidden lg:inline whitespace-nowrap">Cambiar usuario (demo)</span>
+                        <select id="demo-user-switch" onchange="onDemoUserChange(this.value)" aria-label="Cambiar usuario (demo)" class="text-xs font-semibold text-gray-700 bg-transparent outline-none cursor-pointer max-w-[170px] truncate"></select>
+                    </label>
+                    <button onclick="doLogout()" class="px-3 py-1.5 bg-white hover:bg-red-50 text-red-600 border border-red-200 rounded-lg text-xs font-semibold transition-colors">Cerrar sesión</button>
                 </div>
             </div>
         </header>
@@ -172,6 +183,7 @@
         <!-- CONTENIDO PRINCIPAL DINÁMICO -->
         <main class="flex-1 overflow-y-auto p-4 md:p-8" id="main-content"></main>
     </div>
+    </div><!-- /app-shell -->
 
     <!-- ======================================================================= -->
     <!-- MODALES DEL SISTEMA                                                     -->
@@ -627,6 +639,7 @@
     <script src="js/views/substances.js"></script>
     <script src="js/views/years.js"></script>
     <script src="js/views/audit.js"></script>
+    <script src="js/views/login.js"></script>
     <script src="js/modals/quick-company.js"></script>
     <script src="js/modals/import-modal.js"></script>
     <script src="js/modals/edit-delete.js"></script>

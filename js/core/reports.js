@@ -100,9 +100,7 @@ window.renderAuditToolbar = function() {
 // ------------------------------------------------------------------ impresión
 
 window.getCurrentUserLabel = function() {
-    const sel = document.getElementById('user-role-selector');
-    const raw = sel ? sel.value : 'Admin 1 (Sistema)';
-    return raw.startsWith('COMPANY_VIEW:') ? `Empresa (${raw.replace('COMPANY_VIEW:', '')})` : raw;
+    return window.currentUserLabel();
 };
 
 // Movimientos del módulo para el reporte: año fiscal activo, filtro de empresa y mes.

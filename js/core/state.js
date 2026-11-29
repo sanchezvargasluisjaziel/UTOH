@@ -53,4 +53,4 @@ window.appState = Object.assign({
 })();
 
 
-const tabs = ['quotas', 'mod1', 'mod2', 'mod3', 'portal', 'companies', 'substances', 'years', 'audit'];
+const tabs = ['quotas', 'mod1', 'mod2', 'mod3', 'portal', 'companies', 'substances', 'years', 'audit', 'requests', 'history', 'tools'];

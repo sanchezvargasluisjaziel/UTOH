@@ -150,8 +150,7 @@ window.handleImportSubmit = function(e) {
 
     const trackingNumber = generateTrackingFolio(fiscalYear, mod);
     const authCode = generateAuthHash();
-    const roleSel = document.getElementById('user-role-selector');
-    const registeredBy = roleSel ? roleSel.value.replace('COMPANY_VIEW:', 'Empresa: ') : 'Admin 1 (Sistema)';
+    const registeredBy = window.currentUserLabel();
 
     const newImp = {
         id: 'imp_' + Date.now(),

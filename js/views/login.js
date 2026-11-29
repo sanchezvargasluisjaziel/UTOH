@@ -1,0 +1,217 @@
+/* Vista: pantalla de acceso (inicio de sesión y registro de empresa), página completa. */
+
+const LOGIN_MODULE_DESCRIPTIONS = {
+    '1': 'Importación de HCFC y HFC con cuota anual asignada (Arts. 28-31)',
+    '2': 'Sustancias reguladas que no requieren cuota (Art. 24)',
+    '3': 'Equipos y aparatos de refrigeración y aire acondicionado, nuevos o usados (Art. 70, Anexo 4)'
+};
+const LOGIN_DEMO_PASSWORD = 'Demo2026!';
+const LOGIN_INPUT_CLASS = 'w-full p-2.5 border border-slate-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500';
+
+// dd/mm/aaaa hh:mm (hora local) a partir de una fecha ISO
+window.formatDateTimeMX = function(iso) {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso || '');
+    const p = n => String(n).padStart(2, '0');
+    return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+};
+
+function authShell(innerHtml) {
+    return `
+    <div class="min-h-full flex flex-col items-center justify-center px-4 py-8">
+        <div class="w-full max-w-md">
+            <div class="flex items-center justify-center mb-6">
+                <div class="w-11 h-11 rounded-xl bg-indigo-500 flex items-center justify-center font-extrabold text-white text-xl mr-3 shadow-lg">U</div>
+                <div class="leading-tight">
+                    <div class="text-white font-bold text-lg tracking-tight">UTOH · Control de Importaciones</div>
+                    <div class="text-indigo-300 text-xs">Unidad Técnica de Ozono de Honduras · Protocolo de Montreal</div>
+                </div>
+            </div>
+            <div class="bg-white rounded-2xl shadow-2xl p-6 sm:p-7 text-left">${innerHtml}</div>
+        </div>
+    </div>`;
+}
+
+function renderLoginForm() {
+    const demoUsers = (window.appState.users || []).filter(u => u.active !== false);
+    const rows = demoUsers.map(u => `
+        <tr class="border-t border-slate-100">
+            <td class="py-1 pr-2 font-mono text-slate-800">${escapeHtml(u.username)}</td>
+            <td class="py-1 text-slate-500">${escapeHtml((window.ROLE_LABELS || {})[u.role] || u.role)}</td>
+        </tr>`).join('');
+    return authShell(`
+        <h1 class="text-xl font-bold text-slate-900 mb-1">Iniciar sesión</h1>
+        <p class="text-xs text-slate-500 mb-5">Ingresa con tu usuario o correo.</p>
+        <form onsubmit="handleLoginSubmit(event)" class="space-y-4" novalidate>
+            <div>
+                <label for="login_identifier" class="block text-xs font-bold text-slate-700 mb-1">Usuario o correo</label>
+                <input type="text" id="login_identifier" autocomplete="username" autofocus class="${LOGIN_INPUT_CLASS}" placeholder="jefe">
+            </div>
+            <div>
+                <label for="login_password" class="block text-xs font-bold text-slate-700 mb-1">Contraseña</label>
+                <input type="password" id="login_password" autocomplete="current-password" class="${LOGIN_INPUT_CLASS}">
+            </div>
+            <button type="submit" id="login_submit" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-bold shadow-sm transition-colors">Entrar</button>
+        </form>
+        <div class="mt-4 text-center text-xs">
+            <span class="text-slate-500">¿Tu empresa no está registrada?</span>
+            <a href="#" onclick="renderAuthScreen('register'); return false;" class="font-bold text-indigo-600 hover:underline">Solicita tu registro</a>
+        </div>
+        <div class="mt-5 pt-4 border-t border-slate-200">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Usuarios de demostración</div>
+            <div class="max-h-40 overflow-y-auto">
+                <table class="w-full text-[11px]">
+                    <thead><tr class="text-left text-slate-400"><th class="font-semibold pb-1">Usuario</th><th class="font-semibold pb-1">Rol</th></tr></thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            </div>
+            <p class="text-[11px] text-slate-600 mt-2">Contraseña: <code class="font-mono font-bold bg-slate-100 px-1 rounded">${escapeHtml(LOGIN_DEMO_PASSWORD)}</code></p>
+        </div>`);
+}
+
+function renderRegisterForm() {
+    const field = (id, label, type = 'text', extra = '') => `
+        <div>
+            <label for="${id}" class="block text-xs font-bold text-slate-700 mb-1">${label} <span class="text-red-500">*</span></label>
+            <input type="${type}" id="${id}" ${extra} class="${LOGIN_INPUT_CLASS}">
+        </div>`;
+    const modules = ['1', '2', '3'].map(m => `
+        <label class="flex items-start gap-2 p-2.5 border border-slate-200 rounded-lg cursor-pointer hover:bg-slate-50">
+            <input type="checkbox" name="reg_module" value="${m}" class="mt-0.5 h-4 w-4 rounded">
+            <span class="text-xs leading-snug">
+                <span class="font-bold text-slate-800">${escapeHtml(window.moduleName(m))}</span><br>
+                <span class="text-slate-500">${escapeHtml(LOGIN_MODULE_DESCRIPTIONS[m])}</span>
+            </span>
+        </label>`).join('');
+    return authShell(`
+        <h1 class="text-xl font-bold text-slate-900 mb-1">Registro de empresa</h1>
+        <p class="text-xs text-slate-500 mb-4">Un administrador verificará tu solicitud antes de que puedas entrar.</p>
+        <form onsubmit="handleRegisterSubmit(event)" class="space-y-3" novalidate>
+            ${field('reg_name', 'Razón social', 'text', 'maxlength="120" autocomplete="organization"')}
+            ${field('reg_rtn', 'RTN (14 dígitos)', 'text', 'maxlength="20" placeholder="0801-1999-123456"')}
+            ${field('reg_legal_rep', 'Representante legal', 'text', 'maxlength="120"')}
+            ${field('reg_email', 'Correo (será tu usuario)', 'email', 'autocomplete="email"')}
+            ${field('reg_phone', 'Teléfono', 'tel', 'maxlength="30"')}
+            ${field('reg_address', 'Dirección', 'text', 'maxlength="200"')}
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                ${field('reg_password', 'Contraseña (mínimo 8)', 'password', 'autocomplete="new-password"')}
+                ${field('reg_password2', 'Confirmar contraseña', 'password', 'autocomplete="new-password"')}
+            </div>
+            <fieldset>
+                <legend class="block text-xs font-bold text-slate-700 mb-1">Apartados que solicitas (al menos uno) <span class="text-red-500">*</span></legend>
+                <div class="space-y-2">${modules}</div>
+            </fieldset>
+            <button type="submit" id="register_submit" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-bold shadow-sm transition-colors">Enviar solicitud</button>
+        </form>
+        <div class="mt-4 text-center text-xs">
+            <a href="#" onclick="renderAuthScreen('login'); return false;" class="font-bold text-indigo-600 hover:underline">Volver a iniciar sesión</a>
+        </div>`);
+}
+
+window.renderAuthScreen = function(mode = 'login') {
+    const el = document.getElementById('auth-screen');
+    if (!el) return;
+    el.classList.remove('hidden');
+    el.innerHTML = mode === 'register' ? renderRegisterForm() : renderLoginForm();
+    const first = el.querySelector('input');
+    if (first) first.focus();
+};
+
+const SIN_CRYPTO_MSG = 'Este navegador no ofrece el cifrado necesario en esta dirección. Ábrelo con doble clic en el archivo, desde localhost o desde la liga publicada.';
+
+// Explica cada motivo de rechazo de login()
+function explainLoginFailure(res) {
+    const d = res.detail || {};
+    switch (res.reason) {
+        case 'sin_crypto':
+            return customAlert('No se puede iniciar sesión aquí', SIN_CRYPTO_MSG, 'warning');
+        case 'credenciales':
+            return customAlert('Datos incorrectos', 'El usuario o la contraseña no coinciden. Revisa e inténtalo de nuevo.', 'error');
+        case 'inactivo':
+            return customAlert('Usuario dado de baja', 'Este usuario está dado de baja. Comunícate con la UTOH.', 'warning');
+        case 'empresa_baja':
+            return customAlert('Empresa dada de baja', 'Tu empresa está dada de baja. Comunícate con la UTOH.', 'warning');
+        case 'empresa_pendiente':
+            return customAlert('Registro pendiente', `Tu solicitud de registro aún está en revisión. Vence el ${window.formatDateTimeMX(d.expiresAt)}.`, 'info');
+        case 'empresa_rechazada':
+            return customAlert('Registro rechazado', `Tu solicitud de registro fue rechazada.${d.reason ? ' Motivo: ' + d.reason : ''} Puedes volver a solicitarlo desde el registro.`, 'error');
+        case 'empresa_vencida':
+            return customAlert('Solicitud vencida', 'Tu solicitud de registro venció sin respuesta. Puedes volver a solicitar tu registro.', 'info');
+        default:
+            return customAlert('No se pudo iniciar sesión', 'Inténtalo de nuevo.', 'error');
+    }
+}
+
+window.handleLoginSubmit = async function(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const idEl = document.getElementById('login_identifier');
+    const pwEl = document.getElementById('login_password');
+    const btn = document.getElementById('login_submit');
+    const identifier = idEl ? idEl.value : '';
+    const password = pwEl ? pwEl.value : '';
+    if (!identifier.trim() || !password) {
+        await customAlert('Faltan datos', 'Escribe tu usuario o correo y tu contraseña.', 'warning');
+        return;
+    }
+    if (btn) btn.disabled = true;
+    try {
+        const res = await window.login(identifier, password);
+        if (!res.ok) {
+            await explainLoginFailure(res);
+            if (pwEl) { pwEl.value = ''; pwEl.focus(); }
+            return;
+        }
+        window.appState.activeTab = window.landingTab(res.user);
+        window.renderAll();
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+};
+
+window.handleRegisterSubmit = async function(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const val = id => { const el = document.getElementById(id); return el ? el.value.trim() : ''; };
+    const data = {
+        name: val('reg_name'),
+        rtn: val('reg_rtn'),
+        legalRep: val('reg_legal_rep'),
+        email: val('reg_email'),
+        phone: val('reg_phone'),
+        address: val('reg_address'),
+        password: (document.getElementById('reg_password') || {}).value || '',
+        modules: Array.from(document.querySelectorAll('input[name="reg_module"]:checked')).map(c => c.value)
+    };
+    const confirmPw = (document.getElementById('reg_password2') || {}).value || '';
+    const warn = msg => customAlert('Revisa el formulario', msg, 'warning');
+
+    if (!data.name || !data.rtn || !data.legalRep || !data.email || !data.phone || !data.address) {
+        return warn('Completa todos los campos obligatorios.');
+    }
+    if (!window.formatRTN(data.rtn)) return warn('El RTN debe tener 14 dígitos (formato 0000-0000-000000).');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) return warn('Escribe un correo con formato válido.');
+    if (data.password.length < 8) return warn('La contraseña debe tener al menos 8 caracteres.');
+    if (data.password !== confirmPw) return warn('La contraseña y su confirmación no coinciden.');
+    if (data.modules.length === 0) return warn('Elige al menos un apartado.');
+    data.rtn = window.formatRTN(data.rtn);
+
+    if (typeof window.submitRegistration !== 'function') {
+        return customAlert('Registro no disponible', 'El registro se habilita en la siguiente versión.', 'info');
+    }
+    if (!window.hasSecureCrypto()) return customAlert('No se puede registrar aquí', SIN_CRYPTO_MSG, 'warning');
+
+    const btn = document.getElementById('register_submit');
+    if (btn) btn.disabled = true;
+    try {
+        const res = await window.submitRegistration(data);
+        if (!res || !res.ok) {
+            await customAlert('No se pudo enviar la solicitud', (res && res.error) || 'Inténtalo de nuevo.', 'error');
+            return;
+        }
+        const times = (res.requests || []).map(r => new Date(r.expiresAt).getTime()).filter(t => !isNaN(t));
+        const when = times.length ? ` Tienes hasta el ${window.formatDateTimeMX(new Date(Math.min(...times)).toISOString())} (5 días).` : '';
+        await customAlert('Solicitud enviada', 'Un administrador debe verificar tu registro.' + when, 'success');
+        window.renderAuthScreen('login');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+};

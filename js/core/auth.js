@@ -25,6 +25,14 @@ window.currentUser = function() {
     return u && u.active !== false ? u : null;
 };
 
+// Etiqueta del usuario en sesión para bitácora y reportes: "Rol (usuario)" o "Sistema".
+window.currentUserLabel = function() {
+    const u = typeof window.currentUser === 'function' ? window.currentUser() : null;
+    if (!u) return 'Sistema';
+    const labels = window.ROLE_LABELS || {};
+    return (labels[u.role] || u.role) + ' (' + u.username + ')';
+};
+
 window.logout = function() {
     try { sessionStorage.removeItem(window.SESSION_KEY); } catch (e) { /* sin acceso */ }
 };

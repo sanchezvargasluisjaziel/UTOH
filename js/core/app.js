@@ -1,11 +1,124 @@
 /* Navegación, renderizado principal e inicialización. */
 
+const TAB_LABELS = {
+    requests: 'Solicitudes',
+    quotas: 'Asignación de Cuota',
+    mod1: 'Sustancias reguladas sujetas a cuota',
+    mod2: 'Sustancias reguladas sin cuota',
+    mod3: 'Equipos y aparatos regulados',
+    portal: 'Mi Portal',
+    history: 'Mi historial',
+    companies: 'Catálogo de Empresas',
+    substances: 'Catálogo de Sustancias',
+    years: 'Años Fiscales',
+    audit: 'Auditoría',
+    tools: 'Herramientas'
+};
+
+// Pestaña de aterrizaje según el rol
+window.landingTab = function(user) {
+    if (!user) return 'quotas';
+    if (user.role === 'empresa') return 'portal';
+    if (user.role === 'ing') return 'quotas';
+    return 'requests';
+};
+
+let authScreenShown = false;
+
 window.renderAll = function() {
+    const user = typeof window.currentUser === 'function' ? window.currentUser() : null;
+    const shell = document.getElementById('app-shell');
+    const auth = document.getElementById('auth-screen');
+    if (!user) {
+        // Sin sesión: solo se muestra el acceso (se dibuja una vez, para no borrar lo que se escribe)
+        if (shell) { shell.classList.add('hidden'); shell.classList.remove('flex'); }
+        if (auth) auth.classList.remove('hidden');
+        if (!authScreenShown && typeof window.renderAuthScreen === 'function') window.renderAuthScreen('login');
+        authScreenShown = true;
+        return;
+    }
+    authScreenShown = false;
+    if (auth) { auth.classList.add('hidden'); auth.innerHTML = ''; }
+    if (shell) { shell.classList.remove('hidden'); shell.classList.add('flex'); }
+
+    // Una pestaña no permitida para el rol lleva a la pestaña de aterrizaje
+    const allowed = window.visibleTabs(user);
+    if (!allowed.includes(window.appState.activeTab)) window.appState.activeTab = window.landingTab(user);
+
+    updateShellForUser(user);
     updateGlobalDropdowns();
     updateFiscalYearControl();
     renderActiveTab();
     updateTopRegisterButton();
     window.savePersistedState();
+};
+
+// Barra lateral, selector móvil y barra superior según el usuario en sesión
+function updateShellForUser(user) {
+    const allowed = window.visibleTabs(user);
+    const active = window.appState.activeTab;
+    tabs.forEach(t => {
+        const btn = document.getElementById('tab-' + t);
+        if (!btn) return;
+        btn.style.display = allowed.includes(t) ? '' : 'none';
+        btn.className = (t === active)
+            ? "tab-active flex items-center px-6 py-3 text-left w-full transition-colors duration-150 font-medium text-sm"
+            : "tab-inactive flex items-center px-6 py-3 text-left w-full transition-colors duration-150 font-medium text-sm";
+    });
+    // Los encabezados de grupo solo se muestran si tienen algún botón visible debajo
+    const nav = document.querySelector('#app-shell nav');
+    if (nav) {
+        let head = null, any = false;
+        const flush = () => { if (head) head.style.display = any ? '' : 'none'; };
+        Array.from(nav.children).forEach(el => {
+            if (el.classList.contains('nav-head')) { flush(); head = el; any = false; }
+            else if (el.tagName === 'BUTTON' && el.style.display !== 'none') any = true;
+        });
+        flush();
+    }
+    const mobSel = document.getElementById('mobile-nav-select');
+    if (mobSel) {
+        mobSel.innerHTML = '';
+        allowed.forEach(t => mobSel.add(new Option(TAB_LABELS[t] || t, t)));
+        mobSel.value = active;
+    }
+    const resetBtn = document.getElementById('sidebar-reset-btn');
+    if (resetBtn) resetBtn.style.display = window.can(user, 'techTools') ? '' : 'none';
+
+    const nameEl = document.getElementById('top-user-name');
+    const roleEl = document.getElementById('top-user-role');
+    if (nameEl) nameEl.textContent = user.username;
+    if (roleEl) roleEl.textContent = window.ROLE_LABELS[user.role] || user.role;
+    populateDemoUserSwitch(user);
+}
+
+// Selector "Cambiar usuario (demo)": usuarios activos agrupados en Administración / Empresas
+function populateDemoUserSwitch(user) {
+    const sel = document.getElementById('demo-user-switch');
+    if (!sel) return;
+    sel.innerHTML = '';
+    const users = (window.appState.users || []).filter(u => u.active !== false);
+    [['Administración', u => u.role !== 'empresa'], ['Empresas', u => u.role === 'empresa']].forEach(([label, test]) => {
+        const group = document.createElement('optgroup');
+        group.label = label;
+        users.filter(test).forEach(u => {
+            group.appendChild(new Option(`${window.ROLE_LABELS[u.role] || u.role} · ${u.username}`, u.id));
+        });
+        if (group.children.length) sel.appendChild(group);
+    });
+    sel.value = user.id;
+}
+
+window.onDemoUserChange = function(userId) {
+    if (!window.switchDemoUser(userId)) return;
+    window.appState.activeTab = window.landingTab(window.currentUser());
+    window.renderAll();
+};
+
+window.doLogout = function() {
+    window.logout();
+    window.appState.activeTab = 'quotas';
+    window.renderAll();
 };
 
 // Pantallas que dependen del año fiscal activo. En las demás (catálogos, años, auditoría) el selector se oculta;
@@ -33,26 +146,14 @@ function updateGlobalDropdowns() {
         }
     }
 
-    const compRoleGroup = document.getElementById('user-role-companies');
-    const roleSel = document.getElementById('user-role-selector');
-    if (compRoleGroup && roleSel) {
-        const prevRole = roleSel.value;
-        compRoleGroup.innerHTML = '';
-        window.appState.companies.forEach(c => {
-            const opt = document.createElement('option');
-            opt.value = `COMPANY_VIEW:${c.name}`;
-            opt.textContent = `🏢 Empresa: ${c.name}`;
-            compRoleGroup.appendChild(opt);
-        });
-        if (Array.from(roleSel.options).some(o => o.value === prevRole)) {
-            roleSel.value = prevRole;
-        }
-    }
 }
 
 function updateTopRegisterButton() {
     const btn = document.getElementById('top-register-btn');
     if (!btn) return;
+    const user = window.currentUser();
+    const canRequest = !!user && window.userModules(user).some(m => window.can(user, 'requestImport', m));
+    btn.style.display = canRequest ? '' : 'none';
     const tab = window.appState.activeTab;
     if (tab === 'mod1') {
         btn.innerText = '+ Registrar Importación';
@@ -69,44 +170,12 @@ function updateTopRegisterButton() {
     }
 }
 
-function onRoleSelectorChange() {
-    const sel = document.getElementById('user-role-selector');
-    if (sel && sel.value.startsWith('COMPANY_VIEW:')) {
-        const compName = sel.value.replace('COMPANY_VIEW:', '');
-        window.appState.selectedPortalCompany = compName;
-        switchTab('portal');
-        return;
-    }
-    window.renderAll();
-}
-
 function switchTab(tabId) {
+    const user = window.currentUser();
+    if (!user) { window.renderAll(); return; }
+    if (!window.visibleTabs(user).includes(tabId)) tabId = window.landingTab(user);
     window.appState.activeTab = tabId;
-    tabs.forEach(t => {
-        const btn = document.getElementById('tab-' + t);
-        if (btn) {
-            btn.className = (t === tabId)
-                ? "tab-active flex items-center px-6 py-3 text-left w-full transition-colors duration-150 font-medium text-sm"
-                : "tab-inactive flex items-center px-6 py-3 text-left w-full transition-colors duration-150 font-medium text-sm";
-        }
-    });
-    const mobSel = document.getElementById('mobile-nav-select');
-    if (mobSel) mobSel.value = tabId;
     window.renderAll();
-}
-
-function renderCompanyMonitorBanner() {
-    const monitored = getMonitoredCompanyFilter();
-    if (!monitored) return '';
-    return `
-        <div class="mb-4 bg-indigo-900 text-white px-4 py-2.5 rounded-xl shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <span class="text-xs sm:text-sm">Vista filtrada para empresa: <b>${escapeHtml(monitored)}</b></span>
-            <div class="flex items-center gap-2">
-                <button onclick="switchTab('portal')" class="text-xs bg-emerald-600 hover:bg-emerald-500 px-3 py-1 rounded font-semibold">Mi Portal</button>
-                <button onclick="document.getElementById('user-role-selector').value='Admin 1 (Sistema)'; renderAll();" class="text-xs bg-indigo-700 hover:bg-indigo-600 px-3 py-1 rounded font-semibold">Ver Todo (Admin)</button>
-            </div>
-        </div>
-    `;
 }
 
 function renderActiveTab() {
@@ -121,7 +190,7 @@ function renderActiveTab() {
         activeImports = activeImports.filter(imp => imp.company === monitoredCompany);
     }
 
-    let html = renderCompanyMonitorBanner();
+    let html = '';
 
     if (currentTab === 'quotas') {
         html += renderQuotas();
@@ -141,6 +210,9 @@ function renderActiveTab() {
         html += renderYears();
     } else if (currentTab === 'audit') {
         html += renderAudit();
+    } else if (currentTab === 'requests' || currentTab === 'history' || currentTab === 'tools') {
+        const fn = window['render' + currentTab.charAt(0).toUpperCase() + currentTab.slice(1)];
+        html += typeof fn === 'function' ? fn() : `<div class="bg-white p-10 rounded-xl border text-center text-gray-500"><div class="text-lg font-bold text-slate-700 mb-1">${escapeHtml(TAB_LABELS[currentTab])}</div>Próximamente.</div>`;
     }
 
     contentDiv.innerHTML = html;

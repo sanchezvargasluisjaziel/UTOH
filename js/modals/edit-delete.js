@@ -171,11 +171,6 @@ window.saveEdit = function() {
                 window.appState.quotas.forEach(q => { if (q.company === oldName) q.company = newName; });
                 window.appState.imports.forEach(i => { if (i.company === oldName) i.company = newName; });
                 if (window.appState.selectedPortalCompany === oldName) window.appState.selectedPortalCompany = newName;
-                const roleSel = document.getElementById('user-role-selector');
-                if (roleSel && roleSel.value === `COMPANY_VIEW:${oldName}`) {
-                    const opt = Array.from(roleSel.options).find(o => o.value === roleSel.value);
-                    if (opt) { opt.value = `COMPANY_VIEW:${newName}`; opt.textContent = `🏢 Empresa: ${newName}`; }
-                }
             }
             const renamed = oldName !== newName ? `Cambió el nombre de "${oldName}" a "${newName}". ` : '';
             logAudit(`${renamed}Editó empresa "${newName}" (RTN ${newRTN})`, 'Empresas');

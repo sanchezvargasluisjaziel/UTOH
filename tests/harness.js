@@ -76,6 +76,7 @@ function loadApp(files = DEFAULT_FILES, opts = {}) {
         addEventListener: () => {},
         createElement: () => ({ style: {}, classList: { add() {}, remove() {} }, setAttribute() {}, appendChild() {} })
     };
+    context.addEventListener = () => {};
     context.crypto = nodeCrypto.webcrypto;
     context.TextEncoder = TextEncoder;
     context.TextDecoder = TextDecoder;
