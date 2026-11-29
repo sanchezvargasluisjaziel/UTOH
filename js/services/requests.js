@@ -273,6 +273,41 @@ window.authorizationValidity = function(imp) {
     return out;
 };
 
+// Valida y limpia los campos del apartado 3; devuelve { fields } o { error }.
+function validateEquipmentFields(d, productDescription) {
+    const txt = v => String(v === undefined || v === null ? '' : v).trim();
+    const condition = txt(d.condition);
+    const itemKind = txt(d.itemKind);
+    const brand = txt(d.brand);
+    const origin = txt(d.origin);
+    const gasId = txt(d.gasSubstanceId);
+    if (!['nuevo', 'usado'].includes(condition)) return { error: 'Indica si el equipo es nuevo o usado.' };
+    if (!['equipo', 'parte'].includes(itemKind)) return { error: 'Indica si es un equipo completo o una parte o repuesto.' };
+    if (!brand) return { error: 'La marca o fabricante es obligatoria.' };
+    if (brand.length > 100) return { error: 'La marca o fabricante no puede exceder 100 caracteres.' };
+    if (!origin) return { error: 'El país de origen es obligatorio.' };
+    if (origin.length > 100) return { error: 'El país de origen no puede exceder 100 caracteres.' };
+    if (!gasId) return { error: 'Selecciona el gas que contiene el equipo.' };
+    let gasLabel;
+    if (gasId === 'otro') {
+        gasLabel = txt(d.gasLabel);
+        if (!gasLabel) return { error: 'Escribe el gas (o "Sin gas").' };
+        if (gasLabel.length > 100) return { error: 'El gas no puede exceder 100 caracteres.' };
+    } else {
+        const sub = window.appState.substances.find(s => s.id === gasId && s.active !== false && ['1', '2'].includes(String(s.module)));
+        if (!sub) return { error: 'Selecciona un gas válido de la lista.' };
+        gasLabel = sub.name;
+    }
+    let gasChargeKg = null;
+    if (d.gasChargeKg !== undefined && d.gasChargeKg !== null && txt(d.gasChargeKg) !== '') {
+        gasChargeKg = Number(d.gasChargeKg);
+        if (!isFinite(gasChargeKg) || gasChargeKg <= 0 || gasChargeKg > 10000) return { error: 'La carga de gas debe ser mayor a 0 y no exceder 10,000 kg.' };
+    }
+    const rule = window.checkUsedEquipmentRule({ condition, gasSubstanceId: gasId });
+    if (rule) return { error: rule };
+    return { fields: { condition, itemKind, brand, origin, gasSubstanceId: gasId, gasLabel, gasChargeKg, productDescription } };
+}
+
 window.submitImportRequest = function(data) {
     const state = window.appState;
     const d = data || {};
@@ -291,13 +326,20 @@ window.submitImportRequest = function(data) {
         description: mod === '3' ? productDescription : undefined
     });
     if (error) return { ok: false, error };
+    let equipment = null;
+    if (mod === '3') {
+        const r = validateEquipmentFields(d, productDescription);
+        if (r.error) return { ok: false, error: r.error };
+        equipment = r.fields;
+    }
 
     const fiscalYear = window.calculateFiscalYear(d.orderDate);
     if (!state.fiscalYears.some(y => Number(y.year) === fiscalYear)) {
         state.fiscalYears.push({ id: 'fy_' + Date.now(), year: fiscalYear });
     }
-    const extra = { ...d };
-    ['module', 'substance', 'tariff', 'qty', 'orderDate', 'arrivalDate', 'productDescription'].forEach(k => delete extra[k]);
+    // Campos propios del apartado 3 (lista blanca, ya validados)
+    const extra = {};
+    if (mod === '3') Object.assign(extra, equipment);
     const nowIso = new Date().toISOString();
     const requestFolio = window.nextFolio(state, `SOL-IMP-${fiscalYear}-M${mod}`);
     const label = window.currentUserLabel();
@@ -314,6 +356,8 @@ window.submitImportRequest = function(data) {
         arrivalDate: d.arrivalDate || '',
         fiscalYear,
         productDescription: mod === '3' ? productDescription : '',
+        contained: mod === '3' ? equipment.gasLabel : undefined,
+        regStatus: mod === '3' ? window.regulatedLabel(equipment) : undefined,
         status: 'pendiente',
         requestFolio,
         requestedBy: label,

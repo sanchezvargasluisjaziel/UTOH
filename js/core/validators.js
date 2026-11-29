@@ -114,6 +114,45 @@ window.validateImportData = function({ mod, company, substance, orderDate, arriv
     return null;
 };
 
+// ------------------------------------------------------------------ equipos y aparatos (apartado 3)
+
+// Estado del equipo: los registros sin dato cuentan como nuevos.
+window.equipmentCondition = function(imp) {
+    return imp && imp.condition === 'usado' ? 'usado' : 'nuevo';
+};
+
+// Un equipo o parte usado no puede traer un gas sujeto a cuota (apartado 1).
+window.checkUsedEquipmentRule = function({ condition, gasSubstanceId }) {
+    if (condition !== 'usado' || !gasSubstanceId || gasSubstanceId === 'otro') return null;
+    const sub = window.appState.substances.find(s => s.id === gasSubstanceId);
+    if (sub && String(sub.module) === '1') {
+        return `No se puede solicitar un equipo o parte usado con ${sub.name}, un gas sujeto a cuota. Art. 70 del Acuerdo 006-2012 y la prohibición de importar equipos usados con gases sujetos a cuota.`;
+    }
+    return null;
+};
+
+// Opciones de gas para el formulario: apartado 1 (sujeto a cuota), apartado 2 y "Otro". Solo sustancias activas.
+window.gasOptions = function() {
+    const active = window.appState.substances.filter(s => s.active !== false);
+    const opts = [];
+    active.filter(s => String(s.module) === '1').forEach(s => opts.push({ value: s.id, label: `${s.name} · sujeta a cuota`, module: '1' }));
+    active.filter(s => String(s.module) === '2').forEach(s => opts.push({ value: s.id, label: s.name, module: '2' }));
+    opts.push({ value: 'otro', label: 'Otro gas no regulado / sin gas', module: null });
+    return opts;
+};
+
+// Clasificación deducida del gas; los registros anteriores conservan su texto.
+window.regulatedLabel = function(imp) {
+    const id = imp && imp.gasSubstanceId;
+    if (id === 'otro') return 'No regulado';
+    if (id) {
+        const sub = window.appState.substances.find(s => s.id === id);
+        if (sub && String(sub.module) === '1') return 'Regulado · sujeto a cuota';
+        if (sub && String(sub.module) === '2') return 'Regulado · sin cuota';
+    }
+    return (imp && (imp.regStatus || imp.contained)) || '';
+};
+
 // ------------------------------------------------------------------ cuotas
 
 window.validateQuotaData = function({ company, substance, year, limit, limitCO2 = null }) {

@@ -5,7 +5,14 @@
 // =========================================================================
 function renderModule3(activeImports) {
     const currentFY = getActiveFiscalYear();
-    const mod3Imports = filterByMonth(activeImports.filter(i => String(i.module) === '3'), 'mod3');
+    const allMod3 = filterByMonth(activeImports.filter(i => String(i.module) === '3'), 'mod3');
+    // Pestaña interna (nuevos/usados) y filtro de tipo: estado de interfaz, no se guarda
+    const view = window.appState.mod3View === 'usado' ? 'usado' : 'nuevo';
+    const kind = ['equipo', 'parte'].includes(window.appState.mod3Kind) ? window.appState.mod3Kind : 'todos';
+    const countNuevos = allMod3.filter(i => equipmentCondition(i) === 'nuevo').length;
+    const countUsados = allMod3.length - countNuevos;
+    const mod3Imports = allMod3.filter(i => equipmentCondition(i) === view && (kind === 'todos' || (i.itemKind || 'equipo') === kind));
+    const tabCls = on => `px-4 py-2 text-xs font-bold rounded-lg border ${on ? 'bg-purple-600 text-white border-purple-600' : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'}`;
 
     // Empresas con importaciones de equipos dentro del periodo (año fiscal y mes activos)
     // Empresas asignadas a este apartado en Asignación de Cuota más las que importaron en el periodo
@@ -30,10 +37,24 @@ function renderModule3(activeImports) {
 
         ${renderReportToolbar('mod3')}
 
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex gap-2">
+                <button onclick="setMod3View('nuevo')" class="${tabCls(view === 'nuevo')}">Equipos nuevos (${countNuevos})</button>
+                <button onclick="setMod3View('usado')" class="${tabCls(view === 'usado')}">Equipos usados (${countUsados})</button>
+            </div>
+            <label class="text-xs font-bold text-gray-600 flex items-center gap-2">Mostrar
+                <select onchange="setMod3Kind(this.value)" class="p-2 border border-gray-300 rounded-lg text-xs bg-white">
+                    <option value="todos" ${kind === 'todos' ? 'selected' : ''}>Todos</option>
+                    <option value="equipo" ${kind === 'equipo' ? 'selected' : ''}>Equipos completos</option>
+                    <option value="parte" ${kind === 'parte' ? 'selected' : ''}>Partes y repuestos</option>
+                </select>
+            </label>
+        </div>
+
         <!-- Empresas Activas en Módulo 3 -->
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden mb-6">
             <div class="px-5 py-3.5 border-b border-gray-100 flex justify-between items-center bg-purple-50/50">
-                <h3 class="font-bold text-gray-800 text-sm">Empresas Importadoras de Equipos (AF ${currentFY})</h3>
+                <h3 class="font-bold text-gray-800 text-sm">Empresas Importadoras de Equipos ${view === 'usado' ? 'usados' : 'nuevos'} (AF ${currentFY})</h3>
                 <span class="text-xs font-bold text-purple-700">${mod3Companies.length} empresas</span>
             </div>
             <div class="overflow-x-auto">
@@ -86,7 +107,12 @@ function renderModule3(activeImports) {
                             <th class="p-3.5 font-semibold">Fecha Orden</th>
                             <th class="p-3.5 font-semibold">Empresa</th>
                             <th class="p-3.5 font-semibold">Equipo / Descripción</th>
-                            <th class="p-3.5 font-semibold">Refrigerante</th>
+                            <th class="p-3.5 font-semibold">Estado</th>
+                            <th class="p-3.5 font-semibold">Tipo</th>
+                            <th class="p-3.5 font-semibold">Marca</th>
+                            <th class="p-3.5 font-semibold">Origen</th>
+                            <th class="p-3.5 font-semibold">Gas</th>
+                            <th class="p-3.5 font-semibold">Clasificación</th>
                             <th class="p-3.5 font-semibold">Arancel</th>
                             <th class="p-3.5 font-semibold text-right">Cantidad (Unidades)</th>
                             <th class="p-3.5 font-semibold text-right">Acciones</th>
@@ -96,7 +122,7 @@ function renderModule3(activeImports) {
     `;
 
     if (mod3Imports.length === 0) {
-        html += `<tr><td colspan="8" class="p-8 text-center text-gray-400">Sin movimientos registrados en este apartado.</td></tr>`;
+        html += `<tr><td colspan="13" class="p-8 text-center text-gray-400">Sin movimientos registrados en este apartado.</td></tr>`;
     } else {
         mod3Imports.forEach(imp => {
             html += `
@@ -115,10 +141,15 @@ function renderModule3(activeImports) {
                         <div class="font-semibold text-gray-800 text-xs">${escapeHtml(imp.type)}</div>
                         <div class="text-xs text-purple-700">${escapeHtml(imp.productDescription || '')}</div>
                     </td>
+                    <td class="p-3.5 text-xs font-bold">${view === 'usado' ? 'Usado' : 'Nuevo'}</td>
+                    <td class="p-3.5 text-xs">${(imp.itemKind || 'equipo') === 'parte' ? 'Parte o repuesto' : 'Equipo'}</td>
+                    <td class="p-3.5 text-xs">${escapeHtml(imp.brand || '—')}</td>
+                    <td class="p-3.5 text-xs">${escapeHtml(imp.origin || '—')}</td>
                     <td class="p-3.5 text-xs">
-                        <span class="font-bold">${escapeHtml(imp.contained || 'N/A')}</span>
-                        <span class="block text-[10px] text-gray-500">${escapeHtml(imp.regStatus || '')}</span>
+                        <span class="font-bold">${escapeHtml(imp.gasLabel || imp.contained || 'N/A')}</span>
+                        ${imp.gasChargeKg ? `<span class="block text-[10px] text-gray-500">${escapeHtml(imp.gasChargeKg)} kg/unidad</span>` : ''}
                     </td>
+                    <td class="p-3.5 text-xs text-gray-700">${escapeHtml(regulatedLabel(imp))}</td>
                     <td class="p-3.5 font-mono text-xs text-gray-600">${escapeHtml(imp.tariff)}</td>
                     <td class="p-3.5 text-right font-bold text-gray-900">${fmtNum(imp.qty, 0)}</td>
                     <td class="p-3.5 text-right whitespace-nowrap">
@@ -134,3 +165,13 @@ function renderModule3(activeImports) {
     html += `</tbody></table></div></div>`;
     return html;
 }
+
+window.setMod3View = function(v) {
+    window.appState.mod3View = v === 'usado' ? 'usado' : 'nuevo';
+    window.renderAll();
+};
+
+window.setMod3Kind = function(k) {
+    window.appState.mod3Kind = ['equipo', 'parte'].includes(k) ? k : 'todos';
+    window.renderAll();
+};

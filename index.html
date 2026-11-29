@@ -258,17 +258,41 @@
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                            <label class="block text-xs font-bold text-gray-700 mb-1">Gas que Contiene el Equipo</label>
-                            <input type="text" id="modal_contained_gas" class="w-full p-2 border border-gray-300 rounded-lg text-sm outline-none" placeholder="Ej. R-410A o R-600a">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-gray-700 mb-1">Clasificación del Gas</label>
-                            <select id="modal_reg_status" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none">
-                                <option value="Regulado (Protocolo Montreal)">Con Gas Regulado (Montreal)</option>
-                                <option value="No Regulado">Con Gas No Regulado</option>
+                            <label class="block text-xs font-bold text-gray-700 mb-1">Estado del Equipo <span class="text-red-500">*</span></label>
+                            <select id="modal_condition" onchange="onEquipmentConditionChange()" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-purple-500">
+                                <option value="nuevo">Nuevo</option>
+                                <option value="usado">Usado</option>
                             </select>
                         </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-700 mb-1">Tipo <span class="text-red-500">*</span></label>
+                            <select id="modal_item_kind" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-purple-500">
+                                <option value="equipo">Equipo completo</option>
+                                <option value="parte">Parte o repuesto</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-700 mb-1">Marca o Fabricante <span class="text-red-500">*</span></label>
+                            <input type="text" id="modal_brand" maxlength="100" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-purple-500" placeholder="Ej. LG">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-700 mb-1">País de Origen <span class="text-red-500">*</span></label>
+                            <input type="text" id="modal_origin" maxlength="100" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-purple-500" placeholder="Ej. Corea del Sur">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-700 mb-1">Gas que Contiene <span class="text-red-500">*</span></label>
+                            <select id="modal_gas_select" onchange="onEquipmentGasChange()" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-purple-500"></select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-700 mb-1">Carga de Gas por Unidad (kg, opcional)</label>
+                            <input type="number" id="modal_gas_charge" step="0.001" min="0.001" max="10000" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-purple-500" placeholder="Ej. 1.2">
+                        </div>
                     </div>
+                    <div id="modal_gas_other_wrap" class="hidden">
+                        <label class="block text-xs font-bold text-gray-700 mb-1">Escribe el Gas (o "Sin gas") <span class="text-red-500">*</span></label>
+                        <input type="text" id="modal_gas_other" maxlength="100" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-purple-500" placeholder="Ej. R-1270 o Sin gas">
+                    </div>
+                    <p id="modal_equipment_hint" class="text-xs font-semibold text-purple-700"></p>
                 </div>
 
                 <!-- Fracción Arancelaria Automática y Cantidad -->

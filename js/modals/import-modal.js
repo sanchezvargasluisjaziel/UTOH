@@ -56,6 +56,7 @@ window.openModuleImportModal = function(modNum) {
     document.getElementById('modal_arrival_date').value = `${fy}-06-30`;
     document.getElementById('modal_qty').value = '';
     document.getElementById('modal_qty_co2_text').innerText = '';
+    if (mod === '3') resetEquipmentFields();
 
     // Empresa fija: la de la sesión
     const compSel = document.getElementById('modal_company');
@@ -64,6 +65,31 @@ window.openModuleImportModal = function(modNum) {
 
     onOrderDateOrCompanyChange();
     document.getElementById('import-modal').classList.remove('hidden');
+};
+
+// Reinicia los campos del apartado 3 y llena la lista de gases.
+function resetEquipmentFields() {
+    document.getElementById('modal_condition').value = 'nuevo';
+    document.getElementById('modal_brand').value = '';
+    document.getElementById('modal_origin').value = '';
+    document.getElementById('modal_product_desc').value = '';
+    document.getElementById('modal_gas_charge').value = '';
+    document.getElementById('modal_gas_other').value = '';
+    document.getElementById('modal_gas_select').innerHTML = window.gasOptions()
+        .map(o => `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`).join('');
+    onEquipmentGasChange();
+}
+
+window.onEquipmentConditionChange = function() { onEquipmentGasChange(); };
+
+// Muestra el campo de texto libre si el gas es "Otro" y avisa si un usado trae gas sujeto a cuota.
+window.onEquipmentGasChange = function() {
+    const gasId = document.getElementById('modal_gas_select').value;
+    document.getElementById('modal_gas_other_wrap').classList.toggle('hidden', gasId !== 'otro');
+    const rule = window.checkUsedEquipmentRule({ condition: document.getElementById('modal_condition').value, gasSubstanceId: gasId });
+    const hint = document.getElementById('modal_equipment_hint');
+    hint.className = 'text-xs font-semibold ' + (rule ? 'text-red-600' : 'text-purple-700');
+    hint.innerText = rule || (gasId ? window.regulatedLabel({ gasSubstanceId: gasId }) : '');
 };
 
 window.closeModal = function() {
@@ -116,8 +142,9 @@ window.autoFillTariffAndDetails = function(mod) {
         const bal = getQuotaBalance(compName, selectEl.value, fy);
         document.getElementById('mod1_quota_available_text').innerText =
             `Cuota disponible (descontando solicitudes pendientes): ${fmtNum(bal.availTM)} Ton (${fmtCO2(bal.availCO2)})`;
-    } else if (mod === '3' && subObj && subObj.refrigerant) {
-        document.getElementById('modal_contained_gas').value = subObj.refrigerant;
+    } else if (mod === '3' && subObj && subObj.kind) {
+        // Tipo sugerido por el catálogo; la empresa puede cambiarlo
+        document.getElementById('modal_item_kind').value = subObj.kind;
     }
     updateQtyCO2Preview();
 };
@@ -151,8 +178,15 @@ window.handleImportSubmit = function(e) {
     };
     if (mod === '3') {
         data.productDescription = document.getElementById('modal_product_desc').value;
-        data.contained = document.getElementById('modal_contained_gas').value;
-        data.regStatus = document.getElementById('modal_reg_status').value;
+        data.condition = document.getElementById('modal_condition').value;
+        data.itemKind = document.getElementById('modal_item_kind').value;
+        data.brand = document.getElementById('modal_brand').value;
+        data.origin = document.getElementById('modal_origin').value;
+        const gasId = document.getElementById('modal_gas_select').value;
+        const gasOpt = window.gasOptions().find(o => o.value === gasId);
+        data.gasSubstanceId = gasId;
+        data.gasLabel = gasId === 'otro' ? document.getElementById('modal_gas_other').value : (gasOpt ? gasOpt.label.replace(' · sujeta a cuota', '') : '');
+        data.gasChargeKg = document.getElementById('modal_gas_charge').value;
     }
     const res = window.submitImportRequest(data);
     if (!res.ok) {
