@@ -26,7 +26,8 @@ const DEFAULT_FILES = [
     'js/core/ui.js',
     'js/services/db.js',
     'js/services/requests.js',
-    'js/views/requests.js'
+    'js/views/requests.js',
+    'js/views/history.js'
 ];
 
 function memoryStorage(initial) {

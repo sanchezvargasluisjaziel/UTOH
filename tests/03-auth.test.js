@@ -87,8 +87,8 @@ test('userModules and visibleTabs', () => {
     const tabs = ctx.visibleTabs(find(ctx, 'jefe'));
     assert.ok(!tabs.includes('tools') && !tabs.includes('portal'));
     assert.deepStrictEqual([...ctx.visibleTabs(emp)], ['portal', 'history']);
-    assert.deepStrictEqual([...ctx.visibleTabs(find(ctx, 'admin1'))], ['requests', 'mod1', 'quotas', 'companies', 'substances', 'audit']);
-    assert.deepStrictEqual([...ctx.visibleTabs(find(ctx, 'ing'))], ['quotas', 'mod1', 'mod2', 'mod3', 'companies', 'substances', 'years', 'audit', 'tools']);
+    assert.deepStrictEqual([...ctx.visibleTabs(find(ctx, 'admin1'))], ['requests', 'mod1', 'quotas', 'companies', 'substances', 'audit', 'history']);
+    assert.deepStrictEqual([...ctx.visibleTabs(find(ctx, 'ing'))], ['quotas', 'mod1', 'mod2', 'mod3', 'companies', 'substances', 'years', 'audit', 'tools', 'history']);
     assert.deepStrictEqual([...ctx.visibleTabs(null)], []);
 });
 

@@ -53,11 +53,12 @@ window.can = function(user, capability, module) {
 window.visibleTabs = function(user) {
     if (!user) return [];
     switch (user.role) {
-        case 'jefe': return ['requests', 'quotas', 'mod1', 'mod2', 'mod3', 'companies', 'substances', 'years', 'audit'];
-        case 'admin1': return ['requests', 'mod1', 'quotas', 'companies', 'substances', 'audit'];
-        case 'admin2': return ['requests', 'mod2', 'quotas', 'companies', 'substances', 'audit'];
-        case 'admin3': return ['requests', 'mod3', 'quotas', 'companies', 'substances', 'audit'];
-        case 'ing': return ['quotas', 'mod1', 'mod2', 'mod3', 'companies', 'substances', 'years', 'audit', 'tools'];
+        // 'history' va al final: se abre desde el botón Historial del catálogo y no tiene botón en la barra lateral
+        case 'jefe': return ['requests', 'quotas', 'mod1', 'mod2', 'mod3', 'companies', 'substances', 'years', 'audit', 'history'];
+        case 'admin1': return ['requests', 'mod1', 'quotas', 'companies', 'substances', 'audit', 'history'];
+        case 'admin2': return ['requests', 'mod2', 'quotas', 'companies', 'substances', 'audit', 'history'];
+        case 'admin3': return ['requests', 'mod3', 'quotas', 'companies', 'substances', 'audit', 'history'];
+        case 'ing': return ['quotas', 'mod1', 'mod2', 'mod3', 'companies', 'substances', 'years', 'audit', 'tools', 'history'];
         case 'empresa': return ['portal', 'history'];
         default: return [];
     }

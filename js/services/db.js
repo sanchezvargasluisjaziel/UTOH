@@ -24,7 +24,7 @@ window.saveQuotaToDB = function(company, substance, limit, year, limitCO2 = null
     if (existing) {
         existing.limit = Number(limit);
         existing.limitCO2 = limitCO2;
-        logAudit(`Actualizó cuota de ${company} (${substance}) a ${limit} Ton en AF ${year}`, 'Asignación de Cuota');
+        logAudit(`Actualizó cuota de ${company} (${substance}) a ${limit} Ton en AF ${year}`, 'Asignación de Cuota', { companyId: compObj.id, module: '1', kind: 'cuota' });
     } else {
         window.appState.quotas.push({
             id: 'q_' + Date.now(),
@@ -34,7 +34,7 @@ window.saveQuotaToDB = function(company, substance, limit, year, limitCO2 = null
             limitCO2: limitCO2,
             year: Number(year)
         });
-        logAudit(`Asignó nueva cuota a ${company}: ${limit} Ton de ${substance} (AF ${year})`, 'Asignación de Cuota');
+        logAudit(`Asignó nueva cuota a ${company}: ${limit} Ton de ${substance} (AF ${year})`, 'Asignación de Cuota', { companyId: compObj.id, module: '1', kind: 'cuota' });
     }
     showToast(`Cuota guardada para ${company}`);
     window.renderAll();
@@ -52,7 +52,7 @@ window.saveAssignmentToDB = function(company, module, substance) {
     const comp = window.appState.companies.find(c => c.name === company);
     if (!Array.isArray(comp.assignments)) comp.assignments = [];
     comp.assignments.push({ module: String(module), substance });
-    logAudit(`Asignó a ${company} en "${moduleName(module)}": ${substance}`, 'Asignación de Cuota');
+    logAudit(`Asignó a ${company} en "${moduleName(module)}": ${substance}`, 'Asignación de Cuota', { companyId: comp.id, module: String(module), kind: 'asignacion' });
     showToast(`${company} asignada a "${moduleName(module)}"`);
     window.renderAll();
     return true;

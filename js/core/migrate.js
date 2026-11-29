@@ -147,6 +147,21 @@ window.migrateV1toV2 = function(v1, opts) {
         });
     });
 
+    // Historial por empresa: una entrada por cada registro e importación migrados
+    const migStamp = nowIso.slice(0, 16).replace('T', ' ');
+    const migLogs = [];
+    // helpers.js carga después que este archivo: nombres de apartado propios
+    const migMod = m => ({ '1': 'Sustancias reguladas sujetas a cuota', '2': 'Sustancias reguladas sin cuota', '3': 'Equipos y aparatos regulados' })[String(m)] || 'Sistema';
+    out.registrationRequests.forEach(r => migLogs.push({
+        id: 'aud_mig_r_' + r.id, timestamp: migStamp, user: 'Sistema', module: 'Empresas', moduleId: String(r.module), companyId: r.companyId, kind: 'registro',
+        action: `Registro migrado de la versión anterior (${r.folio}, ${migMod(r.module)})`
+    }));
+    out.imports.forEach(i => { if (i.companyId) migLogs.push({
+        id: 'aud_mig_i_' + i.id, timestamp: migStamp, user: 'Sistema', module: migMod(i.module), moduleId: String(i.module), companyId: i.companyId, kind: 'solicitud',
+        action: `Importación migrada de la versión anterior (${i.trackingNumber || i.requestFolio})`
+    }); });
+    out.auditLogs.push(...migLogs);
+
     // Usuarios: administradores de demo y uno por empresa
     adminUsers.forEach(u => out.users.push({ active: true, createdAt: nowIso, ...migClone(u) }));
     const takenNames = new Set(out.users.map(u => u.username));

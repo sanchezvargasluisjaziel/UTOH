@@ -3,7 +3,7 @@
 window.MONTH_NAMES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
 // Filtros de periodo por vista ('all' = todo el año). No se guardan en localStorage.
-window.reportFilters = { mod1: 'all', mod2: 'all', mod3: 'all', auditYear: 'all', auditMonth: 'all' };
+window.reportFilters = { mod1: 'all', mod2: 'all', mod3: 'all', auditYear: 'all', auditMonth: 'all', auditCompany: 'all' };
 
 window.monthLabel = function(key) {
     const m = window.reportFilters[key];
@@ -63,8 +63,13 @@ window.getAuditYears = function() {
 };
 
 window.getFilteredAuditLogs = function() {
-    const { auditYear, auditMonth } = window.reportFilters;
+    const { auditYear, auditMonth, auditCompany } = window.reportFilters;
+    const user = typeof window.currentUser === 'function' ? window.currentUser() : null;
+    // Admin de apartado: solo lo de su apartado (por moduleId o por nombre del apartado)
+    const scope = user && window.ROLE_MODULE ? window.ROLE_MODULE[user.role] : null;
     return window.appState.auditLogs.filter(a => {
+        if (scope && !(a.moduleId === scope || a.module === window.moduleName(scope))) return false;
+        if (auditCompany && auditCompany !== 'all' && a.companyId !== auditCompany) return false;
         const ts = String(a.timestamp || '');
         if (auditYear !== 'all' && ts.slice(0, 4) !== String(auditYear)) return false;
         if (auditMonth !== 'all' && parseInt(ts.slice(5, 7), 10) !== Number(auditMonth)) return false;
@@ -73,9 +78,16 @@ window.getFilteredAuditLogs = function() {
 };
 
 window.renderAuditToolbar = function() {
-    const { auditYear, auditMonth } = window.reportFilters;
+    const { auditYear, auditMonth, auditCompany } = window.reportFilters;
     return `
         <div class="mb-4 flex flex-wrap items-end gap-3 bg-white border border-gray-200 rounded-xl p-3.5 shadow-sm">
+            <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">Empresa</label>
+                <select onchange="setReportFilter('auditCompany', this.value)" class="p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                    <option value="all" ${auditCompany === 'all' ? 'selected' : ''}>Todas</option>
+                    ${window.appState.companies.map(c => `<option value="${escapeHtml(c.id)}" ${auditCompany === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+                </select>
+            </div>
             <div>
                 <label class="block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">Año</label>
                 <select onchange="setReportFilter('auditYear', this.value)" class="p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-indigo-500">

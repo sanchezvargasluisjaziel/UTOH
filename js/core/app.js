@@ -56,7 +56,8 @@ window.renderAll = function() {
 
 // Barra lateral, selector móvil y barra superior según el usuario en sesión
 function updateShellForUser(user) {
-    const allowed = window.visibleTabs(user);
+    // 'history' solo tiene botón para la empresa ("Mi historial"); el resto la abre desde el Catálogo de Empresas
+    const allowed = window.visibleTabs(user).filter(t => t !== 'history' || user.role === 'empresa');
     const active = window.appState.activeTab;
     tabs.forEach(t => {
         const btn = document.getElementById('tab-' + t);
