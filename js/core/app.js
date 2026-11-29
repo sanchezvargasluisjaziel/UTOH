@@ -26,6 +26,7 @@ window.landingTab = function(user) {
 let authScreenShown = false;
 
 window.renderAll = function() {
+    if (typeof window.expireRegistrationRequests === 'function') window.expireRegistrationRequests();
     const user = typeof window.currentUser === 'function' ? window.currentUser() : null;
     const shell = document.getElementById('app-shell');
     const auth = document.getElementById('auth-screen');
@@ -220,5 +221,10 @@ function renderActiveTab() {
 
 // Inicializar al cargar la ventana
 window.addEventListener('DOMContentLoaded', () => {
+    if (typeof window.expireRegistrationRequests === 'function') window.expireRegistrationRequests();
     window.renderAll();
+    // Revisa vencimientos cada minuto; vuelve a dibujar solo si venció algo
+    setInterval(() => {
+        if (typeof window.expireRegistrationRequests === 'function' && window.expireRegistrationRequests() > 0) window.renderAll();
+    }, 60000);
 });

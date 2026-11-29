@@ -24,7 +24,8 @@ const DEFAULT_FILES = [
     'js/core/receipt-link.js',
     'js/core/validators.js',
     'js/core/ui.js',
-    'js/services/db.js'
+    'js/services/db.js',
+    'js/services/requests.js'
 ];
 
 function memoryStorage(initial) {

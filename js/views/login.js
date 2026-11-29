@@ -203,6 +203,10 @@ window.handleRegisterSubmit = async function(e) {
     if (btn) btn.disabled = true;
     try {
         const res = await window.submitRegistration(data);
+        if (res && res.error === 'sin_crypto') {
+            await customAlert('No se puede registrar aquí', SIN_CRYPTO_MSG, 'warning');
+            return;
+        }
         if (!res || !res.ok) {
             await customAlert('No se pudo enviar la solicitud', (res && res.error) || 'Inténtalo de nuevo.', 'error');
             return;
