@@ -4,18 +4,36 @@ window.DEMO_COMPANIES = [
     {
         id: "c1",
         name: "FrioMax S.A.",
-        rtn: "0801-1990-100001"
+        rtn: "0801-1990-100001",
+        legalRep: "Ing. Marta Elena Rivera",
+        email: "contacto@friomax.demo",
+        phone: "+504 2550-1001",
+        address: "Blvd. del Norte, San Pedro Sula, Cortés",
+        status: "activa",
+        createdAt: "2026-01-05T09:00:00.000Z"
     },
     {
         id: "c2",
         name: "EcoGas Honduras",
         rtn: "0501-1995-200002",
+        legalRep: "Lic. Carlos Andrés Mejía",
+        email: "info@ecogas.demo",
+        phone: "+504 2220-2002",
+        address: "Col. Palmira, Tegucigalpa, Francisco Morazán",
+        status: "activa",
+        createdAt: "2026-01-05T09:00:00.000Z",
         assignments: [{ module: "2", substance: "R-600a (Isobutano)" }, { module: "2", substance: "R-290 (Propano licuado)" }]
     },
     {
         id: "c3",
         name: "ClimaCorp Equipos S.A.",
         rtn: "0801-2001-300003",
+        legalRep: "Ing. Sofía Alejandra Torres",
+        email: "ventas@climacorp.demo",
+        phone: "+504 2441-3003",
+        address: "Barrio Las Acacias, La Ceiba, Atlántida",
+        status: "activa",
+        createdAt: "2026-01-05T09:00:00.000Z",
         assignments: [{ module: "3", substance: "Equipos de aire acondicionado tipo Split System" }]
     }
 ];

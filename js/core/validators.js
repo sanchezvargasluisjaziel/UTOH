@@ -12,26 +12,40 @@ window.jsArg = function(value) {
     return window.escapeHtml(JSON.stringify(String(value === null || value === undefined ? '' : value)));
 };
 
-// Normaliza un RTN para compararlo: sin espacios ni guiones y en mayúsculas.
+// Normaliza un RTN para compararlo: solo dígitos (se quitan espacios y guiones).
 window.normalizeRTN = function(rtn) {
-    return String(rtn || '').replace(/[\s-]/g, '').toUpperCase();
+    return String(rtn === null || rtn === undefined ? '' : rtn).replace(/[\s-]/g, '');
 };
 
-// Valida los datos de una empresa. excludeId sirve al editar (ignora a la propia empresa).
-window.validateCompanyData = function({ name, rtn, excludeId = null }) {
+// RTN con formato 0000-0000-000000, o null si no son exactamente 14 dígitos.
+window.formatRTN = function(rtn) {
+    const d = window.normalizeRTN(rtn);
+    return /^\d{14}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 8)}-${d.slice(8)}` : null;
+};
+
+// Estados que cuentan para la unicidad de nombre, RTN y correo (una empresa sin_registro puede volver a registrarse).
+window.COMPANY_UNIQUE_STATUSES = ['pendiente', 'activa', 'baja'];
+
+// Valida los datos de una empresa. excludeId sirve al editar (ignora a la propia empresa). email es opcional.
+window.validateCompanyData = function({ name, rtn, email = '', excludeId = null }) {
     const cleanName = (name || '').trim();
     const cleanRTN = (rtn || '').trim();
+    const cleanEmail = (email || '').trim().toLowerCase();
     if (cleanName.length < 2) return 'El nombre de la empresa es obligatorio (mínimo 2 caracteres).';
     if (cleanName.length > 120) return 'El nombre de la empresa no puede exceder 120 caracteres.';
-    if (!cleanRTN) return 'El RTN / identificador fiscal es obligatorio.';
-    if (cleanRTN.length < 3 || cleanRTN.length > 30) return 'El RTN debe tener entre 3 y 30 caracteres.';
-    if (!/^[A-Za-z0-9 -]+$/.test(cleanRTN)) return 'El RTN solo puede contener letras, números, espacios y guiones.';
-    const others = window.appState.companies.filter(c => c.id !== excludeId);
-    if (others.some(c => c.name.trim().toLowerCase() === cleanName.toLowerCase())) {
+    if (!cleanRTN) return 'El RTN es obligatorio.';
+    if (!/^[0-9 -]+$/.test(cleanRTN)) return 'El RTN solo puede contener números y guiones.';
+    if (!window.formatRTN(cleanRTN)) return 'El RTN debe tener 14 dígitos (formato 0000-0000-000000).';
+    const others = window.appState.companies.filter(c => c.id !== excludeId && window.COMPANY_UNIQUE_STATUSES.includes(c.status || 'activa'));
+    if (others.some(c => String(c.name || '').trim().toLowerCase() === cleanName.toLowerCase())) {
         return `Ya existe una empresa llamada "${cleanName}".`;
     }
-    if (others.some(c => c.rtn && normalizeRTN(c.rtn) === normalizeRTN(cleanRTN))) {
-        return `El RTN "${cleanRTN}" ya está registrado en otra empresa.`;
+    const digits = window.normalizeRTN(cleanRTN);
+    if (others.some(c => c.rtn && window.normalizeRTN(c.rtn) === digits)) {
+        return `El RTN "${window.formatRTN(cleanRTN)}" ya está registrado en otra empresa.`;
+    }
+    if (cleanEmail && others.some(c => c.email && String(c.email).trim().toLowerCase() === cleanEmail)) {
+        return `El correo "${cleanEmail}" ya está registrado en otra empresa.`;
     }
     return null;
 };

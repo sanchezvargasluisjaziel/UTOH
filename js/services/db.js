@@ -12,11 +12,17 @@ window.saveCompanyToDB = function(name, rtn) {
         return false;
     }
     const cleanName = name.trim();
-    const cleanRTN = rtn.trim();
+    const cleanRTN = formatRTN(rtn);
     window.appState.companies.push({
         id: 'comp_' + Date.now(),
         name: cleanName,
-        rtn: cleanRTN
+        rtn: cleanRTN,
+        legalRep: '',
+        email: '',
+        phone: '',
+        address: '',
+        status: 'activa',
+        createdAt: new Date().toISOString()
     });
     window.appState.selectedPortalCompany = cleanName;
     logAudit(`Dio de alta la empresa "${cleanName}" (RTN ${cleanRTN})`, 'Empresas');

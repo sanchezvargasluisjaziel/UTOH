@@ -163,7 +163,8 @@ window.saveEdit = function() {
                 return;
             }
             c.name = newName;
-            c.rtn = newRTN;
+            c.rtn = formatRTN(newRTN);
+            delete c.rtnInvalid;
 
             // Propagar cambio de nombre en cuotas, importaciones y en la empresa seleccionada (portal y vista de empresa)
             if (oldName !== newName) {

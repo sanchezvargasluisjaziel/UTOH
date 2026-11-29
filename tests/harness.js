@@ -14,6 +14,7 @@ const DEFAULT_FILES = [
     'js/data/pcg-honduras.js',
     'js/data/demo-data.js',
     'js/core/storage.js',
+    'js/core/migrate.js',
     'js/core/state.js',
     'js/core/helpers.js',
     'js/core/tco2.js',
