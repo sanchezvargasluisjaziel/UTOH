@@ -19,6 +19,7 @@ const DEFAULT_FILES = [
     'js/core/helpers.js',
     'js/core/auth.js',
     'js/core/permissions.js',
+    'js/core/signature.js',
     'js/core/tco2.js',
     'js/core/receipt-link.js',
     'js/core/validators.js',
