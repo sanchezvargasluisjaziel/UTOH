@@ -17,6 +17,8 @@ const DEFAULT_FILES = [
     'js/core/migrate.js',
     'js/core/state.js',
     'js/core/helpers.js',
+    'js/core/auth.js',
+    'js/core/permissions.js',
     'js/core/tco2.js',
     'js/core/receipt-link.js',
     'js/core/validators.js',

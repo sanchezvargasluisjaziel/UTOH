@@ -64,19 +64,23 @@ window.generateAuthHash = function() {
     return `${s4()}-${s4()}-${s4()}-UTOH-${s4()}`;
 };
 
-window.logAudit = function(actionText, moduleName = 'Sistema') {
-    const roleSel = document.getElementById('user-role-selector');
-    const rawUser = roleSel ? roleSel.value : 'Admin 1 (Sistema)';
-    const user = rawUser.startsWith('COMPANY_VIEW:') ? `Empresa (${rawUser.replace('COMPANY_VIEW:', '')})` : rawUser;
+window.logAudit = function(actionText, moduleName = 'Sistema', meta = {}) {
+    meta = meta || {};
+    const u = typeof window.currentUser === 'function' ? window.currentUser() : null;
+    const user = u ? `${window.ROLE_LABELS[u.role] || u.role} (${u.username})` : 'Sistema';
     const now = new Date();
     const ts = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
-    window.appState.auditLogs.unshift({
+    const entry = {
         id: 'aud_' + Date.now() + Math.random(),
         timestamp: ts,
         user,
         module: moduleName,
-        action: actionText
-    });
+        action: actionText,
+        kind: meta.kind || 'general'
+    };
+    if (meta.companyId) entry.companyId = meta.companyId;
+    if (meta.module) entry.moduleId = String(meta.module);
+    window.appState.auditLogs.unshift(entry);
 };
 
 function getActiveFiscalYear() {
@@ -86,9 +90,10 @@ function getActiveFiscalYear() {
 }
 
 function getMonitoredCompanyFilter() {
-    const sel = document.getElementById('user-role-selector');
-    if (sel && sel.value && sel.value.startsWith('COMPANY_VIEW:')) {
-        return sel.value.replace('COMPANY_VIEW:', '');
+    const u = typeof window.currentUser === 'function' ? window.currentUser() : null;
+    if (u && u.role === 'empresa') {
+        const c = window.appState.companies.find(x => x.id === u.companyId);
+        return c ? c.name : null;
     }
     return null;
 }
