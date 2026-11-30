@@ -12,26 +12,42 @@ window.jsArg = function(value) {
     return window.escapeHtml(JSON.stringify(String(value === null || value === undefined ? '' : value)));
 };
 
-// Normaliza un RTN para compararlo: sin espacios ni guiones y en mayúsculas.
+// Normaliza un RTN para compararlo: solo dígitos (se quitan espacios y guiones).
 window.normalizeRTN = function(rtn) {
-    return String(rtn || '').replace(/[\s-]/g, '').toUpperCase();
+    return String(rtn === null || rtn === undefined ? '' : rtn).replace(/[\s-]/g, '');
 };
 
-// Valida los datos de una empresa. excludeId sirve al editar (ignora a la propia empresa).
-window.validateCompanyData = function({ name, rtn, excludeId = null }) {
+// RTN con formato 0000-0000-000000, o null si no son exactamente 14 dígitos.
+window.formatRTN = function(rtn) {
+    const d = window.normalizeRTN(rtn);
+    return /^\d{14}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 8)}-${d.slice(8)}` : null;
+};
+
+// Estados que cuentan para la unicidad de nombre, RTN y correo (una empresa sin_registro puede volver a registrarse).
+window.COMPANY_UNIQUE_STATUSES = ['pendiente', 'activa', 'baja'];
+
+// Valida los datos de una empresa. excludeId sirve al editar (ignora a la propia empresa). email es opcional.
+window.validateCompanyData = function({ name, rtn, email = '', excludeId = null }) {
     const cleanName = (name || '').trim();
     const cleanRTN = (rtn || '').trim();
+    const cleanEmail = (email || '').trim().toLowerCase();
     if (cleanName.length < 2) return 'El nombre de la empresa es obligatorio (mínimo 2 caracteres).';
     if (cleanName.length > 120) return 'El nombre de la empresa no puede exceder 120 caracteres.';
-    if (!cleanRTN) return 'El RTN / identificador fiscal es obligatorio.';
-    if (cleanRTN.length < 3 || cleanRTN.length > 30) return 'El RTN debe tener entre 3 y 30 caracteres.';
-    if (!/^[A-Za-z0-9 -]+$/.test(cleanRTN)) return 'El RTN solo puede contener letras, números, espacios y guiones.';
-    const others = window.appState.companies.filter(c => c.id !== excludeId);
-    if (others.some(c => c.name.trim().toLowerCase() === cleanName.toLowerCase())) {
+    if (!cleanRTN) return 'El RTN es obligatorio.';
+    if (!/^[0-9 -]+$/.test(cleanRTN)) return 'El RTN solo puede contener números y guiones.';
+    if (!window.formatRTN(cleanRTN)) return 'El RTN debe tener 14 dígitos (formato 0000-0000-000000).';
+    // El nombre no se repite con ninguna otra empresa (incluidas sin_registro y baja); RTN y correo solo con las de COMPANY_UNIQUE_STATUSES
+    const allOthers = window.appState.companies.filter(c => c.id !== excludeId);
+    const others = allOthers.filter(c => window.COMPANY_UNIQUE_STATUSES.includes(c.status || 'activa'));
+    if (allOthers.some(c => String(c.name || '').trim().toLowerCase() === cleanName.toLowerCase())) {
         return `Ya existe una empresa llamada "${cleanName}".`;
     }
-    if (others.some(c => c.rtn && normalizeRTN(c.rtn) === normalizeRTN(cleanRTN))) {
-        return `El RTN "${cleanRTN}" ya está registrado en otra empresa.`;
+    const digits = window.normalizeRTN(cleanRTN);
+    if (others.some(c => c.rtn && window.normalizeRTN(c.rtn) === digits)) {
+        return `El RTN "${window.formatRTN(cleanRTN)}" ya está registrado en otra empresa.`;
+    }
+    if (cleanEmail && others.some(c => c.email && String(c.email).trim().toLowerCase() === cleanEmail)) {
+        return `El correo "${cleanEmail}" ya está registrado en otra empresa.`;
     }
     return null;
 };
@@ -65,11 +81,17 @@ window.validateQty = function(qty, mod) {
 
 // Valida el registro (o edición) de una importación. Bloquea si excede la cuota restante (Módulo 1).
 // excludeId ignora el propio movimiento al editarlo; description solo se exige si se pasa (alta en Módulo 3).
-window.validateImportData = function({ mod, company, substance, orderDate, arrivalDate, qty, description, excludeId = null }) {
+window.validateImportData = function({ mod, company, substance, orderDate, arrivalDate, qty, description, excludeId = null, checkPending = true }) {
     mod = String(mod);
     const comp = window.appState.companies.find(c => c.name === company);
     if (!comp) return 'Seleccione una empresa registrada.';
-    if (!window.appState.substances.some(s => s.name === substance && String(s.module) === mod)) return 'Seleccione una sustancia o equipo válido para este apartado.';
+    const subObj = window.appState.substances.find(s => s.name === substance && String(s.module) === mod);
+    if (!subObj) return 'Seleccione una sustancia o equipo válido para este apartado.';
+    // Lo nuevo no se hace con bajas; editar o aprobar lo ya registrado sí se permite
+    if (!excludeId) {
+        if (!window.isActive(comp)) return 'La empresa está dada de baja.';
+        if (!window.isActive(subObj)) return 'La sustancia o equipo está dado de baja en el catálogo.';
+    }
     if (!isValidISODate(orderDate)) return 'Capture una fecha de orden válida.';
     if (arrivalDate) {
         if (!isValidISODate(arrivalDate)) return 'La fecha de llegada no es válida.';
@@ -82,12 +104,16 @@ window.validateImportData = function({ mod, company, substance, orderDate, arriv
         const fy = calculateFiscalYear(orderDate);
         const bal = getQuotaBalance(company, substance, fy, excludeId);
         if (!bal.quota) return `${company} no tiene cuota asignada de ${substance} en el AF ${fy}.`;
-        if (qty > bal.remTM + 1e-9) {
-            return `La cantidad (${fmtNum(qty)} TM) supera la cuota restante (${fmtNum(bal.remTM)} TM) de ${substance} para ${company} en el AF ${fy}.`;
+        if (!excludeId && !window.isActive(bal.quota)) return `La cuota de ${substance} para ${company} en el AF ${fy} está dada de baja.`;
+        // Al solicitar se descuenta lo pendiente (cuota comprometida); al aprobar solo lo aprobado
+        const availTM = checkPending ? bal.availTM : bal.remTM;
+        const availCO2 = checkPending ? bal.availCO2 : bal.remCO2;
+        if (qty > availTM + 1e-9) {
+            return `La cantidad (${fmtNum(qty)} TM) supera la cuota restante (${fmtNum(availTM)} TM) de ${substance} para ${company} en el AF ${fy}.`;
         }
         const co2 = calcCO2(qty, substance);
-        if (co2 !== null && bal.remCO2 !== null && co2 > bal.remCO2 + 1e-9) {
-            return `El equivalente (${fmtCO2(co2)}) supera la cuota restante en TCO₂eq (${fmtCO2(bal.remCO2)}).`;
+        if (co2 !== null && availCO2 !== null && co2 > availCO2 + 1e-9) {
+            return `El equivalente (${fmtCO2(co2)}) supera la cuota restante en TCO₂eq (${fmtCO2(availCO2)}).`;
         }
     }
     if (description !== undefined) {
@@ -95,6 +121,45 @@ window.validateImportData = function({ mod, company, substance, orderDate, arriv
         if (description.length > 200) return 'La descripción no puede exceder 200 caracteres.';
     }
     return null;
+};
+
+// ------------------------------------------------------------------ equipos y aparatos (apartado 3)
+
+// Estado del equipo: los registros sin dato cuentan como nuevos.
+window.equipmentCondition = function(imp) {
+    return imp && imp.condition === 'usado' ? 'usado' : 'nuevo';
+};
+
+// Un equipo o parte usado no puede traer un gas sujeto a cuota (apartado 1).
+window.checkUsedEquipmentRule = function({ condition, gasSubstanceId }) {
+    if (condition !== 'usado' || !gasSubstanceId || gasSubstanceId === 'otro') return null;
+    const sub = window.appState.substances.find(s => s.id === gasSubstanceId);
+    if (sub && String(sub.module) === '1') {
+        return `No se puede solicitar un equipo o parte usado con ${sub.name}, un gas sujeto a cuota. Art. 70 del Acuerdo 006-2012 y la prohibición de importar equipos usados con gases sujetos a cuota.`;
+    }
+    return null;
+};
+
+// Opciones de gas para el formulario: apartado 1 (sujeto a cuota), apartado 2 y "Otro". Solo sustancias activas.
+window.gasOptions = function() {
+    const active = window.appState.substances.filter(s => s.active !== false);
+    const opts = [];
+    active.filter(s => String(s.module) === '1').forEach(s => opts.push({ value: s.id, label: `${s.name} · sujeta a cuota`, module: '1' }));
+    active.filter(s => String(s.module) === '2').forEach(s => opts.push({ value: s.id, label: s.name, module: '2' }));
+    opts.push({ value: 'otro', label: 'Otro gas no regulado / sin gas', module: null });
+    return opts;
+};
+
+// Clasificación deducida del gas; los registros anteriores conservan su texto.
+window.regulatedLabel = function(imp) {
+    const id = imp && imp.gasSubstanceId;
+    if (id === 'otro') return 'No regulado';
+    if (id) {
+        const sub = window.appState.substances.find(s => s.id === id);
+        if (sub && String(sub.module) === '1') return 'Regulado · sujeto a cuota';
+        if (sub && String(sub.module) === '2') return 'Regulado · sin cuota';
+    }
+    return (imp && (imp.regStatus || imp.contained)) || '';
 };
 
 // ------------------------------------------------------------------ cuotas
@@ -109,9 +174,11 @@ window.validateQuotaData = function({ company, substance, year, limit, limitCO2 
     if (Math.abs(limit * 100 - Math.round(limit * 100)) > 1e-6) return 'La cuota admite máximo 2 decimales.';
     if (limitCO2 !== null && (typeof limitCO2 !== 'number' || !isFinite(limitCO2) || limitCO2 < 0)) return 'La cuota en TCO₂eq debe ser un número mayor o igual a cero.';
     const bal = getQuotaBalance(company, substance, year);
-    if (limit < bal.usedTM - 1e-9) return `La cuota (${fmtNum(limit)} TM) no puede ser menor a lo ya importado (${fmtNum(bal.usedTM)} TM).`;
-    if (limitCO2 !== null && bal.usedCO2 !== null && limitCO2 < bal.usedCO2 - 1e-9) {
-        return `La cuota en TCO₂eq no puede ser menor a lo ya importado (${fmtCO2(bal.usedCO2)}).`;
+    const committedTM = round2(bal.usedTM + bal.pendingTM);
+    if (limit < committedTM - 1e-9) return `La cuota (${fmtNum(limit)} TM) no puede ser menor a lo ya importado o solicitado (${fmtNum(committedTM)} TM).`;
+    if (limitCO2 !== null && bal.usedCO2 !== null) {
+        const committedCO2 = round2(bal.usedCO2 + (bal.pendingCO2 || 0));
+        if (limitCO2 < committedCO2 - 1e-9) return `La cuota en TCO₂eq no puede ser menor a lo ya importado o solicitado (${fmtCO2(committedCO2)}).`;
     }
     return null;
 };
@@ -124,8 +191,14 @@ window.validateAssignmentData = function({ company, module, substance }) {
     if (!window.appState.substances.some(s => s.name === substance && String(s.module) === String(module))) {
         return String(module) === '3' ? 'Seleccione un equipo del catálogo.' : 'Seleccione una sustancia del catálogo.';
     }
-    if ((comp.assignments || []).some(a => a.module === String(module) && a.substance === substance)) {
-        return `"${company}" ya está asignada a "${substance}" en "${moduleName(module)}".`;
+    if (!window.isActive(comp)) return 'La empresa está dada de baja.';
+    const sub = window.appState.substances.find(s => s.name === substance && String(s.module) === String(module));
+    if (!window.isActive(sub)) return `"${substance}" está dada de baja en el catálogo.`;
+    const dup = (comp.assignments || []).find(a => a.module === String(module) && a.substance === substance);
+    if (dup) {
+        return window.isActive(dup)
+            ? `"${company}" ya está asignada a "${substance}" en "${moduleName(module)}".`
+            : `"${company}" tiene esa asignación dada de baja. Reactívela en lugar de crear otra.`;
     }
     return null;
 };

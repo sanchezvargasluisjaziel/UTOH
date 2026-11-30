@@ -3,7 +3,7 @@
 window.MONTH_NAMES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
 // Filtros de periodo por vista ('all' = todo el año). No se guardan en localStorage.
-window.reportFilters = { mod1: 'all', mod2: 'all', mod3: 'all', auditYear: 'all', auditMonth: 'all' };
+window.reportFilters = { mod1: 'all', mod2: 'all', mod3: 'all', auditYear: 'all', auditMonth: 'all', auditCompany: 'all' };
 
 window.monthLabel = function(key) {
     const m = window.reportFilters[key];
@@ -42,12 +42,12 @@ window.renderReportToolbar = function(key) {
             </div>
             <div>
                 <label class="block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">Mes (fecha de orden)</label>
-                <select onchange="setReportFilter('${key}', this.value)" class="p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                <select onchange="setReportFilter(${jsArg(key)}, this.value)" class="p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-indigo-500">
                     <option value="all" ${sel === 'all' ? 'selected' : ''}>Todo el año</option>
                     ${window.MONTH_NAMES.map((n, i) => `<option value="${i + 1}" ${String(sel) === String(i + 1) ? 'selected' : ''}>${n}</option>`).join('')}
                 </select>
             </div>
-            <button onclick="printReport('${key}')" class="ml-auto px-4 py-2 bg-slate-900 hover:bg-slate-700 text-white rounded-lg text-xs font-bold shadow-sm flex items-center gap-1.5">
+            <button onclick="printReport(${jsArg(key)})" class="ml-auto px-4 py-2 bg-slate-900 hover:bg-slate-700 text-white rounded-lg text-xs font-bold shadow-sm flex items-center gap-1.5">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
                 Imprimir Reporte
             </button>
@@ -63,8 +63,13 @@ window.getAuditYears = function() {
 };
 
 window.getFilteredAuditLogs = function() {
-    const { auditYear, auditMonth } = window.reportFilters;
+    const { auditYear, auditMonth, auditCompany } = window.reportFilters;
+    const user = typeof window.currentUser === 'function' ? window.currentUser() : null;
+    // Admin de apartado: solo lo de su apartado (por moduleId o por nombre del apartado)
+    const scope = user && window.ROLE_MODULE ? window.ROLE_MODULE[user.role] : null;
     return window.appState.auditLogs.filter(a => {
+        if (scope && !(a.moduleId === scope || a.module === window.moduleName(scope))) return false;
+        if (auditCompany && auditCompany !== 'all' && a.companyId !== auditCompany) return false;
         const ts = String(a.timestamp || '');
         if (auditYear !== 'all' && ts.slice(0, 4) !== String(auditYear)) return false;
         if (auditMonth !== 'all' && parseInt(ts.slice(5, 7), 10) !== Number(auditMonth)) return false;
@@ -73,9 +78,16 @@ window.getFilteredAuditLogs = function() {
 };
 
 window.renderAuditToolbar = function() {
-    const { auditYear, auditMonth } = window.reportFilters;
+    const { auditYear, auditMonth, auditCompany } = window.reportFilters;
     return `
         <div class="mb-4 flex flex-wrap items-end gap-3 bg-white border border-gray-200 rounded-xl p-3.5 shadow-sm">
+            <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">Empresa</label>
+                <select onchange="setReportFilter('auditCompany', this.value)" class="p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                    <option value="all" ${auditCompany === 'all' ? 'selected' : ''}>Todas</option>
+                    ${window.appState.companies.map(c => `<option value="${escapeHtml(c.id)}" ${auditCompany === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+                </select>
+            </div>
             <div>
                 <label class="block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">Año</label>
                 <select onchange="setReportFilter('auditYear', this.value)" class="p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-indigo-500">
@@ -100,16 +112,14 @@ window.renderAuditToolbar = function() {
 // ------------------------------------------------------------------ impresión
 
 window.getCurrentUserLabel = function() {
-    const sel = document.getElementById('user-role-selector');
-    const raw = sel ? sel.value : 'Admin 1 (Sistema)';
-    return raw.startsWith('COMPANY_VIEW:') ? `Empresa (${raw.replace('COMPANY_VIEW:', '')})` : raw;
+    return window.currentUserLabel();
 };
 
 // Movimientos del módulo para el reporte: año fiscal activo, filtro de empresa y mes.
 window.getReportImports = function(mod) {
     const fy = getActiveFiscalYear();
     const monitored = getMonitoredCompanyFilter();
-    let list = window.appState.imports.filter(i => String(i.module) === String(mod) && Number(i.fiscalYear) === fy);
+    let list = window.appState.imports.filter(i => String(i.module) === String(mod) && Number(i.fiscalYear) === fy && (i.status === undefined || i.status === 'aprobada'));
     if (monitored) list = list.filter(i => i.company === monitored);
     return filterByMonth(list, 'mod' + mod).slice().sort((a, b) => String(a.orderDate).localeCompare(String(b.orderDate)));
 };
@@ -155,24 +165,29 @@ function buildModuleReport(mod) {
         const units = list.reduce((a, i) => a + (parseInt(i.qty, 10) || 0), 0);
         html += `<table style="width:100%; border-collapse:collapse;"><thead><tr>
             <th ${TH}>Folio</th><th ${TH}>Fecha orden</th><th ${TH}>Empresa</th><th ${TH}>Equipo / Descripción</th>
-            <th ${TH}>Refrigerante</th><th ${TH}>Fracción</th><th ${TH}>Cantidad (Unidades)</th></tr></thead><tbody>
-            ${list.length === 0 ? `<tr><td ${TD} colspan="7">Sin movimientos en el periodo.</td></tr>` : list.map(i => `<tr>
+            <th ${TH}>Estado (nuevo/usado)</th><th ${TH}>Tipo</th><th ${TH}>Marca</th><th ${TH}>Origen</th><th ${TH}>Gas</th>
+            <th ${TH}>Fracción</th><th ${TH}>Cantidad (Unidades)</th><th ${TH}>Estado</th></tr></thead><tbody>
+            ${list.length === 0 ? `<tr><td ${TD} colspan="12">Sin movimientos en el periodo.</td></tr>` : list.map(i => `<tr>
                 <td ${TD}>${escapeHtml(i.trackingNumber)}</td><td ${TD}>${escapeHtml(i.orderDate)}</td><td ${TD}>${escapeHtml(i.company)}</td>
                 <td ${TD}>${escapeHtml(i.type)}${i.productDescription ? `<br><i>${escapeHtml(i.productDescription)}</i>` : ''}</td>
-                <td ${TD}>${escapeHtml(i.contained || 'N/A')}</td><td ${TD}>${escapeHtml(i.tariff)}</td>
-                <td ${TDR}>${fmtNum(i.qty, 0)}</td></tr>`).join('')}
-            </tbody><tfoot><tr><td ${TD} colspan="6"><b>Total (${list.length} movimientos)</b></td><td ${TDR}><b>${fmtNum(units, 0)}</b></td></tr></tfoot></table>`;
+                <td ${TD}>${equipmentCondition(i) === 'usado' ? 'Usado' : 'Nuevo'}</td>
+                <td ${TD}>${(i.itemKind || 'equipo') === 'parte' ? 'Parte o repuesto' : 'Equipo'}</td>
+                <td ${TD}>${escapeHtml(i.brand || '—')}</td><td ${TD}>${escapeHtml(i.origin || '—')}</td>
+                <td ${TD}>${escapeHtml(i.gasLabel || i.contained || 'N/A')}</td><td ${TD}>${escapeHtml(i.tariff)}</td>
+                <td ${TDR}>${fmtNum(i.qty, 0)}</td><td ${TD}>${escapeHtml(STATUS_LABELS[importStatus(i)] || importStatus(i))}</td></tr>`).join('')}
+            </tbody><tfoot><tr><td ${TD} colspan="10"><b>Total aprobadas (${list.length} movimientos)</b></td><td ${TDR}><b>${fmtNum(units, 0)}</b></td><td ${TD}></td></tr></tfoot></table>`;
     } else {
         const tm = round2(list.reduce((a, i) => a + (parseFloat(i.qty) || 0), 0));
         html += `<table style="width:100%; border-collapse:collapse;"><thead><tr>
             <th ${TH}>Folio</th><th ${TH}>Fecha orden</th><th ${TH}>Empresa</th><th ${TH}>Sustancia</th>
-            <th ${TH}>Fracción</th><th ${TH}>Cantidad (TM)</th><th ${TH}>Cantidad (TCO₂eq)</th></tr></thead><tbody>
-            ${list.length === 0 ? `<tr><td ${TD} colspan="7">Sin movimientos en el periodo.</td></tr>` : list.map(i => `<tr>
+            <th ${TH}>Fracción</th><th ${TH}>Cantidad (TM)</th><th ${TH}>Cantidad (TCO₂eq)</th><th ${TH}>Estado</th></tr></thead><tbody>
+            ${list.length === 0 ? `<tr><td ${TD} colspan="8">Sin movimientos en el periodo.</td></tr>` : list.map(i => `<tr>
                 <td ${TD}>${escapeHtml(i.trackingNumber)}</td><td ${TD}>${escapeHtml(i.orderDate)}</td><td ${TD}>${escapeHtml(i.company)}</td>
                 <td ${TD}>${escapeHtml(i.type)}</td><td ${TD}>${escapeHtml(i.tariff)}</td>
-                <td ${TDR}>${fmtNum(i.qty)}</td><td ${TDR}>${fmtCO2Num(calcCO2(i.qty, i.type))}</td></tr>`).join('')}
-            </tbody><tfoot><tr><td ${TD} colspan="5"><b>Total (${list.length} movimientos)</b></td>
-                <td ${TDR}><b>${fmtNum(tm)}</b></td><td ${TDR}><b>${fmtCO2Num(sumCO2(list))}</b></td></tr></tfoot></table>`;
+                <td ${TDR}>${fmtNum(i.qty)}</td><td ${TDR}>${fmtCO2Num(calcCO2(i.qty, i.type))}</td>
+                <td ${TD}>${escapeHtml(STATUS_LABELS[importStatus(i)] || importStatus(i))}</td></tr>`).join('')}
+            </tbody><tfoot><tr><td ${TD} colspan="5"><b>Total aprobadas (${list.length} movimientos)</b></td>
+                <td ${TDR}><b>${fmtNum(tm)}</b></td><td ${TDR}><b>${fmtCO2Num(sumCO2(list))}</b></td><td ${TD}></td></tr></tfoot></table>`;
     }
 
     if (mod === '1') {
@@ -180,13 +195,14 @@ function buildModuleReport(mod) {
         if (monitored) quotas = quotas.filter(q => q.company === monitored);
         html += `<h2 style="font-size:13px; font-weight:800; margin:18px 0 6px;">Balance anual de cuotas (AF ${fy}, no depende del mes seleccionado)</h2>
             <table style="width:100%; border-collapse:collapse;"><thead><tr>
-            <th ${TH}>Empresa</th><th ${TH}>Sustancia</th><th ${TH}>Cuota (TM)</th><th ${TH}>Cuota (TCO₂eq)</th><th ${TH}>Importado (TM)</th><th ${TH}>Importado (TCO₂eq)</th><th ${TH}>Restante (TM)</th><th ${TH}>Restante (TCO₂eq)</th></tr></thead><tbody>
-            ${quotas.length === 0 ? `<tr><td ${TD} colspan="8">Sin cuotas asignadas.</td></tr>` : quotas.map(q => {
+            <th ${TH}>Empresa</th><th ${TH}>Sustancia</th><th ${TH}>Cuota (TM)</th><th ${TH}>Cuota (TCO₂eq)</th><th ${TH}>Importado (TM)</th><th ${TH}>Importado (TCO₂eq)</th><th ${TH}>Comprometido (pendiente, TM)</th><th ${TH}>Restante (TM)</th><th ${TH}>Restante (TCO₂eq)</th><th ${TH}>Disponible (TM)</th></tr></thead><tbody>
+            ${quotas.length === 0 ? `<tr><td ${TD} colspan="10">Sin cuotas asignadas.</td></tr>` : quotas.map(q => {
                 const b = getQuotaBalance(q.company, q.substance, fy);
                 return `<tr><td ${TD}>${escapeHtml(q.company)}</td><td ${TD}>${escapeHtml(q.substance)}</td>
                     <td ${TDR}>${fmtNum(b.limitTM)}</td><td ${TDR}>${fmtCO2Num(b.limitCO2)}</td>
                     <td ${TDR}>${fmtNum(b.usedTM)}</td><td ${TDR}>${fmtCO2Num(b.usedCO2)}</td>
-                    <td ${TDR}>${fmtNum(b.remTM)}</td><td ${TDR}>${fmtCO2Num(b.remCO2)}</td></tr>`;
+                    <td ${TDR}>${fmtNum(b.pendingTM)}</td>
+                    <td ${TDR}>${fmtNum(b.remTM)}</td><td ${TDR}>${fmtCO2Num(b.remCO2)}</td><td ${TDR}>${fmtNum(b.availTM)}</td></tr>`;
             }).join('')}</tbody></table>`;
     }
     return html;

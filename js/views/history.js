@@ -1,0 +1,168 @@
+/* Historial por empresa (spec §6.7). companyHistory y companySignedRecords no tocan el DOM y se prueban en Node. */
+
+const HISTORY_KINDS = window.HISTORY_KINDS = {
+    registro: 'Registro', resolucion: 'Resolución', vencimiento: 'Vencimiento', cancelacion: 'Cancelación',
+    sesion: 'Inicio de sesión', solicitud: 'Solicitud', anulacion: 'Anulación', baja: 'Baja', reactivacion: 'Reactivación',
+    edicion: 'Edición', cuota: 'Cuota', asignacion: 'Asignación', exportacion: 'Exportación', respaldo: 'Respaldo',
+    general: 'General'
+};
+
+// Entradas de la bitácora ligadas a la empresa por companyId (sin buscar texto), más recientes primero.
+// from/to: 'YYYY-MM-DD', ambos inclusivos.
+window.companyHistory = function(companyId, { kind, from, to } = {}) {
+    const logs = (window.appState.auditLogs || []).filter(a => {
+        if (!companyId || a.companyId !== companyId) return false;
+        if (kind && kind !== 'todos' && (a.kind || 'general') !== kind) return false;
+        const day = String(a.timestamp || '').slice(0, 10);
+        if (from && day < from) return false;
+        if (to && day > to) return false;
+        return true;
+    });
+    // Orden estable: a igual fecha se conserva el orden de la bitácora (lo más nuevo primero)
+    return logs.map((a, i) => ({ a, i }))
+        .sort((x, y) => String(y.a.timestamp || '').localeCompare(String(x.a.timestamp || '')) || x.i - y.i)
+        .map(x => x.a);
+};
+
+// Registros firmados de la empresa: solicitudes de registro, sus importaciones y su historial de bajas.
+window.companySignedRecords = function(companyId) {
+    const s = window.appState;
+    const out = [];
+    // owner aporta folio y decisión cuando el objeto firmado es de un registro migrado (sin esos campos)
+    const add = (o, label, owner) => {
+        if (o && typeof o === 'object') out.push({ folio: o.folio || (owner && (owner.folio || owner.requestFolio)) || '', decision: o.decision || (owner && owner.status) || '', at: o.at || '', short: o.short || '', reason: o.reason || '', label });
+    };
+    (s.registrationRequests || []).filter(r => r.companyId === companyId).forEach(r => add(r.resolution, 'Registro', r));
+    (s.imports || []).filter(i => i.companyId === companyId).forEach(i => { add(i.resolution, 'Importación', i); add(i.anulacion, 'Importación', Object.assign({}, i, { status: 'anulada' })); });
+    const c = (s.companies || []).find(x => x.id === companyId);
+    ((c && c.bajaHistory) || []).forEach(b => add(b, 'Empresa'));
+    return out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+};
+
+// Empresa cuyo historial se muestra: la propia si es empresa; si no, la elegida.
+window.historyTargetId = function() {
+    const user = window.currentUser();
+    if (user && user.role === 'empresa') return user.companyId;
+    return window.appState.historyCompanyId || null;
+};
+
+window.historyFilters = { kind: 'todos', from: '', to: '' };
+window.setHistoryFilter = function(key, value) {
+    window.historyFilters[key] = value;
+    window.renderAll();
+};
+window.setHistoryCompany = function(id) {
+    window.appState.historyCompanyId = id || null;
+    window.renderAll();
+};
+window.openCompanyHistory = function(id) {
+    window.appState.historyCompanyId = id;
+    window.historyFilters = { kind: 'todos', from: '', to: '' };
+    if (typeof window.switchTab === 'function') window.switchTab('history'); else window.renderAll();
+};
+
+function historyFormatDecision(d) {
+    const map = { aprobada: 'Aprobada', rechazada: 'Rechazada', anulada: 'Anulada', baja: 'Baja', reactivacion: 'Reactivación', reactivada: 'Reactivación' };
+    return map[d] || String(d || '');
+}
+// Fecha de una firma en hora local (dd/mm/aaaa hh:mm)
+function historyStamp(at) { return at ? window.formatDateTimeMX(at) : ''; }
+
+function historyFirmasHtml(companyId) {
+    const recs = window.companySignedRecords(companyId);
+    return `
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden mt-6">
+            <div class="px-5 py-3 border-b border-gray-100 bg-gray-50 text-sm font-bold text-gray-800">Firmas</div>
+            <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
+                <thead><tr class="bg-gray-50 border-b text-xs uppercase text-gray-500">
+                    <th class="p-3">Folio</th><th class="p-3">Tipo</th><th class="p-3">Decisión</th><th class="p-3">Fecha</th><th class="p-3">Firma digital</th></tr></thead>
+                <tbody class="divide-y text-sm">
+                ${recs.length === 0 ? '<tr><td colspan="5" class="p-6 text-center text-gray-400">Sin resoluciones firmadas.</td></tr>' : recs.map(r => `
+                    <tr><td class="p-3 font-mono text-xs font-bold text-indigo-700">${escapeHtml(r.folio)}</td>
+                    <td class="p-3 text-xs">${escapeHtml(r.label)}</td>
+                    <td class="p-3 text-xs font-semibold" ${r.reason ? `title="${escapeHtml(r.reason)}"` : ''}>${escapeHtml(historyFormatDecision(r.decision))}</td>
+                    <td class="p-3 font-mono text-xs text-gray-500 whitespace-nowrap">${escapeHtml(historyStamp(r.at))}</td>
+                    <td class="p-3 font-mono text-xs">${r.short ? escapeHtml(r.short) : '<span class="text-gray-400">—</span>'}</td></tr>`).join('')}
+                </tbody></table></div>
+        </div>`;
+}
+
+window.renderHistory = function(companyId) {
+    const user = window.currentUser();
+    const isCompany = !!user && user.role === 'empresa';
+    const id = isCompany ? user.companyId : (companyId || window.historyTargetId());
+    const companies = window.appState.companies || [];
+    const company = companies.find(c => c.id === id);
+    let html = `<div class="mb-6"><span class="text-xs font-bold uppercase tracking-wider text-indigo-600">Línea de tiempo</span>
+        <h2 class="text-2xl font-bold text-gray-800">${isCompany ? 'Mi historial' : 'Historial por empresa'}</h2></div>`;
+    if (!isCompany) {
+        html += `<div class="mb-4 bg-white border border-gray-200 rounded-xl p-3.5 shadow-sm">
+            <label class="block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">Empresa</label>
+            <select onchange="setHistoryCompany(this.value)" class="p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white">
+                <option value="">Seleccione una empresa…</option>
+                ${companies.map(c => `<option value="${escapeHtml(c.id)}" ${c.id === id ? 'selected' : ''}>${escapeHtml(c.name)}${isActive(c) ? '' : ' (no activa)'}</option>`).join('')}
+            </select></div>`;
+    }
+    if (!company) return html + `<div class="bg-white p-8 rounded-xl border text-center text-gray-500">${isCompany ? 'No se encontró tu empresa.' : 'Elija una empresa para ver su historial.'}</div>`;
+
+    const f = window.historyFilters;
+    const logs = window.companyHistory(company.id, { kind: f.kind, from: f.from, to: f.to });
+    html += `
+        <div class="mb-4 flex flex-wrap items-end gap-3 bg-white border border-gray-200 rounded-xl p-3.5 shadow-sm">
+            <div><label class="block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">Tipo</label>
+                <select onchange="setHistoryFilter('kind', this.value)" class="p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white">
+                    <option value="todos" ${f.kind === 'todos' ? 'selected' : ''}>Todos</option>
+                    ${Object.keys(HISTORY_KINDS).map(k => `<option value="${k}" ${f.kind === k ? 'selected' : ''}>${HISTORY_KINDS[k]}</option>`).join('')}
+                </select></div>
+            <div><label class="block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">Desde</label>
+                <input type="date" value="${escapeHtml(f.from)}" onchange="setHistoryFilter('from', this.value)" class="p-2 border border-gray-300 rounded-lg text-xs bg-white"></div>
+            <div><label class="block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">Hasta</label>
+                <input type="date" value="${escapeHtml(f.to)}" onchange="setHistoryFilter('to', this.value)" class="p-2 border border-gray-300 rounded-lg text-xs bg-white"></div>
+            <button onclick="printHistory()" class="ml-auto px-4 py-2 bg-slate-900 hover:bg-slate-700 text-white rounded-lg text-xs font-bold shadow-sm">Imprimir</button>
+        </div>
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+            <div class="px-5 py-3 border-b border-gray-100 bg-gray-50 text-sm font-bold text-gray-800">${escapeHtml(company.name)}
+                <span class="ml-2 text-xs font-semibold text-gray-500">${logs.length} movimiento(s)</span></div>
+            <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
+                <thead><tr class="bg-gray-50 border-b text-xs uppercase text-gray-500">
+                    <th class="p-3.5">Fecha / Hora</th><th class="p-3.5">Usuario</th><th class="p-3.5">Apartado</th><th class="p-3.5">Tipo</th><th class="p-3.5">Movimiento</th></tr></thead>
+                <tbody class="divide-y text-sm">
+                ${logs.length === 0 ? '<tr><td colspan="5" class="p-8 text-center text-gray-400">Sin movimientos con estos filtros.</td></tr>' : logs.map(a => `
+                    <tr><td class="p-3.5 font-mono text-xs text-gray-500 whitespace-nowrap">${escapeHtml(a.timestamp)}</td>
+                    <td class="p-3.5 font-bold text-indigo-700 whitespace-nowrap">${escapeHtml(a.user)}</td>
+                    <td class="p-3.5 text-xs font-semibold">${escapeHtml(a.module)}</td>
+                    <td class="p-3.5 text-xs">${escapeHtml(HISTORY_KINDS[a.kind || 'general'] || a.kind)}</td>
+                    <td class="p-3.5 text-xs text-gray-700">${escapeHtml(a.action)}</td></tr>`).join('')}
+                </tbody></table></div>
+        </div>
+        ${historyFirmasHtml(company.id)}`;
+    return html;
+};
+
+// Impresión: reutiliza el contenedor y los estilos de los reportes (#printable-report).
+window.printHistory = function() {
+    const id = window.historyTargetId();
+    const company = (window.appState.companies || []).find(c => c.id === id);
+    const container = document.getElementById('printable-report');
+    if (!company || !container) { window.print(); return; }
+    const f = window.historyFilters;
+    const logs = window.companyHistory(id, { kind: f.kind, from: f.from, to: f.to });
+    const recs = window.companySignedRecords(id);
+    const TH = 'style="text-align:left; padding:5px 6px; border:1px solid #94a3b8; background:#e2e8f0; font-size:10px; text-transform:uppercase;"';
+    const TD = 'style="padding:4px 6px; border:1px solid #cbd5e1; font-size:11px; vertical-align:top;"';
+    const header = typeof window.reportHeaderHtml === 'function'
+        ? window.reportHeaderHtml(`Historial de ${company.name}`, [`RTN: ${company.rtn || '—'}`])
+        : `<h1>${escapeHtml(company.name)}</h1>`;
+    container.innerHTML = `${header}
+        <table style="width:100%; border-collapse:collapse;"><thead><tr><th ${TH}>Fecha / Hora</th><th ${TH}>Usuario</th><th ${TH}>Apartado</th><th ${TH}>Movimiento</th></tr></thead><tbody>
+        ${logs.map(a => `<tr><td ${TD}>${escapeHtml(a.timestamp)}</td><td ${TD}>${escapeHtml(a.user)}</td><td ${TD}>${escapeHtml(a.module)}</td><td ${TD}>${escapeHtml(a.action)}</td></tr>`).join('') || `<tr><td ${TD} colspan="4">Sin movimientos.</td></tr>`}
+        </tbody></table>
+        <h2 style="font-size:14px; font-weight:800; margin:14px 0 6px;">Firmas</h2>
+        <table style="width:100%; border-collapse:collapse;"><thead><tr><th ${TH}>Folio</th><th ${TH}>Decisión</th><th ${TH}>Fecha</th><th ${TH}>Firma digital</th></tr></thead><tbody>
+        ${recs.map(r => `<tr><td ${TD}>${escapeHtml(r.folio)}</td><td ${TD}>${escapeHtml(historyFormatDecision(r.decision))}</td><td ${TD}>${escapeHtml(historyStamp(r.at))}</td><td ${TD}>${escapeHtml(r.short)}</td></tr>`).join('') || `<tr><td ${TD} colspan="4">Sin firmas.</td></tr>`}
+        </tbody></table>`;
+    document.body.classList.add('printing-report');
+    const cleanup = () => { document.body.classList.remove('printing-report'); container.innerHTML = ''; window.removeEventListener('afterprint', cleanup); };
+    window.addEventListener('afterprint', cleanup);
+    window.print();
+};

@@ -35,6 +35,9 @@ window.encodeReceiptPayload = function(imp) {
         y: Number(imp.fiscalYear)
     };
     if (String(imp.module) === '3' && imp.productDescription) data.d = imp.productDescription;
+    // Estado al emitir y código corto de la firma digital (opcionales: los QR ya impresos no los traen)
+    data.st = imp.status || 'aprobada';
+    if (imp.resolution && imp.resolution.short) data.fd = imp.resolution.short;
     return toBase64Url(JSON.stringify(data));
 };
 
@@ -61,9 +64,12 @@ window.decodeReceiptPayload = function(param) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(data.o || '')) return null;
     if (!Number.isInteger(data.y) || data.y < 2000 || data.y > 2100) return null;
     if (data.d !== undefined && (typeof data.d !== 'string' || data.d.length > 200)) return null;
+    const STATES = ['pendiente', 'aprobada', 'rechazada', 'cancelada', 'anulada'];
+    if (data.st !== undefined && !STATES.includes(data.st)) return null;
+    if (data.fd !== undefined && !(typeof data.fd === 'string' && /^FD(-[0-9A-F]{4}){4}$/.test(data.fd))) return null;
     return {
         folio: data.f, company: data.e, module: data.m, type: data.s, tariff: data.a,
-        qty: data.q, co2: data.c, orderDate: data.o, fiscalYear: data.y, description: data.d || ''
+        qty: data.q, co2: data.c, orderDate: data.o, fiscalYear: data.y, description: data.d || '', status: data.st || '', fd: data.fd || ''
     };
 };
 

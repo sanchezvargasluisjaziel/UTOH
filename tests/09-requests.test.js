@@ -1,0 +1,109 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const { loadApp, DEFAULT_FILES } = require('./harness');
+
+const NOW = Date.parse('2026-12-01T12:00:00.000Z');
+const HOUR = 3600000, DAY = 24 * HOUR;
+const imp1 = (over = {}) => ({ module: '1', substance: 'R-134a', tariff: '2903.39', qty: 100, orderDate: '2026-06-15', arrivalDate: '2026-06-30', ...over });
+
+async function setup() {
+    const ctx = loadApp(DEFAULT_FILES, { now: NOW });
+    await ctx.submitRegistration({ name: 'Frio Nuevo S.A.', rtn: '08011999123456', legalRep: 'Ana', email: 'a@x.com', phone: '1', address: 'TGU', password: 'Clave1234', modules: ['1', '3'] });
+    ctx.setSession('u_c1');
+    assert.strictEqual(ctx.submitImportRequest(imp1()).ok, true);
+    return ctx;
+}
+const user = (ctx, name) => ctx.appState.users.find(u => u.username === name);
+
+test('listInboxItems scopes by role and filters', async () => {
+    const ctx = await setup();
+    const jefe = user(ctx, 'jefe');
+    const all = ctx.listInboxItems(jefe, { status: 'pendiente' });
+    assert.strictEqual(all.filter(i => i.kind === 'registro').length, 2);
+    assert.ok(all.some(i => i.kind === 'importacion' && i.companyName === 'FrioMax S.A.'));
+    assert.ok(all.every(i => i.status === 'pendiente'));
+    assert.ok(ctx.listInboxItems(jefe, { kind: 'registro', module: '3' }).some(i => i.companyName === 'Frio Nuevo S.A.'));
+    const a1 = ctx.listInboxItems(user(ctx, 'admin.cuota'), { status: 'pendiente' });
+    assert.ok(a1.length >= 2 && a1.every(i => i.module === '1'));
+    assert.strictEqual(ctx.listInboxItems(user(ctx, 'ing.sistemas'), {}).length, 0);
+    assert.strictEqual(ctx.listInboxItems(user(ctx, 'friomax.sa'), {}).length, 0);
+    assert.ok(ctx.listInboxItems(jefe, { status: 'aprobada', kind: 'registro' }).every(i => i.status === 'aprobada' && i.remainingMs === undefined));
+    const reg = all.find(i => i.kind === 'registro');
+    assert.ok(reg.remainingMs > 0 && reg.remainingMs <= 5 * DAY);
+});
+
+test('formatRemaining', () => {
+    const ctx = loadApp(DEFAULT_FILES, { now: NOW });
+    assert.strictEqual(ctx.formatRemaining(3 * DAY + 4 * HOUR + 5000), '3 d 4 h');
+    assert.strictEqual(ctx.formatRemaining(30 * 60000), 'menos de 1 h');
+    assert.strictEqual(ctx.formatRemaining(0), 'vencida');
+    assert.strictEqual(ctx.formatRemaining(-5), 'vencida');
+});
+
+test('importRuleChecks reflects approval; quotaImpact only for mod 1', async () => {
+    const ctx = await setup();
+    const imp = ctx.appState.imports.find(i => i.status === 'pendiente');
+    let checks = ctx.importRuleChecks(imp);
+    assert.ok(checks.every(c => c.ok), JSON.stringify(checks));
+    assert.ok(checks.some(c => /Cuota/.test(c.label)));
+    imp.qty = 100000;
+    checks = ctx.importRuleChecks(imp);
+    assert.strictEqual(checks.find(c => /Cuota/.test(c.label)).ok, false);
+    const q = ctx.quotaImpact(Object.assign({}, imp, { qty: 100 }));
+    assert.strictEqual(q.before.usedTM, 0);
+    assert.strictEqual(q.after.usedTM, 100);
+    assert.strictEqual(q.before.remTM - q.after.remTM, 100);
+    assert.strictEqual(ctx.quotaImpact({ module: '2' }), null);
+    // equipo usado con gas sujeto a cuota falla la regla
+    const eq = { module: '3', companyId: imp.companyId, company: imp.company, condition: 'usado', gasSubstanceId: 's4' };
+    const r22 = ctx.appState.substances.find(s => s.name === 'R-22').id;
+    eq.gasSubstanceId = r22;
+    assert.strictEqual(ctx.importRuleChecks(eq).find(c => /Art\. 70|usados/.test(c.label)).ok, false);
+});
+
+test('loginNotices: jefe pending count and empresa resolutions since last login', async () => {
+    const ctx = await setup();
+    ctx.setSession('u_jefe');
+    const n = ctx.loginNotices(user(ctx, 'jefe'), null);
+    assert.strictEqual(n[0].msg, `Tienes ${ctx.pendingRequestsCount(user(ctx, 'jefe'))} solicitudes pendientes`);
+    assert.ok(ctx.pendingRequestsCount(user(ctx, 'jefe')) >= 3);
+    const imp = ctx.appState.imports.find(i => i.status === 'pendiente');
+    const res = await ctx.resolveImportRequest(imp.id, 'rechazada', 'Datos incompletos');
+    assert.strictEqual(res.ok, true);
+    const emp = user(ctx, 'friomax.sa');
+    const since = new Date(Date.now() - 1000).toISOString();
+    const notices = ctx.loginNotices(emp, since);
+    const mine = notices.find(x => x.msg.includes(imp.requestFolio));
+    assert.ok(mine && mine.icon === 'error' && /rechazada/.test(mine.msg));
+    assert.ok(notices.length <= 4);
+    assert.strictEqual(ctx.loginNotices(emp, '2999-01-01T00:00:00.000Z').length, 0);
+});
+
+const resolved = (id, n) => ({ id, folio: 'F' + n, companyId: 'c', status: 'aprobada', resolution: { decision: 'aprobada', at: new Date(Date.UTC(2026, 10, n)).toISOString() } });
+
+test('loginNotices caps at 3 plus a summary and skips migrated resolutions', async () => {
+    const ctx = loadApp(DEFAULT_FILES, { now: NOW });
+    const emp = { id: 'ux', role: 'empresa', companyId: 'cx' };
+    ctx.appState.registrationRequests = [1, 2, 3, 4, 5].map(n => ({ ...resolved('r' + n, n), companyId: 'cx' }));
+    ctx.appState.imports = [];
+    const n = ctx.loginNotices(emp, null);
+    assert.strictEqual(n.length, 4);
+    assert.deepStrictEqual(Array.from(n.slice(0, 3), x => x.msg), ['Solicitud de registro aprobada · F1', 'Solicitud de registro aprobada · F2', 'Solicitud de registro aprobada · F3']);
+    assert.strictEqual(n[3].msg, 'y 2 más');
+    // migradas: ni aviso
+    ctx.appState.registrationRequests = [{ ...resolved('m1', 1), companyId: 'cx', migrated: true, resolution: { by: 'sistema', at: '2026-11-01T00:00:00.000Z', signature: null } }];
+    ctx.appState.imports = [{ id: 'mi', requestFolio: 'I1', companyId: 'cx', status: 'aprobada', migrated: true, resolution: { by: 'sistema', at: '2026-11-01T00:00:00.000Z', signature: null } }];
+    assert.strictEqual(ctx.loginNotices(emp, null).length, 0);
+});
+
+test('inbox filter is reset on login and demo switch', async () => {
+    const ctx = loadApp(DEFAULT_FILES, { now: NOW });
+    ctx.appState.inboxFilter = { module: '3', status: 'todas' };
+    await ctx.login('admin.cuota', 'Demo2026!');
+    assert.strictEqual(ctx.appState.inboxFilter, undefined);
+    ctx.appState.inboxFilter = { module: '3', status: 'todas' };
+    assert.strictEqual(ctx.switchDemoUser(user(ctx, 'jefe').id), true);
+    assert.strictEqual(ctx.appState.inboxFilter, undefined);
+    assert.strictEqual(ctx.listInboxItems(ctx.appState.users.find(u => u.username === 'admin.cuota'), { module: '3' }).length, 0);
+});
