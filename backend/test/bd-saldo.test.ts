@@ -1,0 +1,174 @@
+import { sql, type Transaction } from 'kysely';
+import { afterAll, describe, expect, it } from 'vitest';
+import type { BD } from '../src/db/tipos.js';
+import { aprobar, anular, empresa, enTx, estadoDe, importacion, sustancia, usuario } from './ayuda-bd.js';
+import { cerrarTodas } from './ayuda.js';
+
+afterAll(cerrarTodas);
+
+interface Saldo {
+  cuota_id: string | null; cuota_activa: boolean | null;
+  limite_tm: string; usado_tm: string; pendiente_tm: string; restante_tm: string; disponible_tm: string;
+  limite_tco2: string | null; usado_tco2: string | null; pendiente_tco2: string | null; restante_tco2: string | null; disponible_tco2: string | null;
+}
+
+async function saldo(trx: Transaction<BD>, e: string, s: string, anio = 2026, excluir: string | null = null): Promise<Saldo[]> {
+  const { rows } = await sql<Saldo>`select * from utoh.saldo_cuota(${e}, ${s}, ${anio}, ${excluir})`.execute(trx);
+  return rows;
+}
+
+async function cuota(trx: Transaction<BD>, e: string, s: string, limiteTm: number, limiteTco2: number | null = null, anio = 2026): Promise<string> {
+  await sql`insert into utoh.anios_fiscales (anio) values (${anio}) on conflict do nothing`.execute(trx);
+  const { rows } = await sql<{ id: string }>`insert into utoh.cuotas (empresa_id, sustancia_id, anio, limite_tm, limite_tco2) values (${e}, ${s}, ${anio}, ${limiteTm}, ${limiteTco2}) returning id`.execute(trx);
+  return rows[0]?.id as string;
+}
+
+async function r22(trx: Transaction<BD>, pcg: number | null = 1810): Promise<{ e: string; s: string; cuotaId: string }> {
+  const e = await empresa(trx, 'FrioMax');
+  const s = await sustancia(trx, '1', 'R-22', pcg);
+  const cuotaId = await cuota(trx, e, s, 500);
+  return { e, s, cuotaId };
+}
+
+describe('saldo_cuota', () => {
+  it('aprobada 120 y pendiente 50: usado, pendiente, restante y disponible en TM', async () => {
+    await enTx(async (trx) => {
+      const { e, s, cuotaId } = await r22(trx);
+      const a = await importacion(trx, { empresaId: e, sustanciaId: s, cantidad: 120 });
+      await aprobar(trx, a, 1810, 217200);
+      await importacion(trx, { empresaId: e, sustanciaId: s, cantidad: 50 });
+      const filas = await saldo(trx, e, s);
+      expect(filas).toHaveLength(1);
+      expect(filas[0]).toMatchObject({ cuota_id: cuotaId, cuota_activa: true, limite_tm: '500.00', usado_tm: '120.00', pendiente_tm: '50.00', restante_tm: '380.00', disponible_tm: '330.00' });
+    });
+  });
+
+  it('TCO2eq: usado 217200.00 y disponible (500−170)·1810 = 597300.00', async () => {
+    await enTx(async (trx) => {
+      const { e, s } = await r22(trx);
+      const a = await importacion(trx, { empresaId: e, sustanciaId: s, cantidad: 120 });
+      await aprobar(trx, a, 1810, 217200);
+      await importacion(trx, { empresaId: e, sustanciaId: s, cantidad: 50 });
+      const f = (await saldo(trx, e, s))[0];
+      expect(f).toMatchObject({ limite_tco2: '905000.00', usado_tco2: '217200.00', pendiente_tco2: '90500.00', restante_tco2: '687800.00', disponible_tco2: '597300.00' });
+    });
+  });
+
+  it('un límite tco2 manual de 900000 se usa en lugar de 500·1810', async () => {
+    await enTx(async (trx) => {
+      const e = await empresa(trx, 'FrioMax');
+      const s = await sustancia(trx, '1', 'R-22', 1810);
+      await cuota(trx, e, s, 500, 900000);
+      const a = await importacion(trx, { empresaId: e, sustanciaId: s, cantidad: 120 });
+      await aprobar(trx, a, 1810, 217200);
+      await importacion(trx, { empresaId: e, sustanciaId: s, cantidad: 50 });
+      const f = (await saldo(trx, e, s))[0];
+      expect(f).toMatchObject({ limite_tco2: '900000.00', restante_tco2: '682800.00', disponible_tco2: '592300.00' });
+    });
+  });
+
+  it('sin PCG las columnas tco2 vienen null, aun con límite manual', async () => {
+    await enTx(async (trx) => {
+      const e = await empresa(trx, 'FrioMax');
+      const s = await sustancia(trx, '1', 'Sin factor', null);
+      await cuota(trx, e, s, 500, 900000);
+      const a = await importacion(trx, { empresaId: e, sustanciaId: s, cantidad: 120 });
+      await aprobar(trx, a);
+      const f = (await saldo(trx, e, s))[0];
+      expect(f).toMatchObject({ limite_tm: '500.00', usado_tm: '120.00', restante_tm: '380.00', limite_tco2: '900000.00', usado_tco2: null, pendiente_tco2: null, restante_tco2: null, disponible_tco2: null });
+      // Sin límite manual tampoco hay límite tco2.
+      const s2 = await sustancia(trx, '1', 'Sin factor 2', null);
+      await cuota(trx, e, s2, 500);
+      expect((await saldo(trx, e, s2))[0]).toMatchObject({ limite_tco2: null, usado_tco2: null, restante_tco2: null, disponible_tco2: null });
+    });
+  });
+
+  it('p_excluir quita esa importación de la suma', async () => {
+    await enTx(async (trx) => {
+      const { e, s } = await r22(trx);
+      const a = await importacion(trx, { empresaId: e, sustanciaId: s, cantidad: 120 });
+      await aprobar(trx, a, 1810, 217200);
+      const p = await importacion(trx, { empresaId: e, sustanciaId: s, cantidad: 50 });
+      expect((await saldo(trx, e, s, 2026, a))[0]).toMatchObject({ usado_tm: '0.00', pendiente_tm: '50.00', disponible_tm: '450.00', usado_tco2: '0.00' });
+      expect((await saldo(trx, e, s, 2026, p))[0]).toMatchObject({ usado_tm: '120.00', pendiente_tm: '0.00', disponible_tm: '380.00' });
+      expect((await saldo(trx, e, s, 2026, null))[0]).toMatchObject({ usado_tm: '120.00', pendiente_tm: '50.00' });
+    });
+  });
+
+  it('las rechazada, cancelada y anulada no cuentan', async () => {
+    await enTx(async (trx) => {
+      const { e, s } = await r22(trx);
+      const u = await usuario(trx);
+      const rech = await importacion(trx, { empresaId: e, sustanciaId: s, cantidad: 10 });
+      await estadoDe(trx, rech, 'rechazada');
+      const canc = await importacion(trx, { empresaId: e, sustanciaId: s, cantidad: 20 });
+      await estadoDe(trx, canc, 'cancelada');
+      const anul = await importacion(trx, { empresaId: e, sustanciaId: s, cantidad: 30 });
+      await aprobar(trx, anul, 1810, 54300);
+      expect((await saldo(trx, e, s))[0]).toMatchObject({ usado_tm: '30.00' });
+      await anular(trx, anul, u);
+      expect((await saldo(trx, e, s))[0]).toMatchObject({ usado_tm: '0.00', pendiente_tm: '0.00', restante_tm: '500.00', disponible_tm: '500.00' });
+    });
+  });
+
+  it('solo cuenta la empresa, la sustancia y el año fiscal pedidos', async () => {
+    await enTx(async (trx) => {
+      const { e, s } = await r22(trx);
+      const otra = await empresa(trx, 'Otra');
+      const s2 = await sustancia(trx, '1', 'R-12', 10900);
+      await importacion(trx, { empresaId: otra, sustanciaId: s, cantidad: 7 });
+      await importacion(trx, { empresaId: e, sustanciaId: s2, cantidad: 8 });
+      await importacion(trx, { empresaId: e, sustanciaId: s, cantidad: 9, fechaOrden: '2027-03-01', folio: 'SOL-IMP-2027-M1-000999' });
+      await importacion(trx, { empresaId: e, sustanciaId: s, cantidad: 4, fechaOrden: '2027-01-01', folio: 'SOL-IMP-2026-M1-000998' });
+      expect((await saldo(trx, e, s, 2026))[0]).toMatchObject({ pendiente_tm: '4.00' });
+      // 2027 tiene su propia cuota (la amplia de la ayuda) y solo cuenta lo de ese año.
+      expect((await saldo(trx, e, s, 2027))[0]).toMatchObject({ limite_tm: '10000000.00', pendiente_tm: '9.00', disponible_tm: '9999991.00' });
+    });
+  });
+
+  it('sin cuota: una fila con cuota_id null y límites 0, como getQuotaBalance', async () => {
+    await enTx(async (trx) => {
+      const e = await empresa(trx, 'Uno');
+      const s = await sustancia(trx, '1', 'R-22', 1810);
+      const filas = await saldo(trx, e, s);
+      expect(filas).toEqual([{
+        cuota_id: null, cuota_activa: null,
+        limite_tm: '0.00', usado_tm: '0.00', pendiente_tm: '0.00', restante_tm: '0.00', disponible_tm: '0.00',
+        limite_tco2: null, usado_tco2: '0.00', pendiente_tco2: '0.00', restante_tco2: null, disponible_tco2: null,
+      }]);
+      // Con importaciones y sin cuota los saldos salen negativos. La base ya no deja solicitar sin
+      // cuota: se simulan datos previos borrando la cuota como dueño después de aprobar.
+      await cuota(trx, e, s, 500);
+      const a = await importacion(trx, { empresaId: e, sustanciaId: s, cantidad: 12 });
+      await aprobar(trx, a, 1810, 21720);
+      await sql`delete from utoh.cuotas where empresa_id = ${e} and sustancia_id = ${s}`.execute(trx);
+      expect((await saldo(trx, e, s))[0]).toMatchObject({ cuota_id: null, usado_tm: '12.00', restante_tm: '-12.00', disponible_tm: '-12.00', limite_tco2: null });
+    });
+  });
+
+  it('una cuota inactiva se reporta con cuota_activa false', async () => {
+    await enTx(async (trx) => {
+      const { e, s, cuotaId } = await r22(trx);
+      await sql`update utoh.cuotas set activo = false, baja_motivo = 'prueba', baja_en = now() where id = ${cuotaId}`.execute(trx);
+      expect((await saldo(trx, e, s))[0]).toMatchObject({ cuota_id: cuotaId, cuota_activa: false, limite_tm: '500.00' });
+    });
+  });
+
+  it('redondea a 2 decimales', async () => {
+    await enTx(async (trx) => {
+      const e = await empresa(trx, 'Uno');
+      const s = await sustancia(trx, '1', 'R-134a', 1430.333);
+      await cuota(trx, e, s, 10);
+      const a = await importacion(trx, { empresaId: e, sustanciaId: s, cantidad: '0.01' });
+      await aprobar(trx, a, 1430.333, 14.3);
+      expect((await saldo(trx, e, s))[0]).toMatchObject({ limite_tco2: '14303.33', usado_tco2: '14.30', restante_tco2: '14289.03' });
+    });
+  });
+
+  it('es security invoker y stable', async () => {
+    await enTx(async (trx) => {
+      const { rows } = await sql<{ prosecdef: boolean; provolatile: string }>`select prosecdef, provolatile from pg_proc where oid = 'utoh.saldo_cuota(uuid, uuid, int, uuid)'::regprocedure`.execute(trx);
+      expect(rows[0]).toEqual({ prosecdef: false, provolatile: 's' });
+    });
+  });
+});
