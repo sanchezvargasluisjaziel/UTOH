@@ -31,7 +31,12 @@ export function construirOpenApi(rutas: readonly DefRutaRegistrada[]): EsquemaJs
     const operacion: Record<string, unknown> = {
       parameters: parametrosOp,
       responses: {
-        '200': { description: 'Respuesta correcta.', content: { 'application/json': { schema: aJson(def.respuesta, 'output') } } },
+        '200': {
+          description: 'Respuesta correcta.',
+          content: def.binaria
+            ? { [def.binaria]: { schema: { type: 'string', format: 'binary' } } }
+            : { 'application/json': { schema: aJson(def.respuesta, 'output') } },
+        },
       },
     };
     if (typeof def.capacidad === 'string') operacion['x-capacidad'] = def.capacidad;

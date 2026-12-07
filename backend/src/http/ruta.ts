@@ -68,6 +68,11 @@ export interface DefRuta<
   params?: P;
   /** Usar z.object (no estricto): lo que no esté en el esquema se quita de la salida. */
   respuesta: R;
+  /**
+   * La ruta responde un archivo y no JSON: tipo MIME que documenta OpenAPI. manejar devuelve el
+   * Buffer y fija content-type y content-disposition; respuesta debe ser z.instanceof(Buffer).
+   */
+  binaria?: string;
   // Sintaxis de método para que las definiciones concretas quepan en el registro (bivarianza).
   manejar(req: Peticion<C, Q, P>, trx: Transaction<BD> | null, reply: FastifyReply): Promise<unknown>;
   /**
