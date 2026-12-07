@@ -11,6 +11,10 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  // Quita los años que esta prueba creó (nada los referencia) para no dejar basura compartida.
+  for (const a of aniosCreados) {
+    await env.consulta(sql`delete from utoh.anios_fiscales where anio = ${a} and not exists (select 1 from utoh.cuotas where anio = ${a})`);
+  }
   await env.cerrar();
 });
 
@@ -48,12 +52,21 @@ const bitacoraDe = (sustanciaId: string) =>
 const filaSustancia = async (id: string) =>
   (await env.consulta<{ apartado: string; nombre: string; pcg: string | null }>(sql`select apartado, nombre, pcg from utoh.sustancias where id = ${id}::uuid`))[0];
 
-/** Un año fiscal que nadie usa, elegido al azar (los de otras pruebas no se tocan). */
+const aniosCreados = new Set<number>();
+
+/**
+ * Un año fiscal al azar dentro de 2062-2089, rango que ningún otro archivo de prueba usa (los demás
+ * usan 2000, 2001, 2012, 2020, 2026, 2027, 2030, 2048, 2050 y 2090-2099; este archivo usa 2061 fijo).
+ * Se anota para borrarlo al final.
+ */
 async function anioLibre(): Promise<number> {
   for (;;) {
-    const a = randomInt(2010, 2060);
+    const a = randomInt(2062, 2090);
     const usado = await env.consulta(sql`select 1 from utoh.anios_fiscales where anio = ${a}`);
-    if (usado.length === 0) return a;
+    if (usado.length === 0) {
+      aniosCreados.add(a);
+      return a;
+    }
   }
 }
 
