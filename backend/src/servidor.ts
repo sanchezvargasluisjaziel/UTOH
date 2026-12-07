@@ -6,6 +6,7 @@ import { crearCifrador } from './cripto/cifrado.js';
 import { crearDb } from './db/conexion.js';
 import { crearFirmadorLocal } from './firma/local.js';
 import { crearServidor } from './http/servidor.js';
+import { programarVencimientos } from './modulos/registro/vencimientos.js';
 import { crearRedis } from './redis.js';
 
 async function main(): Promise<void> {
@@ -26,7 +27,11 @@ async function main(): Promise<void> {
     firmador: crearFirmadorLocal(pemFirma),
   });
 
+  // Vence las solicitudes de registro con el plazo cumplido (cada 60 s, sin mantener vivo el proceso).
+  const detenerVencimientos = programarVencimientos(db, () => console.error('No se pudieron vencer las solicitudes de registro.'));
+
   const cerrar = async (): Promise<void> => {
+    detenerVencimientos();
     await app.close();
     await db.destroy();
     redis.disconnect();

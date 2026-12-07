@@ -95,8 +95,10 @@ describe('solicitudes_registro', () => {
       for (const malo of ['SOL-REG-2026-123', 'SOL-REG-26-000001', 'sol-reg-2026-000001', 'SOL-IMP-2026-000001', 'SOL-REG-2026-0000011']) {
         await falla(trx, '23514', sql`insert into utoh.solicitudes_registro (folio, empresa_id, apartado) values (${malo}, ${e}, '1')`, 'solicitudes_registro_folio_formato');
       }
-      await sql`insert into utoh.solicitudes_registro (folio, empresa_id, apartado) values ('SOL-REG-2026-000001', ${e}, '1')`.execute(trx);
-      await falla(trx, '23505', sql`insert into utoh.solicitudes_registro (folio, empresa_id, apartado) values ('SOL-REG-2026-000001', ${e}, '2')`, 'solicitudes_registro_folio_unico');
+      // Folio aleatorio: el registro por la API confirma folios consecutivos desde 000001.
+      const f = folioReg();
+      await sql`insert into utoh.solicitudes_registro (folio, empresa_id, apartado) values (${f}, ${e}, '1')`.execute(trx);
+      await falla(trx, '23505', sql`insert into utoh.solicitudes_registro (folio, empresa_id, apartado) values (${f}, ${e}, '2')`, 'solicitudes_registro_folio_unico');
     });
   });
 
