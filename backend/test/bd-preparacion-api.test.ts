@@ -1,0 +1,434 @@
+import { randomBytes, randomInt } from 'node:crypto';
+import { sql, type Transaction } from 'kysely';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { conContexto, type Contexto } from '../src/db/contexto.js';
+import type { BD } from '../src/db/tipos.js';
+import { empresa, enTx, falla, folioReg, siguiente, sustancia, usuario } from './ayuda-bd.js';
+import { cerrarTodas, dbComo, type RolPrueba } from './ayuda.js';
+
+afterAll(cerrarTodas);
+
+const SUF = randomBytes(4).toString('hex');
+const SISTEMA: Contexto = { rol: 'sistema', usuarioId: null, empresaId: null, apartado: null };
+const REVERTIR = new Error('revertir');
+
+function rtn(): string {
+  return `0801-2099-${String(randomInt(0, 1000000)).padStart(6, '0')}`;
+}
+
+interface Fila { [k: string]: unknown }
+
+async function filas<T extends Fila>(trx: Transaction<BD>, consulta: ReturnType<typeof sql<T>>): Promise<T[]> {
+  return (await consulta.execute(trx)).rows;
+}
+
+async function comoCtx(ctx: Contexto, fn: (trx: Transaction<BD>) => Promise<void>, rol: RolPrueba = ctx.rol === 'sistema' ? 'sistema' : 'app'): Promise<void> {
+  try {
+    await conContexto(dbComo(rol), ctx, async (trx) => {
+      await fn(trx);
+      throw REVERTIR;
+    });
+  } catch (e) {
+    if (e !== REVERTIR) throw e;
+  }
+}
+
+const registrar = (trx: Transaction<BD>, o: { id: string; nombre: string; rtn: string; correo: string; usuario: string; apartados: string[] }) =>
+  filas<{ folio: string; apartado: string }>(trx, sql`select * from utoh.registrar_empresa(${o.id}::uuid, ${o.nombre}, ${o.rtn}, ${o.correo},
+    'rep-cif', 'tel-cif', 'dir-cif', ${o.usuario}, 'hash-argon', ${o.apartados}::text[], 'peticion-1', 'ip-hmac-1')`);
+
+describe('la base fija la etiqueta de bitácora', () => {
+  let empId = '';
+  let usrId = '';
+  let usrNombre = '';
+  beforeAll(async () => {
+    await conContexto(dbComo('dueno'), SISTEMA, async (trx) => {
+      const e = await filas<{ id: string }>(trx, sql`insert into utoh.empresas (nombre, rtn, estado) values (${`Etiqueta ${SUF}`}, ${rtn()}, 'activa') returning id`);
+      empId = e[0]?.id as string;
+      usrNombre = `empresa_etq_${SUF}`;
+      const u = await filas<{ id: string }>(trx, sql`insert into utoh.usuarios (usuario, hash_contrasena, rol, empresa_id)
+        values (${usrNombre}, 'h', 'empresa', ${empId}) returning id`);
+      usrId = u[0]?.id as string;
+    });
+  });
+
+  it('un insert con usuario_etiqueta = Jefe desde contexto empresa queda con el usuario real', async () => {
+    await comoCtx({ rol: 'empresa', usuarioId: usrId, empresaId: empId, apartado: null }, async (trx) => {
+      await sql`insert into utoh.bitacora (usuario_id, usuario_etiqueta, empresa_id, tipo, accion)
+        values (${usrId}, 'Jefe', ${empId}, 'general', 'prueba etiqueta')`.execute(trx);
+      const r = await filas<{ usuario_etiqueta: string }>(trx, sql`select usuario_etiqueta from utoh.bitacora where accion = 'prueba etiqueta'`);
+      expect(r).toHaveLength(1);
+      expect(r[0]?.usuario_etiqueta).toBe(usrNombre);
+    });
+  });
+
+  it('con usuario_id nulo queda Sistema', async () => {
+    await enTx(async (trx) => {
+      const r = await filas<{ usuario_etiqueta: string }>(trx, sql`insert into utoh.bitacora (usuario_etiqueta, tipo, accion)
+        values ('Jefe', 'general', 'sin usuario') returning usuario_etiqueta`);
+      expect(r[0]?.usuario_etiqueta).toBe('Sistema');
+    });
+  });
+});
+
+describe('las fechas las fija la base', () => {
+  it('solicitudes_registro: creada_en y vence_en al insertar, resuelta_en al resolver', async () => {
+    await enTx(async (trx) => {
+      const emp = await empresa(trx, `Fechas SR ${SUF}`);
+      const ins = await filas<{ id: string; creada: boolean; vence: boolean }>(trx, sql`insert into utoh.solicitudes_registro (folio, empresa_id, apartado, creada_en, vence_en)
+        values (${folioReg()}, ${emp}, '1', '2020-01-01', '2099-01-01')
+        returning id, abs(extract(epoch from (creada_en - now()))) < 1 as creada, vence_en = creada_en + interval '5 days' as vence`);
+      expect(ins[0]?.creada).toBe(true);
+      expect(ins[0]?.vence).toBe(true);
+
+      // El apartado 1 ya tiene una pendiente; las otras tres resoluciones usan el 2, el 3 y, tras
+      // rechazarla, otra vez el 1.
+      for (const [apartado, estado] of [['2', 'cancelada'], ['3', 'aprobada'], ['2', 'rechazada']] as const) {
+        const s = await filas<{ id: string }>(trx, sql`insert into utoh.solicitudes_registro (folio, empresa_id, apartado)
+          values (${folioReg()}, ${emp}, ${apartado}) returning id`);
+        const r = await filas<{ ok: boolean }>(trx, sql`update utoh.solicitudes_registro set estado = ${estado}, resuelta_en = '2020-01-01'
+          where id = ${s[0]?.id} returning abs(extract(epoch from (resuelta_en - now()))) < 1 as ok`);
+        expect(r[0]?.ok, estado).toBe(true);
+      }
+    });
+  });
+
+  it('importaciones: creada_en, resuelta_en y anulada_en', async () => {
+    await enTx(async (trx) => {
+      const emp = await empresa(trx, `Fechas IMP ${SUF}`);
+      const sus = await sustancia(trx, '2', `R-FECHAS-${SUF}`);
+      const jefe = await usuario(trx, 'jefe');
+      const nueva = async (): Promise<string> => {
+        const n = siguiente();
+        const r = await filas<{ id: string; ok: boolean }>(trx, sql`insert into utoh.importaciones
+          (folio_solicitud, empresa_id, apartado, sustancia_id, fraccion, cantidad, fecha_orden, creada_en)
+          values (${`SOL-IMP-2026-M2-${String(n).padStart(6, '0')}`}, ${emp}, '2', ${sus}, '2903.39.10.00', 5, '2026-06-15', '2020-01-01')
+          returning id, abs(extract(epoch from (creada_en - now()))) < 1 as ok`);
+        expect(r[0]?.ok).toBe(true);
+        return r[0]?.id as string;
+      };
+      const ok = async (consulta: ReturnType<typeof sql<{ ok: boolean }>>): Promise<void> => {
+        expect((await filas(trx, consulta))[0]?.ok).toBe(true);
+      };
+
+      for (const estado of ['rechazada', 'cancelada']) {
+        const id = await nueva();
+        await ok(sql`update utoh.importaciones set estado = ${estado}, resuelta_en = '2020-01-01' where id = ${id}
+          returning abs(extract(epoch from (resuelta_en - now()))) < 1 as ok`);
+      }
+
+      const id = await nueva();
+      const n = siguiente();
+      await ok(sql`update utoh.importaciones set estado = 'aprobada', resuelta_en = '2020-01-01', folio_utoh = ${`UTOH-F-${n}`},
+        codigo_autorizacion = ${`COD-F-${n}`} where id = ${id}
+        returning abs(extract(epoch from (resuelta_en - now()))) < 1 as ok`);
+      await ok(sql`update utoh.importaciones set estado = 'anulada', anulada_en = '2020-01-01', anulada_por = ${jefe}, motivo_anulacion = 'error'
+        where id = ${id} returning abs(extract(epoch from (anulada_en - now()))) < 1 as ok`);
+    });
+  });
+});
+
+describe('registro_preparar y registrar_empresa', () => {
+  it('una empresa nueva queda pendiente con su usuario inactivo y una solicitud por apartado', async () => {
+    await enTx(async (trx) => {
+      const correo = `nueva.${SUF}@ejemplo.hn`;
+      const id = (await filas<{ id: string }>(trx, sql`select utoh.registro_preparar(${rtn()}, ${correo}) as id`))[0]?.id as string;
+      expect(id).toMatch(/^[0-9a-f-]{36}$/);
+      const res = await registrar(trx, { id, nombre: `Nueva ${SUF}`, rtn: '0801-2099-111111', correo, usuario: `nueva.${SUF}`, apartados: ['1', '3', '1', '9'] });
+      expect(res).toHaveLength(2);
+      for (const r of res) expect(r.folio).toMatch(/^SOL-REG-\d{4}-\d{6}$/);
+      expect(res.map((r) => r.apartado)).toEqual(['1', '3']);
+
+      const e = await filas<{ estado: string; correo: string; representante_cifrado: string }>(trx, sql`select estado, correo, representante_cifrado from utoh.empresas where id = ${id}`);
+      expect(e).toEqual([{ estado: 'pendiente', correo, representante_cifrado: 'rep-cif' }]);
+      const u = await filas<{ rol: string; activo: boolean; hash_contrasena: string }>(trx, sql`select rol, activo, hash_contrasena from utoh.usuarios where empresa_id = ${id}`);
+      expect(u).toEqual([{ rol: 'empresa', activo: false, hash_contrasena: 'hash-argon' }]);
+      const s = await filas<{ estado: string; apartado: string }>(trx, sql`select estado, apartado from utoh.solicitudes_registro where empresa_id = ${id} order by apartado`);
+      expect(s).toEqual([{ estado: 'pendiente', apartado: '1' }, { estado: 'pendiente', apartado: '3' }]);
+      const b = await filas<{ tipo: string; usuario_id: string | null; usuario_etiqueta: string; id_peticion: string; ip_hmac: string }>(trx,
+        sql`select tipo, usuario_id, usuario_etiqueta, id_peticion, ip_hmac from utoh.bitacora where empresa_id = ${id} order by apartado`);
+      expect(b).toEqual([
+        { tipo: 'registro', usuario_id: null, usuario_etiqueta: 'Sistema', id_peticion: 'peticion-1', ip_hmac: 'ip-hmac-1' },
+        { tipo: 'registro', usuario_id: null, usuario_etiqueta: 'Sistema', id_peticion: 'peticion-1', ip_hmac: 'ip-hmac-1' },
+      ]);
+    });
+  });
+
+  it('reutiliza una empresa sin_registro con el mismo RTN escrito con espacios y su usuario', async () => {
+    await enTx(async (trx) => {
+      const viejo = (await filas<{ id: string }>(trx, sql`insert into utoh.empresas (nombre, rtn, correo, estado)
+        values (${`Vieja ${SUF}`}, '08012099222222', ${`vieja.${SUF}@ejemplo.hn`}, 'sin_registro') returning id`))[0]?.id as string;
+      await sql`insert into utoh.usuarios (usuario, hash_contrasena, rol, empresa_id, activo, requiere_mfa)
+        values (${`vieja.${SUF}`}, 'hash-viejo', 'empresa', ${viejo}, false, false)`.execute(trx);
+
+      const id = (await filas<{ id: string }>(trx, sql`select utoh.registro_preparar('0801 2099 222222', 'otro@ejemplo.hn') as id`))[0]?.id;
+      expect(id).toBe(viejo);
+      const res = await registrar(trx, { id: viejo, nombre: `Vieja ${SUF}`, rtn: '0801-2099-222222', correo: `vieja.${SUF}@ejemplo.hn`, usuario: `otro.${SUF}`, apartados: ['2'] });
+      expect(res).toHaveLength(1);
+      const e = await filas<{ estado: string }>(trx, sql`select estado from utoh.empresas where rtn like '%222222' and id = ${viejo}`);
+      expect(e).toEqual([{ estado: 'pendiente' }]);
+      const u = await filas<{ usuario: string; hash_contrasena: string; activo: boolean }>(trx, sql`select usuario::text as usuario, hash_contrasena, activo from utoh.usuarios where empresa_id = ${viejo}`);
+      expect(u).toEqual([{ usuario: `vieja.${SUF}`, hash_contrasena: 'hash-argon', activo: false }]);
+    });
+  });
+
+  it('también reutiliza por correo', async () => {
+    await enTx(async (trx) => {
+      const viejo = (await filas<{ id: string }>(trx, sql`insert into utoh.empresas (nombre, rtn, correo, estado)
+        values (${`Por Correo ${SUF}`}, '08012099333333', ${`correo.${SUF}@ejemplo.hn`}, 'sin_registro') returning id`))[0]?.id as string;
+      const id = (await filas<{ id: string }>(trx, sql`select utoh.registro_preparar('0801-2099-999999', ${`CORREO.${SUF}@ejemplo.hn`}) as id`))[0]?.id;
+      expect(id).toBe(viejo);
+    });
+  });
+
+  it('no repite un apartado que ya está aprobado o pendiente', async () => {
+    await enTx(async (trx) => {
+      const correo = `ocupado.${SUF}@ejemplo.hn`;
+      const id = (await filas<{ id: string }>(trx, sql`insert into utoh.empresas (nombre, rtn, correo, estado)
+        values (${`Ocupado ${SUF}`}, '08012099444444', ${correo}, 'sin_registro') returning id`))[0]?.id as string;
+      await sql`insert into utoh.solicitudes_registro (folio, empresa_id, apartado) values (${folioReg()}, ${id}, '1')`.execute(trx);
+      const res = await registrar(trx, { id, nombre: `Ocupado ${SUF}`, rtn: '0801-2099-444444', correo, usuario: `ocupado.${SUF}`, apartados: ['1', '2'] });
+      expect(res.map((r) => r.apartado)).toEqual(['2']);
+    });
+  });
+
+  it('con una empresa en baja con ese RTN o correo lanza el mensaje exacto', async () => {
+    await enTx(async (trx) => {
+      await sql`insert into utoh.empresas (nombre, rtn, correo, estado, activo, baja_motivo, baja_en)
+        values (${`De Baja ${SUF}`}, '08012099555555', ${`baja.${SUF}@ejemplo.hn`}, 'baja', false, 'cierre', now())`.execute(trx);
+      const mensaje = 'Tu empresa está dada de baja. Comunícate con la UTOH.';
+      await falla(trx, 'P0001', sql`select utoh.registro_preparar('0801 2099 555555', 'distinto@ejemplo.hn')`, undefined, mensaje);
+      await falla(trx, 'P0001', sql`select utoh.registro_preparar('0801-2099-000001', ${`BAJA.${SUF}@ejemplo.hn`})`, undefined, mensaje);
+    });
+  });
+
+  it('un nombre repetido viola el índice único', async () => {
+    await enTx(async (trx) => {
+      const a = `repetido.${SUF}@ejemplo.hn`;
+      const idA = (await filas<{ id: string }>(trx, sql`select utoh.registro_preparar('0801-2099-666666', ${a}) as id`))[0]?.id as string;
+      await registrar(trx, { id: idA, nombre: `Repetida ${SUF}`, rtn: '0801-2099-666666', correo: a, usuario: `repetida.${SUF}`, apartados: ['1'] });
+      const b = `repetido2.${SUF}@ejemplo.hn`;
+      const idB = (await filas<{ id: string }>(trx, sql`select utoh.registro_preparar('0801-2099-777777', ${b}) as id`))[0]?.id as string;
+      await falla(trx, '23505', sql`select * from utoh.registrar_empresa(${idB}::uuid, ${`  repetida ${SUF}`}, '0801-2099-777777', ${b},
+        'r', 't', 'd', ${`repetida2.${SUF}`}, 'h', '{1}'::text[], null, null)`, 'empresas_nombre_unico');
+    });
+  });
+
+  it('utoh_app ejecuta las funciones sin contexto y utoh_lectura no', async () => {
+    const correo = `app.${SUF}@ejemplo.hn`;
+    try {
+      await dbComo('app').transaction().execute(async (trx) => {
+        const id = (await filas<{ id: string }>(trx, sql`select utoh.registro_preparar('0801-2099-888888', ${correo}) as id`))[0]?.id as string;
+        const res = await registrar(trx, { id, nombre: `Desde App ${SUF}`, rtn: '0801-2099-888888', correo, usuario: `desde.app.${SUF}`, apartados: ['2'] });
+        expect(res).toHaveLength(1);
+        throw REVERTIR;
+      });
+    } catch (e) {
+      if (e !== REVERTIR) throw e;
+    }
+    const lectura = dbComo('lectura');
+    await expect(sql`select utoh.registro_preparar('0801-2099-888888', 'x@ejemplo.hn')`.execute(lectura)).rejects.toMatchObject({ code: '42501' });
+    await expect(sql`select utoh.vencer_solicitudes()`.execute(lectura)).rejects.toMatchObject({ code: '42501' });
+  });
+});
+
+describe('vencer_solicitudes', () => {
+  // Envejece las solicitudes: la base fija las fechas, así que se apagan los disparadores un momento.
+  async function envejecer(trx: Transaction<BD>, ids: string[]): Promise<void> {
+    await sql`alter table utoh.solicitudes_registro disable trigger user`.execute(trx);
+    await sql`update utoh.solicitudes_registro set creada_en = now() - interval '6 days', vence_en = now() - interval '1 day'
+      where id = any(${ids}::uuid[])`.execute(trx);
+    await sql`alter table utoh.solicitudes_registro enable trigger user`.execute(trx);
+  }
+
+  async function sinRegistro(trx: Transaction<BD>, nombre: string, apartados: string[]): Promise<{ id: string; ids: string[]; folios: string[] }> {
+    const correo = `${nombre.toLowerCase().replace(/\s+/g, '.')}.${SUF}@ejemplo.hn`;
+    const id = (await filas<{ id: string }>(trx, sql`select utoh.registro_preparar(${rtn()}, ${correo}) as id`))[0]?.id as string;
+    const res = await registrar(trx, { id, nombre: `${nombre} ${SUF}`, rtn: rtn(), correo, usuario: `${nombre.toLowerCase().replace(/\s+/g, '.')}.${SUF}`, apartados });
+    const s = await filas<{ id: string; folio: string }>(trx, sql`select id, folio from utoh.solicitudes_registro where empresa_id = ${id} order by apartado`);
+    expect(res).toHaveLength(apartados.length);
+    return { id, ids: s.map((x) => x.id), folios: s.map((x) => x.folio) };
+  }
+
+  it('vence solo las de plazo cumplido, con una bitácora por cada una', async () => {
+    await enTx(async (trx) => {
+      const a = await sinRegistro(trx, 'Vence Uno', ['1', '2']);
+      const b = await sinRegistro(trx, 'Sigue Pendiente', ['1']);
+      await envejecer(trx, [a.ids[0] as string]);
+
+      const n = (await filas<{ n: number }>(trx, sql`select utoh.vencer_solicitudes() as n`))[0]?.n;
+      expect(n).toBe(1);
+      const est = await filas<{ id: string; estado: string; ok: boolean | null }>(trx, sql`select id, estado,
+        abs(extract(epoch from (resuelta_en - now()))) < 1 as ok from utoh.solicitudes_registro where id = any(${[...a.ids, ...b.ids]}::uuid[]) order by folio`);
+      const porId = new Map(est.map((x) => [x.id, x]));
+      expect(porId.get(a.ids[0] as string)).toMatchObject({ estado: 'vencida', ok: true });
+      expect(porId.get(a.ids[1] as string)?.estado).toBe('pendiente');
+      expect(porId.get(b.ids[0] as string)?.estado).toBe('pendiente');
+
+      const bit = await filas<{ tipo: string; usuario_etiqueta: string; empresa_id: string }>(trx,
+        sql`select tipo, usuario_etiqueta, empresa_id from utoh.bitacora where tipo = 'vencimiento' and detalle ->> 'folio' = ${a.folios[0]}`);
+      expect(bit).toEqual([{ tipo: 'vencimiento', usuario_etiqueta: 'Sistema', empresa_id: a.id }]);
+      // Todavía tiene una pendiente: su empresa sigue pendiente.
+      expect((await filas<{ estado: string }>(trx, sql`select estado from utoh.empresas where id = ${a.id}`))[0]?.estado).toBe('pendiente');
+      // Una segunda llamada ya no encuentra nada.
+      expect((await filas<{ n: number }>(trx, sql`select utoh.vencer_solicitudes() as n`))[0]?.n).toBe(0);
+    });
+  });
+
+  it('la empresa sin aprobadas ni pendientes queda sin_registro y su usuario inactivo', async () => {
+    await enTx(async (trx) => {
+      const a = await sinRegistro(trx, 'Todo Vence', ['1', '2']);
+      await envejecer(trx, a.ids);
+      expect((await filas<{ n: number }>(trx, sql`select utoh.vencer_solicitudes() as n`))[0]?.n).toBe(2);
+      expect((await filas<{ estado: string }>(trx, sql`select estado from utoh.empresas where id = ${a.id}`))[0]?.estado).toBe('sin_registro');
+      expect((await filas<{ activo: boolean }>(trx, sql`select activo from utoh.usuarios where empresa_id = ${a.id}`))[0]?.activo).toBe(false);
+    });
+  });
+
+  it('con un apartado aprobado la empresa queda activa y una en baja no se toca', async () => {
+    await enTx(async (trx) => {
+      const a = await sinRegistro(trx, 'Con Aprobada', ['1', '2']);
+      await sql`update utoh.solicitudes_registro set estado = 'aprobada' where id = ${a.ids[0]}`.execute(trx);
+      await envejecer(trx, [a.ids[1] as string]);
+      const b = await sinRegistro(trx, 'Ya De Baja', ['1']);
+      await sql`update utoh.empresas set estado = 'baja', activo = false, baja_motivo = 'cierre', baja_en = now() where id = ${b.id}`.execute(trx);
+      await envejecer(trx, b.ids);
+
+      expect((await filas<{ n: number }>(trx, sql`select utoh.vencer_solicitudes() as n`))[0]?.n).toBe(2);
+      expect((await filas<{ estado: string }>(trx, sql`select estado from utoh.empresas where id = ${a.id}`))[0]?.estado).toBe('activa');
+      expect((await filas<{ estado: string }>(trx, sql`select estado from utoh.empresas where id = ${b.id}`))[0]?.estado).toBe('baja');
+    });
+  });
+
+  it('dos llamadas simultáneas no duplican la bitácora', async () => {
+    const dueno = dbComo('dueno');
+    const ids: string[] = [];
+    const folios: string[] = [];
+    const empresas: string[] = [];
+    await conContexto(dueno, SISTEMA, async (trx) => {
+      for (const nombre of ['Carrera Uno', 'Carrera Dos', 'Carrera Tres']) {
+        const r = await sinRegistro(trx, nombre, ['1']);
+        empresas.push(r.id);
+        ids.push(...r.ids);
+        folios.push(...r.folios);
+      }
+    });
+    await dbComo('super').transaction().execute(async (trx) => {
+      await sql`set local session_replication_role = replica`.execute(trx);
+      await sql`update utoh.solicitudes_registro set creada_en = now() - interval '6 days', vence_en = now() - interval '1 day'
+        where id = any(${ids}::uuid[])`.execute(trx);
+    });
+
+    const x = dbComo('app');
+    const y = dbComo('app');
+    let segunda: Promise<number> | undefined;
+    const primera = await x.transaction().execute(async (trx) => {
+      const n = Number((await sql<{ n: number }>`select utoh.vencer_solicitudes() as n`.execute(trx)).rows[0]?.n);
+      // La primera sigue abierta con sus filas bloqueadas: la segunda espera y, al confirmarse la primera, las reevalúa.
+      segunda = sql<{ n: number }>`select utoh.vencer_solicitudes() as n`.execute(y).then((r) => Number(r.rows[0]?.n));
+      await new Promise((resolver) => setTimeout(resolver, 500));
+      return n;
+    });
+    const total = primera + (await (segunda as Promise<number>));
+    expect(primera).toBe(3);
+    expect(total).toBe(3);
+
+    const { rows } = await sql<{ folio: string; n: string }>`select detalle ->> 'folio' as folio, count(*)::text as n from utoh.bitacora
+      where tipo = 'vencimiento' and detalle ->> 'folio' = any(${folios}::text[]) group by 1`.execute(dbComo('dueno'));
+    expect(rows).toHaveLength(3);
+    for (const r of rows) expect(r.n).toBe('1');
+    const { rows: est } = await sql<{ estado: string }>`select distinct estado from utoh.empresas where id = any(${empresas}::uuid[])`.execute(dbComo('dueno'));
+    expect(est).toEqual([{ estado: 'sin_registro' }]);
+  });
+});
+
+describe('totp_restablecer', () => {
+  let jefe = ''; let ing = ''; let admin = ''; let empUsr = ''; let ing2 = '';
+
+  beforeAll(async () => {
+    await conContexto(dbComo('dueno'), SISTEMA, async (trx) => {
+      const emp = (await filas<{ id: string }>(trx, sql`insert into utoh.empresas (nombre, rtn, estado) values (${`Totp ${SUF}`}, ${rtn()}, 'activa') returning id`))[0]?.id as string;
+      const usr = async (nombre: string, rol: string, empresaId: string | null = null): Promise<string> => {
+        const u = (await filas<{ id: string }>(trx, sql`insert into utoh.usuarios (usuario, hash_contrasena, rol, empresa_id, requiere_mfa)
+          values (${`${nombre}_${SUF}`}, 'h', ${rol}, ${empresaId}, ${rol !== 'empresa'}) returning id`))[0]?.id as string;
+        await sql`insert into utoh.mfa_totp (usuario_id, secreto_cifrado) values (${u}, 'secreto')`.execute(trx);
+        return u;
+      };
+      jefe = await usr('tr_jefe', 'jefe');
+      ing = await usr('tr_ing', 'ing');
+      ing2 = await usr('tr_ing2', 'ing');
+      admin = await usr('tr_admin', 'admin2');
+      empUsr = await usr('tr_emp', 'empresa', emp);
+    });
+  });
+
+  const tiene = async (trx: Transaction<BD>, id: string): Promise<boolean> =>
+    (await filas(trx, sql<Fila>`select * from utoh.totp_obtener(${id}::uuid)`)).length === 1;
+
+  it('el ing sobre un jefe da 42501 y sobre un admin o una empresa funciona', async () => {
+    await comoCtx({ rol: 'ing', usuarioId: ing, empresaId: null, apartado: null }, async (trx) => {
+      await falla(trx, '42501', sql`select utoh.totp_restablecer(${jefe}::uuid)`);
+      await falla(trx, '42501', sql`select utoh.totp_restablecer(${ing2}::uuid)`);
+      expect(await tiene(trx, jefe)).toBe(true);
+      await sql`select utoh.totp_restablecer(${admin}::uuid)`.execute(trx);
+      expect(await tiene(trx, admin)).toBe(false);
+      await sql`select utoh.totp_restablecer(${empUsr}::uuid)`.execute(trx);
+      expect(await tiene(trx, empUsr)).toBe(false);
+    });
+  });
+
+  it('el jefe restablece al ing pero no a otro jefe ajeno; el sistema a cualquiera', async () => {
+    await comoCtx({ rol: 'jefe', usuarioId: jefe, empresaId: null, apartado: null }, async (trx) => {
+      await sql`select utoh.totp_restablecer(${ing}::uuid)`.execute(trx);
+      expect(await tiene(trx, ing)).toBe(false);
+    });
+    await comoCtx(SISTEMA, async (trx) => {
+      await sql`select utoh.totp_restablecer(${jefe}::uuid)`.execute(trx);
+      expect(await tiene(trx, jefe)).toBe(false);
+    });
+  });
+
+  it('una empresa, un admin ajeno o sin contexto da 42501; un usuario inexistente también', async () => {
+    await comoCtx({ rol: 'empresa', usuarioId: empUsr, empresaId: null, apartado: null }, async (trx) => {
+      await falla(trx, '42501', sql`select utoh.totp_restablecer(${admin}::uuid)`);
+    });
+    await comoCtx({ rol: 'admin2', usuarioId: admin, empresaId: null, apartado: '2' }, async (trx) => {
+      await falla(trx, '42501', sql`select utoh.totp_restablecer(${ing}::uuid)`);
+    });
+    await comoCtx({ rol: 'ing', usuarioId: ing, empresaId: null, apartado: null }, async (trx) => {
+      await falla(trx, '42501', sql`select utoh.totp_restablecer('00000000-0000-0000-0000-000000000000'::uuid)`);
+    });
+    await dbComo('app').transaction().execute(async (trx) => {
+      await falla(trx, '42501', sql`select utoh.totp_restablecer(${admin}::uuid)`);
+      throw REVERTIR;
+    }).catch((e: unknown) => { if (e !== REVERTIR) throw e; });
+    await expect(sql`select utoh.totp_restablecer(${admin}::uuid)`.execute(dbComo('lectura'))).rejects.toMatchObject({ code: '42501' });
+  });
+});
+
+describe('permisos de las funciones nuevas', () => {
+  it('ninguna función security definer se puede ejecutar por PUBLIC', async () => {
+    // Una ACL nula equivale a la de omisión, que da EXECUTE a PUBLIC (grantee 0).
+    const { rows } = await sql<{ f: string }>`select p.proname as f from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'utoh' and p.prosecdef
+        and (p.proacl is null or exists (select 1 from aclexplode(p.proacl) a where a.grantee = 0 and a.privilege_type = 'EXECUTE'))`
+      .execute(dbComo('dueno'));
+    expect(rows).toEqual([]);
+  });
+
+  it('las cuatro funciones existen como security definer y solo utoh_app las ejecuta', async () => {
+    const { rows } = await sql<{ f: string; app: boolean; lectura: boolean }>`select p.proname as f,
+        has_function_privilege('utoh_app', p.oid, 'execute') as app,
+        has_function_privilege('utoh_lectura', p.oid, 'execute') as lectura
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'utoh' and p.prosecdef
+        and p.proname in ('registro_preparar', 'registrar_empresa', 'vencer_solicitudes', 'totp_restablecer')
+      order by 1`.execute(dbComo('dueno'));
+    expect(rows).toEqual([
+      { f: 'registrar_empresa', app: true, lectura: false },
+      { f: 'registro_preparar', app: true, lectura: false },
+      { f: 'totp_restablecer', app: true, lectura: false },
+      { f: 'vencer_solicitudes', app: true, lectura: false },
+    ]);
+  });
+});

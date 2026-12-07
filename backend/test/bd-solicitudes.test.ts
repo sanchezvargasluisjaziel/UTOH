@@ -72,15 +72,17 @@ describe('solicitudes_registro', () => {
     });
   });
 
-  it('una pendiente pasa a aprobada, rechazada, vencida o cancelada y exige resuelta_en', async () => {
+  it('una pendiente pasa a aprobada, rechazada, vencida o cancelada y queda con resuelta_en', async () => {
     await enTx(async (trx) => {
       const u = await usuario(trx);
       for (const destino of ['aprobada', 'rechazada', 'vencida', 'cancelada']) {
         const e = await empresa(trx, `Empresa ${destino}`);
         const { rows } = await sql<{ id: string }>`insert into utoh.solicitudes_registro (folio, empresa_id, apartado) values (${folioReg()}, ${e}, '1') returning id`.execute(trx);
         const id = rows[0]?.id as string;
-        await falla(trx, '23514', sql`update utoh.solicitudes_registro set estado = ${destino} where id = ${id}`, 'solicitudes_registro_resolucion_completa');
-        await sql`update utoh.solicitudes_registro set estado = ${destino}, resuelta_en = now(), resuelta_por = ${u} where id = ${id}`.execute(trx);
+        // La base fija resuelta_en al salir de pendiente (0005): no hace falta mandarla.
+        await sql`update utoh.solicitudes_registro set estado = ${destino}, resuelta_por = ${u} where id = ${id}`.execute(trx);
+        const { rows: f } = await sql<{ resuelta_en: Date | null }>`select resuelta_en from utoh.solicitudes_registro where id = ${id}`.execute(trx);
+        expect(f[0]?.resuelta_en).not.toBeNull();
         const { rows: r } = await sql<{ estado: string }>`select estado from utoh.solicitudes_registro where id = ${id}`.execute(trx);
         expect(r[0]?.estado).toBe(destino);
       }
@@ -402,7 +404,7 @@ describe('importaciones: estados', () => {
     });
   });
 
-  it('aprobar exige folio UTOH, código y fecha de resolución', async () => {
+  it('aprobar exige folio UTOH y código (la fecha de resolución la fija la base)', async () => {
     await enTx(async (trx) => {
       const e = await empresa(trx, 'Uno');
       const s = await sustancia(trx, '2', 'R-410A');
@@ -410,7 +412,6 @@ describe('importaciones: estados', () => {
       const N = 'importaciones_resolucion_por_estado';
       await falla(trx, '23514', sql`update utoh.importaciones set estado = 'aprobada', resuelta_en = now(), codigo_autorizacion = 'C1' where id = ${p}`, N);
       await falla(trx, '23514', sql`update utoh.importaciones set estado = 'aprobada', resuelta_en = now(), folio_utoh = 'F1' where id = ${p}`, N);
-      await falla(trx, '23514', sql`update utoh.importaciones set estado = 'aprobada', folio_utoh = 'F1', codigo_autorizacion = 'C1' where id = ${p}`, N);
       await sql`update utoh.importaciones set estado = 'aprobada', resuelta_en = now(), folio_utoh = 'F1', codigo_autorizacion = 'C1' where id = ${p}`.execute(trx);
       // Folio y código son únicos.
       const q = await importacion(trx, { empresaId: e, sustanciaId: s, apartado: '2' });
@@ -444,7 +445,7 @@ describe('importaciones: estados', () => {
     });
   });
 
-  it('anular exige motivo, fecha y usuario; rechazar y cancelar no llevan folio', async () => {
+  it('anular exige motivo y usuario (la fecha la fija la base); rechazar y cancelar no llevan folio', async () => {
     await enTx(async (trx) => {
       const e = await empresa(trx, 'Uno');
       const s = await sustancia(trx, '1', 'R-22', 1810);
@@ -454,7 +455,6 @@ describe('importaciones: estados', () => {
       const N = 'importaciones_resolucion_por_estado';
       await falla(trx, '23514', sql`update utoh.importaciones set estado = 'anulada', anulada_en = now(), anulada_por = ${u} where id = ${a}`, N);
       await falla(trx, '23514', sql`update utoh.importaciones set estado = 'anulada', anulada_en = now(), anulada_por = ${u}, motivo_anulacion = '  ' where id = ${a}`, N);
-      await falla(trx, '23514', sql`update utoh.importaciones set estado = 'anulada', anulada_por = ${u}, motivo_anulacion = 'x' where id = ${a}`, N);
       await falla(trx, '23514', sql`update utoh.importaciones set estado = 'anulada', anulada_en = now(), motivo_anulacion = 'x' where id = ${a}`, N);
       await anular(trx, a, u);
       const { rows } = await sql<{ folio_utoh: string | null; codigo_autorizacion: string | null }>`select folio_utoh, codigo_autorizacion from utoh.importaciones where id = ${a}`.execute(trx);
@@ -462,7 +462,6 @@ describe('importaciones: estados', () => {
       expect(rows[0]?.codigo_autorizacion).not.toBeNull();
       const p = await importacion(trx, { empresaId: e, sustanciaId: s });
       await falla(trx, '23514', sql`update utoh.importaciones set estado = 'rechazada', resuelta_en = now(), folio_utoh = 'X' where id = ${p}`, N);
-      await falla(trx, '23514', sql`update utoh.importaciones set estado = 'cancelada' where id = ${p}`, N);
     });
   });
 
