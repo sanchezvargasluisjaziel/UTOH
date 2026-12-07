@@ -1,11 +1,12 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { sql, type Transaction } from 'kysely';
 import type { ZodType, z } from 'zod';
-import { cerrarSesion, huellaCredencial, leerSesion, type EstadoSesion, type Sesion } from '../auth/sesiones.js';
+import { avanzarSesion, cerrarSesion, huellaCredencial, leerSesion, type EstadoSesion, type Sesion } from '../auth/sesiones.js';
 import { conContexto, type Contexto } from '../db/contexto.js';
 import type { Apartado, BD } from '../db/tipos.js';
 import { apartadosAprobados, can, type Capacidad } from '../politicas/can.js';
-import { NOMBRE_COOKIE_SESION } from './cookie.js';
+import { exigirCodigoTotp, MENSAJE_CONFIRMAR_FIRMA, VENTANA_CONFIRMACION_MS } from '../auth/confirmacion.js';
+import { borrarCookieSesion, fijarCookieSesion, NOMBRE_COOKIE_SESION } from './cookie.js';
 import { ErrorNegocio, MENSAJE_DATOS_INVALIDOS } from './errores.js';
 
 export const PREFIJO_API = '/api/v1';
@@ -15,7 +16,7 @@ export type ApartadoRuta = '1' | '2' | '3';
 
 // 'sesion' pide una sesión completa; una lista de estados acepta solo sesiones en alguno de ellos
 // (las rutas de /auth); una Capacidad de can() pide sesión completa y además el permiso, evaluado
-// con el apartado que devuelva def.apartado. La confirmación TOTP se agrega en la Task 8.
+// con el apartado que devuelva def.apartado.
 export type CapacidadRuta = 'publica' | 'sesion' | readonly EstadoSesion[] | Capacidad;
 
 export const MENSAJE_SIN_PERMISO = 'No tienes permiso para esta acción.';
@@ -41,6 +42,13 @@ export interface DefRuta<
   url: string;
   capacidad: CapacidadRuta;
   apartado?: (req: FastifyRequest) => ApartadoRuta | null;
+  /**
+   * La ruta firma una resolución y pide el segundo factor (spec §8). Si el cuerpo trae codigoTotp
+   * (opcional en su esquema) y es correcto, abre una ventana de 5 minutos y, ya confirmada la
+   * transacción, rota la sesión con ella; sin código sirve la ventana vigente; si no, 403.
+   * manejar recibe req.confirmadoMfaEn. Va después de can(): quien no tiene permiso no gasta código.
+   */
+  confirmacionTotp?: boolean;
   /** Usar z.strictObject: un campo de más es 400. */
   cuerpo?: C;
   consulta?: Q;
@@ -73,6 +81,8 @@ declare module 'fastify' {
     tokenSesion?: string;
     /** Apartados aprobados de la empresa de la sesión; solo se carga en rutas con Capacidad. */
     apartadosAprobados?: Apartado[];
+    /** Momento de la confirmación con TOTP vigente; solo se fija en rutas con confirmacionTotp. */
+    confirmadoMfaEn?: Date;
   }
 }
 
@@ -154,6 +164,8 @@ export function ruta<
       if (def.consulta) req.query = validar(def.consulta, req.query);
       if (def.cuerpo) req.body = validar(def.cuerpo, req.body);
       const peticion = req as unknown as Peticion<C, Q, P>;
+      const relojDate = (): Date => (app.deps.reloj ? app.deps.reloj() : new Date());
+      const confirmacion: { ventana: { hasta: number; en: number } | null } = { ventana: null };
       const resultado = sesion
         ? await conContexto(app.deps.db, contextoDeSesion(sesion), async (trx) => {
             await exigirCredencialVigente(app, trx, sesion, req.tokenSesion as string);
@@ -165,9 +177,39 @@ export function ruta<
                 throw new ErrorNegocio(MENSAJE_SIN_PERMISO, 403);
               }
             }
+            if (def.confirmacionTotp) {
+              const ahora = relojDate().getTime();
+              const codigo = (req.body as { codigoTotp?: string } | undefined)?.codigoTotp;
+              if (codigo !== undefined) {
+                await exigirCodigoTotp(app.deps, relojDate, trx, sesion.usuarioId, codigo);
+                confirmacion.ventana = { hasta: ahora + VENTANA_CONFIRMACION_MS, en: ahora };
+                req.confirmadoMfaEn = new Date(ahora);
+              } else if (sesion.confirmadoMfaHasta !== null && sesion.confirmadoMfaEn !== null && sesion.confirmadoMfaHasta > ahora) {
+                req.confirmadoMfaEn = new Date(sesion.confirmadoMfaEn);
+              } else {
+                throw new ErrorNegocio(MENSAJE_CONFIRMAR_FIRMA, 403);
+              }
+            }
             return def.manejar(peticion, trx, reply);
           })
         : await def.manejar(peticion, null, reply);
+      if (confirmacion.ventana) {
+        const ventana = confirmacion.ventana;
+        // Ya confirmada la transacción: la sesión estrena la ventana. Si el token viejo ya no existe
+        // (cierre o purga concurrente), la sesión no vale y se responde 401.
+        try {
+          req.tokenSesion = await avanzarSesion(
+            app.deps.redis,
+            req.tokenSesion as string,
+            { confirmadoMfaHasta: ventana.hasta, confirmadoMfaEn: ventana.en },
+            () => relojDate().getTime(),
+          );
+        } catch {
+          borrarCookieSesion(reply);
+          throw new ErrorNegocio(MENSAJE_SIN_SESION, 401);
+        }
+        fijarCookieSesion(reply, req.tokenSesion);
+      }
       const final = def.despues ? await def.despues(peticion, resultado, reply) : resultado;
       return def.respuesta.parse(final);
     },

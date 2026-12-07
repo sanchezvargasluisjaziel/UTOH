@@ -6,6 +6,7 @@ import { conContexto } from '../db/contexto.js';
 import { borrarCookieSesion, fijarCookieSesion } from '../http/cookie.js';
 import { ErrorNegocio } from '../http/errores.js';
 import { contextoDeSesion, MENSAJE_SIN_SESION, ruta } from '../http/ruta.js';
+import { exigirCodigoTotp, MENSAJE_BLOQUEO, VENTANA_CONFIRMACION_MS } from './confirmacion.js';
 import { HASH_FICTICIO, hashContrasena, validarContrasenaNueva, verificarContrasena } from './contrasenas.js';
 import {
   cuerpoCodigo,
@@ -31,17 +32,14 @@ import {
   type EstadoSesion,
   type Sesion,
 } from './sesiones.js';
-import { generarSecreto, guardarSecreto, uriOtpauth, verificarYMarcar } from './totp.js';
+import { generarSecreto, guardarSecreto, uriOtpauth } from './totp.js';
 import type { RolUsuario } from '../db/tipos.js';
 
 const MENSAJE_LOGIN = 'Usuario o contraseña incorrectos.';
-const MENSAJE_BLOQUEO = 'Demasiados intentos. Intenta de nuevo más tarde.';
-const MENSAJE_CODIGO = 'Código incorrecto.';
 const MENSAJE_CONTRASENA_ACTUAL = 'La contraseña actual no es correcta.';
 const MENSAJE_CONFIRMAR_TOTP = 'Confirma con tu código actual para cambiar el segundo factor.';
 const MENSAJE_SIN_INSCRIPCION = 'Primero inscribe el segundo factor.';
 const MENSAJE_CONTRASENA_IGUAL = 'La contraseña nueva debe ser distinta de la actual.';
-const VENTANA_CONFIRMACION_MS = 5 * 60_000;
 
 export { huellaCredencial };
 
@@ -156,15 +154,8 @@ export function registrarRutasAuth(app: FastifyInstance): void {
   }
 
   /** Verifica un código TOTP con límite de intentos por usuario; 400 si es incorrecto. */
-  async function exigirCodigo(trx: Transaction<BD>, usuarioId: string, codigo: string): Promise<void> {
-    const clave = `cuenta:totp:${usuarioId}`;
-    if ((await limitador.bloqueadoPor(clave)) > 0) throw new ErrorNegocio(MENSAJE_BLOQUEO, 429);
-    if (!(await verificarYMarcar(trx, cifrador, usuarioId, codigo, relojDate()))) {
-      await limitador.registrarFallo(clave);
-      throw new ErrorNegocio(MENSAJE_CODIGO, 400);
-    }
-    await limitador.limpiar(clave);
-  }
+  const exigirCodigo = (trx: Transaction<BD>, usuarioId: string, codigo: string): Promise<void> =>
+    exigirCodigoTotp({ redis, cifrador }, relojDate, trx, usuarioId, codigo);
 
   /**
    * Cierra las demás sesiones tras un cambio de contraseña. Si Redis falla se reintenta una vez y
