@@ -1,4 +1,4 @@
-import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Redis } from 'ioredis';
 import { sql } from 'kysely';
@@ -16,6 +16,15 @@ import { apartadosAprobados, can, type Capacidad } from '../src/politicas/can.js
 import { crearRedis } from '../src/redis.js';
 import { cargarEnv, cerrarTodas, dbComo, urlPruebas } from './ayuda.js';
 import { enTx, empresa, folioReg } from './ayuda-bd.js';
+
+// Para lo que se confirma en la base: valores aleatorios en un rango que ninguna otra prueba usa.
+const seis = (): string => String(randomInt(0, 1_000_000)).padStart(6, '0');
+const SUF = randomUUID().slice(0, 8);
+async function empresaConfirmada(trx: Parameters<typeof empresa>[0], nombre: string): Promise<string> {
+  const { rows } = await sql<{ id: string }>`insert into utoh.empresas (nombre, rtn, estado) values (${`${nombre} ${SUF}`}, ${`0801-2098-${seis()}`}, 'activa') returning id`.execute(trx);
+  return rows[0]?.id as string;
+}
+const folioConfirmado = (): string => `SOL-REG-2098-${seis()}`;
 
 const ROLES: RolUsuario[] = ['jefe', 'admin1', 'admin2', 'admin3', 'ing', 'empresa'];
 const CAPACIDADES: Capacidad[] = ['decide', 'viewRequests', 'viewModule', 'editCatalog', 'editQuotas', 'editCompanies', 'editYears', 'viewAudit', 'export', 'techTools', 'requestImport', 'annul'];
@@ -94,10 +103,10 @@ describe('apartadosAprobados', () => {
   it('bajo RLS como empresa solo ve las suyas', async () => {
     const dueno = dbComo('dueno');
     const ids = await conContexto(dueno, { rol: 'sistema', usuarioId: null, empresaId: null, apartado: null }, async (trx) => {
-      const a = await empresa(trx, 'RLS A');
-      const b = await empresa(trx, 'RLS B');
+      const a = await empresaConfirmada(trx, 'RLS A');
+      const b = await empresaConfirmada(trx, 'RLS B');
       for (const [emp, ap] of [[a, '1'], [b, '2']] as const) {
-        const { rows } = await sql<{ id: string }>`insert into utoh.solicitudes_registro (folio, empresa_id, apartado) values (${folioReg()}, ${emp}, ${ap}) returning id`.execute(trx);
+        const { rows } = await sql<{ id: string }>`insert into utoh.solicitudes_registro (folio, empresa_id, apartado) values (${folioConfirmado()}, ${emp}, ${ap}) returning id`.execute(trx);
         await sql`update utoh.solicitudes_registro set estado = 'aprobada', resuelta_en = now() where id = ${rows[0]?.id}`.execute(trx);
       }
       return { a, b };
@@ -192,8 +201,8 @@ describe('ruta() con Capacidad', () => {
 
   it('empresa con solicitud aprobada del 2: pasa en 2 y recibe 403 en 1', async () => {
     const empresaId = await conContexto(dbComo('dueno'), { rol: 'sistema', usuarioId: null, empresaId: null, apartado: null }, async (trx) => {
-      const e = await empresa(trx, 'Empresa ruta');
-      const { rows } = await sql<{ id: string }>`insert into utoh.solicitudes_registro (folio, empresa_id, apartado) values (${folioReg()}, ${e}, '2') returning id`.execute(trx);
+      const e = await empresaConfirmada(trx, 'Empresa ruta');
+      const { rows } = await sql<{ id: string }>`insert into utoh.solicitudes_registro (folio, empresa_id, apartado) values (${folioConfirmado()}, ${e}, '2') returning id`.execute(trx);
       await sql`update utoh.solicitudes_registro set estado = 'aprobada', resuelta_en = now() where id = ${rows[0]?.id}`.execute(trx);
       return e;
     });
@@ -207,7 +216,7 @@ describe('ruta() con Capacidad', () => {
   });
 
   it('empresa sin aprobadas: 403', async () => {
-    const empresaId = await conContexto(dbComo('dueno'), { rol: 'sistema', usuarioId: null, empresaId: null, apartado: null }, (trx) => empresa(trx, 'Sin aprobadas'));
+    const empresaId = await conContexto(dbComo('dueno'), { rol: 'sistema', usuarioId: null, empresaId: null, apartado: null }, (trx) => empresaConfirmada(trx, 'Sin aprobadas'));
     const t = await token(await usuarioReal('empresa', empresaId));
     expect((await llamar('/prueba/importar?apartado=2', t)).statusCode).toBe(403);
   });

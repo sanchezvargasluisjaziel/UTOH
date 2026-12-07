@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { sql, type Transaction } from 'kysely';
 import { expect } from 'vitest';
 import { conContexto, type Contexto } from '../src/db/contexto.js';
@@ -35,7 +36,9 @@ export async function falla(trx: Transaction<BD>, codigo: string, consulta: Retu
   if (mensaje) expect(error?.message).toContain(mensaje);
 }
 
-let contador = 0;
+// Base aleatoria por proceso: dos archivos de prueba no generan las mismas secuencias de RTN ni de
+// folios (los que confirman datos chocarían con los que otros revierten). Cabe en los 6 dígitos.
+let contador = randomInt(0, 900_000);
 export function siguiente(): number {
   contador += 1;
   return contador;
