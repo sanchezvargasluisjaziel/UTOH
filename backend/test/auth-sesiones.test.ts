@@ -153,6 +153,36 @@ describe('servicio de sesiones', () => {
     await expect(avanzarSesion(redis, 'no-existe', { estado: 'completa' }, reloj)).rejects.toThrow();
   });
 
+  it('dos avanzarSesion simultáneos sobre el mismo token: solo uno tiene éxito', async () => {
+    const d = datos({ estado: 'falta_totp' });
+    const viejo = await crearSesion(redis, d, reloj);
+    const r = await Promise.allSettled([
+      avanzarSesion(redis, viejo, { estado: 'completa' }, reloj),
+      avanzarSesion(redis, viejo, { estado: 'completa' }, reloj),
+    ]);
+    expect(r.filter((x) => x.status === 'fulfilled')).toHaveLength(1);
+    expect(await redis.smembers(claveUsuario(d.usuarioId))).toHaveLength(1);
+  });
+
+  it('avanzarSesion después de una purga falla y no queda ninguna sesión del usuario', async () => {
+    const d = datos({ estado: 'falta_totp' });
+    const viejo = await crearSesion(redis, d, reloj);
+    await cerrarSesionesDeUsuario(redis, d.usuarioId);
+    await expect(avanzarSesion(redis, viejo, { estado: 'completa' }, reloj)).rejects.toThrow();
+    expect(await redis.smembers(claveUsuario(d.usuarioId))).toEqual([]);
+    expect(await redis.exists(claveUsuario(d.usuarioId))).toBe(0);
+  });
+
+  it('una sesión creada tras una purga la encuentra la siguiente purga', async () => {
+    const d = datos();
+    await crearSesion(redis, d, reloj);
+    await cerrarSesionesDeUsuario(redis, d.usuarioId);
+    const t = await crearSesion(redis, d, reloj);
+    expect(await redis.smembers(claveUsuario(d.usuarioId))).toEqual([hashToken(t)]);
+    await cerrarSesionesDeUsuario(redis, d.usuarioId);
+    expect(await leerSesion(redis, t, reloj)).toBeNull();
+  });
+
   it('cerrarSesion invalida solo esa sesión', async () => {
     const d = datos();
     const a = await crearSesion(redis, d, reloj);

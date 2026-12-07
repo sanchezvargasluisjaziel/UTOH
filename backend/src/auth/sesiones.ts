@@ -145,25 +145,47 @@ export async function leerSesion(redis: Redis, token: string, reloj: RelojMs = D
   return ok === 1 ? renovada : null;
 }
 
+// Rotación atómica: exige que el token viejo exista y siga vigente, y en el mismo paso borra el
+// viejo y escribe el nuevo. Así una purga o un cierre concurrentes no dejan sesiones vivas, y dos
+// rotaciones del mismo token no pueden tener éxito ambas. Devuelve 0 si el viejo ya no sirve.
+// ARGV: 1 ahora, 2 inactividad, 3 máximo absoluto, 4 hash viejo, 5 hash nuevo, 6 prefijo del set
+// por usuario, 7 TTL del set, 8... pares campo/valor con los cambios.
+const ROTAR = `local c = redis.call('hgetall', KEYS[1])
+local h = {}
+for i = 1, #c, 2 do h[c[i]] = c[i + 1] end
+if not h.usuarioId then return 0 end
+local ahora = tonumber(ARGV[1])
+local creada = tonumber(h.creadaEn)
+local ultima = tonumber(h.ultimaEn)
+local conjunto = ARGV[6] .. h.usuarioId
+redis.call('del', KEYS[1])
+redis.call('srem', conjunto, ARGV[4])
+if (ahora - ultima >= tonumber(ARGV[2])) or (ahora - creada >= tonumber(ARGV[3])) then return 0 end
+for i = 8, #ARGV, 2 do h[ARGV[i]] = ARGV[i + 1] end
+h.ultimaEn = ARGV[1]
+local nuevo = {}
+for k, v in pairs(h) do nuevo[#nuevo + 1] = k; nuevo[#nuevo + 1] = v end
+local ttl = math.max(1, math.ceil((math.min(ahora + tonumber(ARGV[2]), creada + tonumber(ARGV[3])) - ahora) / 1000))
+redis.call('hset', KEYS[2], unpack(nuevo))
+redis.call('expire', KEYS[2], ttl)
+redis.call('sadd', conjunto, ARGV[5])
+redis.call('expire', conjunto, tonumber(ARGV[7]))
+return 1`;
+
 /** Rota el token: borra el viejo y crea uno nuevo con los cambios. Conserva la hora de creación. */
 export async function avanzarSesion(redis: Redis, tokenViejo: string, cambios: CambiosSesion, reloj: RelojMs = Date.now): Promise<string> {
-  const hashViejo = hashToken(tokenViejo);
-  const s = await leerCruda(redis, hashViejo);
-  const ahora = reloj();
-  if (!s || vencida(s, ahora)) throw new Error('Sesión inexistente o vencida');
   const token = generarToken();
-  const nueva: Sesion = { ...s, ...cambios, ultimaEn: ahora };
+  const hashViejo = hashToken(tokenViejo);
   const hashNuevo = hashToken(token);
-  const clave = claveUsuario(s.usuarioId);
-  await redis
-    .multi()
-    .del(claveSesion(hashViejo))
-    .srem(clave, hashViejo)
-    .hset(claveSesion(hashNuevo), aCampos(nueva))
-    .expire(claveSesion(hashNuevo), ttlSegundos(nueva))
-    .sadd(clave, hashNuevo)
-    .expire(clave, TTL_SET_SEGUNDOS)
-    .exec();
+  const pares: string[] = [];
+  if (cambios.estado !== undefined) pares.push('estado', cambios.estado);
+  if (cambios.confirmadoMfaHasta !== undefined) pares.push('confirmadoMfaHasta', cambios.confirmadoMfaHasta === null ? '' : String(cambios.confirmadoMfaHasta));
+  if (cambios.confirmadoMfaEn !== undefined) pares.push('confirmadoMfaEn', cambios.confirmadoMfaEn === null ? '' : String(cambios.confirmadoMfaEn));
+  const ok = await redis.eval(
+    ROTAR, 2, claveSesion(hashViejo), claveSesion(hashNuevo),
+    String(reloj()), String(INACTIVIDAD_MS), String(MAXIMO_ABSOLUTO_MS), hashViejo, hashNuevo, PREFIJO_USUARIO, String(TTL_SET_SEGUNDOS), ...pares,
+  );
+  if (ok !== 1) throw new Error('Sesión inexistente o vencida');
   return token;
 }
 
@@ -173,12 +195,14 @@ export async function cerrarSesion(redis: Redis, token: string): Promise<void> {
   await eliminar(redis, hash, s?.usuarioId ?? null);
 }
 
+// Purga atómica: lee el set, borra cada sesión y el set en un solo paso, de modo que un alta
+// concurrente queda antes (y se borra) o después (y queda registrada en el set).
+const PURGAR = `local miembros = redis.call('smembers', KEYS[1])
+for _, h in ipairs(miembros) do redis.call('del', ARGV[1] .. h) end
+redis.call('del', KEYS[1])
+return #miembros`;
+
 /** Borra todas las sesiones del usuario (cambio de contraseña, restablecimiento, baja de empresa). */
 export async function cerrarSesionesDeUsuario(redis: Redis, usuarioId: string): Promise<void> {
-  const clave = claveUsuario(usuarioId);
-  const hashes = await redis.smembers(clave);
-  const m = redis.multi();
-  for (const h of hashes) m.del(claveSesion(h));
-  m.del(clave);
-  await m.exec();
+  await redis.eval(PURGAR, 1, claveUsuario(usuarioId), PREFIJO_SESION);
 }
