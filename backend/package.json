@@ -15,7 +15,8 @@
     "semillas:demo": "tsx src/db/semillas/sembrar.ts demo",
     "llaves:generar": "tsx scripts/generar-llaves.ts",
     "seguridad": "node scripts/seguridad.mjs",
-    "iniciar": "tsx src/servidor.ts"
+    "iniciar": "tsx src/servidor.ts",
+    "usuario:crear": "tsx scripts/usuario-crear.ts"
   },
   "dependencies": {
     "@fastify/cookie": "11.1.5",

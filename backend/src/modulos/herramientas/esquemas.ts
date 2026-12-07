@@ -1,0 +1,18 @@
+import { z } from 'zod';
+
+export const paramsUsuario = z.object({ id: z.uuid() });
+
+// bigint llega como texto desde pg; en la respuesta va como número (las cadenas no pasan de 2^53).
+const problema = z.object({
+  n: z.number().nullable(),
+  id: z.string().nullable(),
+  problema: z.enum(['cabeza', 'hash_anterior', 'contenido']),
+});
+
+export const respuestaVerificacion = z.object({
+  tablas: z.array(z.object({ tabla: z.enum(['bitacora', 'resoluciones', 'bajas']), problemas: z.array(problema) })),
+});
+
+export const respuestaTemporal = z.object({ temporal: z.string() });
+
+export const respuestaOk = z.object({ ok: z.literal(true) });

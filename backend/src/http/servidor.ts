@@ -16,6 +16,7 @@ import { registrarRutasConsultas } from '../modulos/consultas/rutas.js';
 import { registrarRutasCatalogo } from '../modulos/catalogo/rutas.js';
 import { registrarRutasCuotas } from '../modulos/cuotas/rutas.js';
 import { registrarRutasEmpresas } from '../modulos/empresas/rutas.js';
+import { registrarRutasHerramientas } from '../modulos/herramientas/rutas.js';
 import { registrarRutasImportaciones } from '../modulos/importaciones/rutas.js';
 import { registrarRutasRegistro } from '../modulos/registro/rutas.js';
 import { ErrorNegocio, mapearErrorPg, MENSAJE_DATOS_INVALIDOS, MENSAJE_INTERNO } from './errores.js';
@@ -138,6 +139,7 @@ export async function crearServidor(deps: DepsServidor): Promise<FastifyInstance
   registrarRutasCatalogo(app);
   registrarRutasEmpresas(app);
   registrarRutasConsultas(app);
+  registrarRutasHerramientas(app);
   deps.registrarRutasExtra?.(app);
   return app;
 }

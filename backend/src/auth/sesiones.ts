@@ -248,3 +248,23 @@ return #miembros`;
 export async function cerrarOtrasSesionesDeUsuario(redis: Redis, usuarioId: string, tokenConservado: string): Promise<void> {
   await redis.eval(PURGAR_OTRAS, 1, claveUsuario(usuarioId), PREFIJO_SESION, hashToken(tokenConservado));
 }
+
+const INTENTOS_PURGA = 3;
+
+/**
+ * Cierra todas las sesiones del usuario con reintentos. Si Redis sigue fallando, llama a alFallar
+ * (una vez, para registrar 'purga_fallida') y no lanza: la acción de base de datos que la motivó
+ * ya está confirmada. Con un restablecimiento de contraseña la huella invalida las sesiones viejas
+ * aunque la purga falle; con uno de TOTP la huella no cambia y esta purga es lo único que las cierra.
+ */
+export async function cerrarSesionesConReintento(redis: Redis, usuarioId: string, alFallar: () => void): Promise<void> {
+  for (let intento = 0; intento < INTENTOS_PURGA; intento++) {
+    try {
+      await cerrarSesionesDeUsuario(redis, usuarioId);
+      return;
+    } catch {
+      // se reintenta
+    }
+  }
+  alFallar();
+}

@@ -212,10 +212,13 @@ describe('cargarConfigMigrador, cargarConfigSemillasDemo y cargarConfigSistema',
     expect(cargarConfigSemillasDemo({ ...minimo, LLAVE_DATOS_ARCHIVO: 'secretos/llave-datos.bin' }).llaveDatosArchivo).toBe('secretos/llave-datos.bin');
   });
 
-  it('sistema pide ENTORNO y DATABASE_URL_SISTEMA con las mismas reglas de producción', () => {
+  it('sistema pide ENTORNO, DATABASE_URL_SISTEMA y REDIS_URL con las mismas reglas de producción', () => {
     const url = 'postgresql://utoh_sistema:clave@bd.utoh.gob.hn:5432/utoh?sslmode=verify-full';
-    expect(cargarConfigSistema({ ENTORNO: 'produccion', DATABASE_URL_SISTEMA: url })).toEqual({ entorno: 'produccion', db: { urlSistema: url } });
-    expect(faltantesDe({ ENTORNO: 'produccion', DATABASE_URL_SISTEMA: url.replace('verify-full', 'disable') }, cargarConfigSistema)).toEqual(['DATABASE_URL_SISTEMA']);
-    expect(faltantesDe({ ENTORNO: 'desarrollo' }, cargarConfigSistema)).toEqual(['DATABASE_URL_SISTEMA']);
+    const redis = 'rediss://utoh:clave@redis.utoh.gob.hn:6380';
+    expect(cargarConfigSistema({ ENTORNO: 'produccion', DATABASE_URL_SISTEMA: url, REDIS_URL: redis }))
+      .toEqual({ entorno: 'produccion', db: { urlSistema: url }, redisUrl: redis });
+    expect(faltantesDe({ ENTORNO: 'produccion', DATABASE_URL_SISTEMA: url.replace('verify-full', 'disable'), REDIS_URL: redis }, cargarConfigSistema)).toEqual(['DATABASE_URL_SISTEMA']);
+    expect(faltantesDe({ ENTORNO: 'produccion', DATABASE_URL_SISTEMA: url, REDIS_URL: redis.replace('rediss', 'redis') }, cargarConfigSistema)).toEqual(['REDIS_URL']);
+    expect(faltantesDe({ ENTORNO: 'desarrollo' }, cargarConfigSistema).sort()).toEqual(['DATABASE_URL_SISTEMA', 'REDIS_URL']);
   });
 });

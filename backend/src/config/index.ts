@@ -31,6 +31,8 @@ export interface ConfigSemillasDemo extends ConfigMigrador {
 export interface ConfigSistema {
   entorno: Entorno;
   db: { urlSistema: string };
+  /** Para cerrar las sesiones abiertas de un usuario al recuperarlo. */
+  redisUrl: string;
 }
 
 /** Error de configuración: solo lleva nombres de variables, nunca valores. */
@@ -164,8 +166,8 @@ export function cargarConfigSemillasDemo(env: Record<string, string | undefined>
   return { entorno: v.ENTORNO, db: { urlDueno: v.DATABASE_URL_DUENO }, llaveDatosArchivo: v.LLAVE_DATOS_ARCHIVO };
 }
 
-/** Scripts con contexto sistema: ENTORNO y la URL de utoh_sistema. */
+/** Scripts con contexto sistema: ENTORNO, la URL de utoh_sistema y la de Redis (sesiones). */
 export function cargarConfigSistema(env: Record<string, string | undefined>): ConfigSistema {
-  const v = validar(env, ['ENTORNO', 'DATABASE_URL_SISTEMA'] as const);
-  return { entorno: v.ENTORNO, db: { urlSistema: v.DATABASE_URL_SISTEMA } };
+  const v = validar(env, ['ENTORNO', 'DATABASE_URL_SISTEMA', 'REDIS_URL'] as const);
+  return { entorno: v.ENTORNO, db: { urlSistema: v.DATABASE_URL_SISTEMA }, redisUrl: v.REDIS_URL };
 }
