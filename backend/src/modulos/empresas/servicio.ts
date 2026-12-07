@@ -16,6 +16,8 @@ export const MENSAJE_SIN_PERMISO = 'No tienes permiso para esta acción.';
 export const MENSAJE_YA_EN_BAJA = 'Ya está dado de baja.';
 export const MENSAJE_NO_EN_BAJA = 'No está dado de baja.';
 export const MENSAJE_MOTIVO = 'El motivo es obligatorio.';
+export const MENSAJE_RESOLVIENDO = 'Hay una solicitud de la empresa resolviéndose en este momento. Intente de nuevo.';
+export const MENSAJE_CONFIRMAR_FIRMA = 'Confirma la firma con tu código del segundo factor.';
 
 // COMPANY_UNIQUE_STATUSES (validators.js:27): RTN y correo solo chocan con estas.
 const ESTADOS_UNICOS = sql`('pendiente', 'activa', 'baja')`;
@@ -251,6 +253,18 @@ export interface DatosAccion {
   rol: RolUsuario;
 }
 
+/** Bloquea sin esperar las solicitudes pendientes de la empresa (el `_resolving` del frontend, db.js:133-137). */
+async function bloquearSolicitudesPendientes(trx: Transaction<BD>, empresaId: string): Promise<void> {
+  try {
+    await sql`select id from utoh.solicitudes_registro where empresa_id = ${empresaId}::uuid and estado = 'pendiente' for update nowait`.execute(trx);
+    await sql`select id from utoh.importaciones where empresa_id = ${empresaId}::uuid and estado = 'pendiente' for update nowait`.execute(trx);
+  } catch (error) {
+    // 55P03: otra transacción tiene una de esas filas. La transacción queda abortada y la ruta la revierte.
+    if ((error as { code?: unknown }).code === '55P03') throw conflicto(MENSAJE_RESOLVIENDO);
+    throw error;
+  }
+}
+
 /**
  * Todas las comprobaciones de deactivateEntity y reactivateEntity, en su orden, sobre el objeto ya
  * bloqueado. Para las empresas corre además como `bloquear` de la ruta, antes de gastar el código
@@ -261,6 +275,10 @@ export async function prepararAccion(trx: Transaction<BD>, d: DatosAccion): Prom
   if (!TIPOS.includes(d.tipo)) throw invalido('Tipo no válido.');
   const tipo = d.tipo as TipoBaja;
   if (tipo === 'empresa' && !can({ rol: d.rol }, capacidadDe(tipo), null)) throw new ErrorNegocio(MENSAJE_SIN_PERMISO, 403);
+  // Orden de candados: solicitud (de registro o de importación) y después empresa, el mismo que
+  // usan la resolución de un registro y los vencimientos. Al revés, una baja y una resolución
+  // simultáneas se esperarían entre sí (40P01). nowait: si alguna se está resolviendo, 409.
+  if (tipo === 'empresa' && d.accion === 'baja') await bloquearSolicitudesPendientes(trx, d.id);
   const objetivo = await cargarObjetivo(trx, tipo, d.id);
   if (!objetivo) throw new ErrorNegocio(MENSAJE_SIN_REGISTRO, 404);
   if (!can({ rol: d.rol }, capacidadDe(tipo), objetivo.apartado)) throw new ErrorNegocio(MENSAJE_SIN_PERMISO, 403);
@@ -315,6 +333,8 @@ export async function ejecutarAccion(trx: Transaction<BD>, firmador: Firmador, d
   let usuariosASacar: string[] = [];
 
   if (o.tipo === 'empresa') {
+    const confirmadoMfaEn = d.confirmadoMfaEn;
+    if (confirmadoMfaEn === null) throw new ErrorNegocio(MENSAJE_CONFIRMAR_FIRMA, 403);
     const { rows: autor } = await sql<{ usuario: string }>`select usuario::text as usuario from utoh.usuarios where id = ${d.usuarioId}::uuid`.execute(trx);
     const firma = await registrarResolucion(trx, firmador, {
       tipoObjeto: 'empresa',
@@ -326,7 +346,7 @@ export async function ejecutarAccion(trx: Transaction<BD>, firmador: Firmador, d
       usuarioNombre: (autor[0] as { usuario: string }).usuario,
       empresaId: o.id,
       apartado: null,
-      confirmadoMfaEn: d.confirmadoMfaEn as Date,
+      confirmadoMfaEn,
     });
     codigoCorto = firma.codigoCorto;
     if (esBaja) {

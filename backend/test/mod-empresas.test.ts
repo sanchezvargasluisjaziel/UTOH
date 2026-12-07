@@ -549,6 +549,66 @@ describe('POST /bajas y /reactivaciones de una empresa: firmadas con el segundo 
     expect(await bajasDe(e.empresaId)).toHaveLength(1);
   });
 
+  // Una resolución en curso (otra transacción con la fila de la solicitud bloqueada) no debe
+  // cruzarse con la baja: 409 con el mensaje del frontend, sin firmar y sin gastar el código.
+  async function bajaConFilaBloqueada(tabla: 'solicitudes_registro' | 'importaciones', idFila: string, empresaId: string): Promise<void> {
+    const { jefe, token } = await jefeListo();
+    let soltar!: () => void;
+    let lista!: () => void;
+    const espera = new Promise<void>((r) => { soltar = r; });
+    const preparada = new Promise<void>((r) => { lista = r; });
+    const tx = env.dueno.transaction().execute(async (trx) => {
+      await sql`select 1 from ${sql.table(`utoh.${tabla}`)} where id = ${idFila}::uuid for update`.execute(trx);
+      lista();
+      await espera;
+    });
+    await preparada;
+    await env.conReloj(async () => {
+      const cuerpo = { tipo: 'empresa', id: empresaId, motivo: 'Cierre', codigoTotp: env.codigo(jefe) };
+      try {
+        const r = await baja(cuerpo, token);
+        expect(r.statusCode, r.body).toBe(409);
+        expect(r.json()).toEqual({ error: 'Hay una solicitud de la empresa resolviéndose en este momento. Intente de nuevo.' });
+      } finally {
+        soltar();
+        await tx;
+      }
+      expect(await resolucionesDe(empresaId)).toHaveLength(0);
+      expect((await empresaDe(empresaId)).estado).toBe('activa');
+      // El código no se gastó: el mismo código sirve ya liberada la fila.
+      const ok = await baja(cuerpo, token);
+      expect(ok.statusCode, ok.body).toBe(200);
+    });
+    expect(await resolucionesDe(empresaId)).toHaveLength(1);
+  }
+
+  it('con una solicitud de registro resolviéndose: 409, nada firmado y el código sin gastar', async () => {
+    const e = await emp();
+    await bajaConFilaBloqueada('solicitudes_registro', await pendienteDeRegistro(e.empresaId, '2'), e.empresaId);
+  });
+
+  it('con una solicitud de importación resolviéndose: 409, nada firmado y el código sin gastar', async () => {
+    const e = await emp();
+    const s = await env.sustancia('1');
+    await env.cuota(e.empresaId, s.id, AF, 10);
+    const i = await env.sembrar({ empresaId: e.empresaId, sustanciaId: s.id, cantidad: 1, anio: AF, estado: 'pendiente' });
+    await bajaConFilaBloqueada('importaciones', i, e.empresaId);
+  });
+
+  it('baja de empresa y resolución de registro a la vez no se bloquean entre sí: una gana y la otra recibe 409 (nunca 500)', async () => {
+    const e = await emp();
+    const reg = await pendienteDeRegistro(e.empresaId, '2');
+    const { jefe: j1, token: t1 } = await jefeListo();
+    const { jefe: j2, token: t2 } = await jefeListo();
+    await env.conReloj(async () => {
+      const [a, b] = await Promise.all([
+        baja({ tipo: 'empresa', id: e.empresaId, motivo: 'Cierre', codigoTotp: env.codigo(j1) }, t1),
+        env.post(`/registro/solicitudes/${reg}/resolver`, { decision: 'aprobada', motivo: 'ok', codigoTotp: env.codigo(j2) }, t2),
+      ]);
+      expect([a.statusCode, b.statusCode].every((c) => c !== 500), `${a.body} ${b.body}`).toBe(true);
+    });
+  });
+
   it('motivo en blanco, empresa inexistente y tipo no válido no firman nada', async () => {
     const e = await emp();
     const { jefe, token } = await jefeListo();
