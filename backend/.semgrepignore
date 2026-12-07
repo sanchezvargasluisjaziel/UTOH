@@ -1,0 +1,12 @@
+# Archivos locales que git ignora: el contenedor de semgrep no ve .gitignore.
+.env
+.env.*
+!.env.example
+secretos/
+*.pem
+*.bin
+node_modules/
+dist/
+coverage/
+# Generado por scripts/extraer-catalogo.mjs
+src/db/semillas/catalogo.json
