@@ -1,7 +1,10 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { Transaction } from 'kysely';
 import type { ZodType, z } from 'zod';
+import { leerSesion, type EstadoSesion, type Sesion } from '../auth/sesiones.js';
+import { conContexto } from '../db/contexto.js';
 import type { BD } from '../db/tipos.js';
+import { NOMBRE_COOKIE_SESION } from './cookie.js';
 import { ErrorNegocio, MENSAJE_DATOS_INVALIDOS } from './errores.js';
 
 export const PREFIJO_API = '/api/v1';
@@ -9,9 +12,13 @@ export const PREFIJO_API = '/api/v1';
 export type Metodo = 'GET' | 'POST' | 'PATCH';
 export type ApartadoRuta = '1' | '2' | '3';
 
-// Se amplía por etapas: la Task 5 agrega 'sesion' y los estados de sesión; la Task 7, las
-// capacidades de can(); la Task 8, la confirmación TOTP.
-export type CapacidadRuta = 'publica';
+// 'sesion' pide una sesión completa; una lista de estados acepta solo sesiones en alguno de ellos
+// (las rutas de /auth). Las capacidades de can() se agregan en la Task 7 y la confirmación TOTP
+// en la Task 8.
+export type CapacidadRuta = 'publica' | 'sesion' | readonly EstadoSesion[];
+
+export const MENSAJE_SIN_SESION = 'Inicia sesión para continuar.';
+export const MENSAJE_SESION_INCOMPLETA = 'Debes completar el inicio de sesión.';
 
 type Esquema = ZodType | undefined;
 type Salida<E extends Esquema> = E extends ZodType ? z.output<E> : undefined;
@@ -49,6 +56,12 @@ declare module 'fastify' {
     /** Registro de las rutas declaradas con ruta(): lo leen openapi.ts y la matriz de roles. */
     rutasDef: DefRutaRegistrada[];
   }
+  interface FastifyRequest {
+    /** Sesión cargada por ruta() en las rutas que no son públicas. */
+    sesion?: Sesion;
+    /** Token en claro de esa sesión (para rotarla o cerrarla); nunca se registra ni se devuelve. */
+    tokenSesion?: string;
+  }
 }
 
 /** Todas las definiciones registradas con ruta() en esta instancia. */
@@ -62,10 +75,14 @@ function validar(esquema: ZodType, valor: unknown): unknown {
   return resultado.data;
 }
 
+function estadosPermitidos(c: CapacidadRuta): readonly EstadoSesion[] {
+  return c === 'sesion' ? ['completa'] : (c as readonly EstadoSesion[]);
+}
+
 /**
  * Declara una ruta: valida entrada con Zod (400 si no cumple), llama a manejar y pasa la salida
- * por su esquema, que quita todo campo no declarado. Por ahora solo hay rutas públicas, que
- * reciben trx = null.
+ * por su esquema, que quita todo campo no declarado. Las rutas públicas reciben trx = null; las
+ * demás exigen sesión y corren dentro de conContexto con el usuario de la sesión.
  */
 export function ruta<
   C extends Esquema = undefined,
@@ -78,10 +95,32 @@ export function ruta<
     method: def.metodo,
     url: `${PREFIJO_API}${def.url}`,
     handler: async (req) => {
+      let sesion: Sesion | null = null;
+      if (def.capacidad !== 'publica') {
+        const token = new Map(Object.entries(req.cookies)).get(NOMBRE_COOKIE_SESION);
+        const reloj = app.deps.reloj;
+        sesion = token ? await leerSesion(app.deps.redis, token, reloj ? () => reloj().getTime() : Date.now) : null;
+        if (!token || !sesion) throw new ErrorNegocio(MENSAJE_SIN_SESION, 401);
+        if (!estadosPermitidos(def.capacidad).includes(sesion.estado)) throw new ErrorNegocio(MENSAJE_SESION_INCOMPLETA, 403);
+        req.sesion = sesion;
+        req.tokenSesion = token;
+      }
       if (def.params) req.params = validar(def.params, req.params);
       if (def.consulta) req.query = validar(def.consulta, req.query);
       if (def.cuerpo) req.body = validar(def.cuerpo, req.body);
-      const resultado = await def.manejar(req as unknown as Peticion<C, Q, P>, null);
+      const peticion = req as unknown as Peticion<C, Q, P>;
+      const resultado = sesion
+        ? await conContexto(
+            app.deps.db,
+            {
+              usuarioId: sesion.usuarioId,
+              rol: sesion.rol,
+              empresaId: sesion.empresaId,
+              apartado: sesion.rol === 'admin1' ? '1' : sesion.rol === 'admin2' ? '2' : sesion.rol === 'admin3' ? '3' : null,
+            },
+            (trx) => def.manejar(peticion, trx),
+          )
+        : await def.manejar(peticion, null);
       return def.respuesta.parse(resultado);
     },
   });
