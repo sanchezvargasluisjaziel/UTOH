@@ -50,6 +50,12 @@ export interface DefRuta<
    */
   confirmacionTotp?: boolean;
   /**
+   * Para una ruta cuyo cuerpo decide si firma (por ejemplo, dar de baja una empresa pero no una
+   * cuota): con confirmacionTotp, la confirmación y bloquear solo corren cuando devuelve true.
+   * Sin esta función, se piden siempre. Lo evalúa con el cuerpo ya validado y antes de tocar la base.
+   */
+  confirmarSi?(req: Peticion<C, Q, P>): boolean;
+  /**
    * Obligatorio en toda ruta de resolución real con confirmacionTotp (Tasks 9, 10 y 13). Corre
    * antes de consumir el código TOTP: debe bloquear el objeto (select … for update) y lanzar 409
    * 'La solicitud ya no está pendiente.' si ya no está pendiente. Así, un doble clic con el mismo
@@ -190,7 +196,7 @@ export function ruta<
                 throw new ErrorNegocio(MENSAJE_SIN_PERMISO, 403);
               }
             }
-            if (def.confirmacionTotp) {
+            if (def.confirmacionTotp && (def.confirmarSi ? def.confirmarSi(peticion) : true)) {
               // El objeto se bloquea antes de gastar el código. Si manejar falla después, el
               // rollback devuelve el código (se des-quema), lo cual es aceptable.
               if (def.bloquear) await def.bloquear(peticion, trx);

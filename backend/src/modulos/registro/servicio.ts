@@ -16,7 +16,7 @@ export const MENSAJE_SIN_SOLICITUD = 'No se encontró la solicitud.';
 export const MENSAJE_SIN_PERMISO_ACCION = 'No tienes permiso para esta acción.';
 const MENSAJE_SIN_APARTADO_DISPONIBLE = 'Elige al menos un apartado disponible.';
 
-const REGEX_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const REGEX_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const APARTADOS_VALIDOS = ['1', '2', '3'];
 
 export const MAX_REGISTROS_POR_IP = 5;
@@ -26,10 +26,10 @@ const MAX_INTENTOS_USUARIO = 50;
 // ─── Datos del registro (validators.js:34-50 y requests.js:69-144) ─────────────────────────
 
 /** Solo dígitos: se quitan espacios y guiones (normalizeRTN). */
-const normalizarRtn = (rtn: string): string => rtn.replace(/[\s-]/g, '');
+export const normalizarRtn = (rtn: string): string => rtn.replace(/[\s-]/g, '');
 
 /** 0000-0000-000000, o null si no son exactamente 14 dígitos (formatRTN). */
-function formatearRtn(rtn: string): string | null {
+export function formatearRtn(rtn: string): string | null {
   const d = normalizarRtn(rtn);
   return /^\d{14}$/.test(d) ? `${d.slice(0, 4)}-${d.slice(4, 8)}-${d.slice(8)}` : null;
 }
@@ -309,7 +309,7 @@ export async function bloquearResolucion(trx: Transaction<BD>, id: string, decis
 
 // refreshCompanyRegistrationStatus (requests.js:46-59): con un apartado aprobado la empresa queda
 // activa y su usuario activo; sin aprobados ni pendientes vuelve a sin_registro con usuario inactivo.
-async function recalcularEmpresa(trx: Transaction<BD>, empresaId: string): Promise<void> {
+export async function recalcularEmpresa(trx: Transaction<BD>, empresaId: string): Promise<void> {
   const { rows: empresa } = await sql<{ estado: string }>`select estado from utoh.empresas where id = ${empresaId}::uuid for update`.execute(trx);
   if (!empresa[0] || empresa[0].estado === 'baja') return;
   const { rows: estados } = await sql<{ estado: string }>`select distinct estado from utoh.solicitudes_registro where empresa_id = ${empresaId}::uuid`.execute(trx);
