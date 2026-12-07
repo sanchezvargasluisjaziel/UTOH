@@ -4,7 +4,8 @@ import type { FastifyInstance } from 'fastify';
 import type { Redis } from 'ioredis';
 import type { Kysely } from 'kysely';
 import { sql } from 'kysely';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import * as sesiones from '../src/auth/sesiones.js';
 import { z } from 'zod';
 import { hashContrasena, verificarContrasena } from '../src/auth/contrasenas.js';
 import { claveUsuario, crearSesion, hashToken, leerSesion } from '../src/auth/sesiones.js';
@@ -232,8 +233,10 @@ describe('orden de estados', () => {
     expect(e.json<Json>().estado).toBe('cambiar_contrasena');
     const t1 = tokenDe(e);
 
-    // En ese estado no se puede inscribir ni pedir /auth/yo de otra forma que con la cookie.
+    // /auth/totp solo acepta sesiones en falta_totp; inscribir y activar, inscribir_totp o completa.
     expect((await post('/auth/totp', { codigoTotp: '123456' }, t1)).statusCode).toBe(403);
+    expect((await post('/auth/totp/inscribir', {}, t1)).statusCode).toBe(403);
+    expect((await post('/auth/totp/activar', { codigoTotp: '123456' }, t1)).statusCode).toBe(403);
 
     const c = await post('/auth/contrasena', { contrasenaActual: PASS, contrasenaNueva: NUEVA }, t1);
     expect(c.statusCode).toBe(200);
@@ -457,6 +460,77 @@ describe('login contra restablecimiento (comprobar después de escribir)', () =>
     const r = await post('/auth/totp', { codigoTotp: codigo(u.secreto!) }, token);
     expect(r.statusCode).toBe(401);
     expect(await redis.smembers(claveUsuario(u.id))).toEqual([]);
+  });
+});
+
+describe('la huella manda en cada petición', () => {
+  it('con la purga de Redis forzada a fallar, la otra sesión recibe 401 en su siguiente petición', async () => {
+    const u = await crearUsuario();
+    const otra = tokenDe(await entrar(u.usuario, PASS));
+    const propia = tokenDe(await entrar(u.usuario, PASS));
+    expect((await get('/auth/yo', otra)).statusCode).toBe(200);
+    const falla = new Error('redis caído');
+    const espias = [
+      vi.spyOn(sesiones, 'cerrarOtrasSesionesDeUsuario').mockRejectedValue(falla),
+      vi.spyOn(sesiones, 'cerrarSesionesDeUsuario').mockRejectedValue(falla),
+    ];
+    log = '';
+    try {
+      const r = await post('/auth/contrasena', { contrasenaActual: PASS, contrasenaNueva: NUEVA }, propia);
+      expect(r.statusCode).toBe(200);
+      expect(espias[0]).toHaveBeenCalledTimes(2);
+      expect(log).toContain('purga_fallida');
+      expect(log).toContain(u.id);
+      expect((await get('/auth/yo', tokenDe(r))).statusCode).toBe(200);
+    } finally {
+      for (const e of espias) e.mockRestore();
+    }
+    // La sesión viva en Redis no pasa: su huella es la de la contraseña anterior.
+    const r2 = await get('/auth/yo', otra);
+    expect(r2.statusCode).toBe(401);
+    expect(r2.json()).toEqual({ error: 'Inicia sesión para continuar.' });
+    expect(await redis.exists(`utoh:sesion:${hashToken(otra)}`)).toBe(0);
+  });
+
+  it('un usuario dado de baja directamente en la base recibe 401 en su siguiente petición', async () => {
+    const u = await crearUsuario();
+    const t = tokenDe(await entrar(u.usuario, PASS));
+    expect((await get('/auth/yo', t)).statusCode).toBe(200);
+    await comoSistema(sql`update utoh.usuarios set activo = false where id = ${u.id}::uuid`);
+    const r = await get('/auth/yo', t);
+    expect(r.statusCode).toBe(401);
+    expect(r.json()).toEqual({ error: 'Inicia sesión para continuar.' });
+  });
+});
+
+describe('otras reglas de /auth', () => {
+  it('/auth/contrasena desde falta_totp da 403', async () => {
+    const u = await crearUsuario({ rol: 'admin1', totp: true });
+    const t = tokenDe(await entrar(u.usuario, PASS));
+    expect((await post('/auth/contrasena', { contrasenaActual: PASS, contrasenaNueva: NUEVA }, t)).statusCode).toBe(403);
+  });
+
+  it('el bloqueo de entrada no impide cambiar la contraseña de quien ya tiene sesión', async () => {
+    const u = await crearUsuario();
+    const t = tokenDe(await entrar(u.usuario, PASS));
+    for (let i = 0; i < 5; i++) await entrar(u.usuario, `mal-${i}-mal-mal`);
+    expect((await entrar(u.usuario, PASS)).statusCode).toBe(429);
+    expect((await post('/auth/contrasena', { contrasenaActual: PASS, contrasenaNueva: NUEVA }, t)).statusCode).toBe(200);
+  });
+
+  it('entrar devuelve el usuario guardado, no el tecleado', async () => {
+    const u = await crearUsuario();
+    const r = await entrar(u.usuario.toUpperCase(), PASS);
+    expect(r.json<{ usuario: { usuario: string } }>().usuario.usuario).toBe(u.usuario);
+  });
+
+  it('un inicio rechazado por la huella no deja fila de bitácora', async () => {
+    const u = await crearUsuario({ rol: 'admin2', totp: true });
+    const { rows } = await sql<{ hash_contrasena: string }>`select hash_contrasena from utoh.usuarios where id = ${u.id}`.execute(dueno);
+    const token = await crearSesion(redis, { usuarioId: u.id, rol: 'admin2', empresaId: null, estado: 'falta_totp', huella: huellaCredencial(rows[0]!.hash_contrasena, true) });
+    await sql`update utoh.usuarios set hash_contrasena = ${await hashContrasena(NUEVA)} where id = ${u.id}`.execute(dueno);
+    expect((await post('/auth/totp', { codigoTotp: codigo(u.secreto!) }, token)).statusCode).toBe(401);
+    expect(await bitacora(u.id)).toHaveLength(0);
   });
 });
 

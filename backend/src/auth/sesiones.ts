@@ -34,6 +34,15 @@ const PREFIJO_USUARIO = 'utoh:sesiones_usuario:';
 const ESTADOS: readonly EstadoSesion[] = ['falta_totp', 'inscribir_totp', 'cambiar_contrasena', 'completa'];
 const ROLES: readonly RolUsuario[] = ['jefe', 'admin1', 'admin2', 'admin3', 'ing', 'empresa'];
 
+/**
+ * Huella del estado de la credencial: cambia si cambia la contraseña (un restablecimiento o un
+ * cambio propio) o si el usuario se da de baja. Se guarda en la sesión y ruta() la compara con
+ * la base en cada petición autenticada.
+ */
+export function huellaCredencial(hashContrasenaGuardado: string, activo: boolean): string {
+  return createHash('sha256').update(`${hashContrasenaGuardado}|${activo ? '1' : '0'}`).digest('hex');
+}
+
 export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }

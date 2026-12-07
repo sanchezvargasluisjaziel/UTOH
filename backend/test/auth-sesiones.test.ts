@@ -12,9 +12,11 @@ import {
   claveUsuario,
   crearSesion,
   hashToken,
+  huellaCredencial,
   leerSesion,
   type DatosSesion,
 } from '../src/auth/sesiones.js';
+import { conContexto } from '../src/db/contexto.js';
 import { cargarConfigApi } from '../src/config/index.js';
 import { crearCifrador } from '../src/cripto/cifrado.js';
 import { fijarCookieSesion } from '../src/http/cookie.js';
@@ -37,6 +39,24 @@ const datos = (extra: Partial<DatosSesion> = {}): DatosSesion => ({
   estado: 'completa',
   ...extra,
 });
+
+// Usuario real en la base y sesión con la huella de su credencial: ruta() la compara en cada petición.
+async function datosReales(extra: Partial<DatosSesion> = {}): Promise<DatosSesion> {
+  const base = datos(extra);
+  const dueno = dbComo('dueno');
+  await conContexto(dueno, { rol: 'sistema', usuarioId: null, empresaId: null, apartado: null }, async (trx) => {
+    let empresaId: string | null = null;
+    if (base.rol === 'empresa') {
+      const { rows } = await sql<{ id: string }>`insert into utoh.empresas (nombre, rtn, estado)
+        values (${`Empresa ${base.usuarioId}`}, ${`0502-1986-${String(Math.floor(Math.random() * 1e6)).padStart(6, '0')}`}, 'activa') returning id`.execute(trx);
+      empresaId = rows[0]!.id;
+    }
+    await sql`insert into utoh.usuarios (id, usuario, hash_contrasena, rol, empresa_id, requiere_mfa, debe_cambiar_contrasena)
+      values (${base.usuarioId}::uuid, ${`s-${base.usuarioId}`}, 'h', ${base.rol}, ${empresaId}, ${base.rol !== 'empresa'}, false)`.execute(trx);
+    base.empresaId = empresaId;
+  });
+  return { ...base, huella: huellaCredencial('h', true) };
+}
 
 beforeAll(async () => {
   cargarEnv();
@@ -217,41 +237,41 @@ describe('ruta() con sesión', () => {
       expect(r.statusCode).toBe(401);
       expect(r.json()).toEqual({ error: 'Inicia sesión para continuar.' });
     }
-    const t = await crearSesion(redis, datos());
+    const t = await crearSesion(redis, await datosReales());
     await cerrarSesion(redis, t);
     expect((await llamar('/prueba/sesion', t)).statusCode).toBe(401);
   });
 
   it('una sesión cambiar_contrasena en una ruta de sesión completa: 403', async () => {
-    const t = await crearSesion(redis, datos({ estado: 'cambiar_contrasena' }));
+    const t = await crearSesion(redis, await datosReales({ estado: 'cambiar_contrasena' }));
     const r = await llamar('/prueba/sesion', t);
     expect(r.statusCode).toBe(403);
     expect(r.json()).toEqual({ error: 'Debes completar el inicio de sesión.' });
   });
 
   it('una lista de estados acepta los listados y rechaza los demás', async () => {
-    const ok = await crearSesion(redis, datos({ estado: 'cambiar_contrasena' }));
-    const no = await crearSesion(redis, datos({ estado: 'falta_totp' }));
+    const ok = await crearSesion(redis, await datosReales({ estado: 'cambiar_contrasena' }));
+    const no = await crearSesion(redis, await datosReales({ estado: 'falta_totp' }));
     expect((await llamar('/prueba/estados', ok)).statusCode).toBe(200);
     expect((await llamar('/prueba/estados', no)).statusCode).toBe(403);
   });
 
   it('arma el contexto: admin2 lleva apartado 2 y empresa lleva su empresa', async () => {
-    const d = datos({ rol: 'admin2' });
+    const d = await datosReales({ rol: 'admin2' });
     const r = await llamar('/prueba/sesion', await crearSesion(redis, d));
     expect(r.statusCode).toBe(200);
     expect(r.json()).toEqual({ rol: 'admin2', usuario: d.usuarioId, empresa: '', apartado: '2' });
 
-    const e = datos({ rol: 'empresa', empresaId: randomUUID() });
+    const e = await datosReales({ rol: 'empresa' });
     const r2 = await llamar('/prueba/sesion', await crearSesion(redis, e));
     expect(r2.json()).toEqual({ rol: 'empresa', usuario: e.usuarioId, empresa: e.empresaId, apartado: '' });
 
-    const j = datos({ rol: 'jefe' });
+    const j = await datosReales({ rol: 'jefe' });
     expect((await llamar('/prueba/sesion', await crearSesion(redis, j))).json<{ apartado: string }>().apartado).toBe('');
   });
 
   it('tras cerrarSesionesDeUsuario la siguiente petición recibe 401', async () => {
-    const d = datos();
+    const d = await datosReales();
     const t = await crearSesion(redis, d);
     expect((await llamar('/prueba/sesion', t)).statusCode).toBe(200);
     await cerrarSesionesDeUsuario(redis, d.usuarioId);

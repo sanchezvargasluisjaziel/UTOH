@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { Transaction } from 'kysely';
+import { sql, type Transaction } from 'kysely';
 import type { ZodType, z } from 'zod';
-import { leerSesion, type EstadoSesion, type Sesion } from '../auth/sesiones.js';
+import { cerrarSesion, huellaCredencial, leerSesion, type EstadoSesion, type Sesion } from '../auth/sesiones.js';
 import { conContexto, type Contexto } from '../db/contexto.js';
 import type { BD } from '../db/tipos.js';
 import { NOMBRE_COOKIE_SESION } from './cookie.js';
@@ -81,6 +81,20 @@ export function contextoDeSesion(s: Pick<Sesion, 'usuarioId' | 'rol' | 'empresaI
   };
 }
 
+/**
+ * La huella de la sesión es la autoridad: en cada petición autenticada se relee la credencial del
+ * usuario (contraseña y activo). Si ya no coincide, o el usuario no existe, la sesión se cierra
+ * (en el mejor esfuerzo) y se responde 401. Así, una purga de Redis que falle tras un cambio de
+ * contraseña, un restablecimiento o una baja no deja sesiones vivas.
+ */
+async function exigirCredencialVigente(app: FastifyInstance, trx: Transaction<BD>, s: Sesion, token: string): Promise<void> {
+  const { rows } = await sql<{ hash_contrasena: string; activo: boolean }>`select hash_contrasena, activo from utoh.usuarios where id = ${s.usuarioId}::uuid`.execute(trx);
+  const fila = rows[0];
+  if (fila?.activo === true && s.huella !== null && huellaCredencial(fila.hash_contrasena, fila.activo) === s.huella) return;
+  await cerrarSesion(app.deps.redis, token).catch(() => undefined);
+  throw new ErrorNegocio(MENSAJE_SIN_SESION, 401);
+}
+
 /** Todas las definiciones registradas con ruta() en esta instancia. */
 export function obtenerRutas(app: FastifyInstance): readonly DefRutaRegistrada[] {
   return app.rutasDef;
@@ -127,7 +141,10 @@ export function ruta<
       if (def.cuerpo) req.body = validar(def.cuerpo, req.body);
       const peticion = req as unknown as Peticion<C, Q, P>;
       const resultado = sesion
-        ? await conContexto(app.deps.db, contextoDeSesion(sesion), (trx) => def.manejar(peticion, trx, reply))
+        ? await conContexto(app.deps.db, contextoDeSesion(sesion), async (trx) => {
+            await exigirCredencialVigente(app, trx, sesion, req.tokenSesion as string);
+            return def.manejar(peticion, trx, reply);
+          })
         : await def.manejar(peticion, null, reply);
       const final = def.despues ? await def.despues(peticion, resultado, reply) : resultado;
       return def.respuesta.parse(final);

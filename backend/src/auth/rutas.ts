@@ -1,4 +1,4 @@
-import { createHash, createHmac } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import type { BD } from '../db/tipos.js';
@@ -24,7 +24,9 @@ import {
   avanzarSesion,
   cerrarOtrasSesionesDeUsuario,
   cerrarSesion,
+  cerrarSesionesDeUsuario,
   crearSesion,
+  huellaCredencial,
   type CambiosSesion,
   type EstadoSesion,
   type Sesion,
@@ -41,13 +43,7 @@ const MENSAJE_SIN_INSCRIPCION = 'Primero inscribe el segundo factor.';
 const MENSAJE_CONTRASENA_IGUAL = 'La contraseña nueva debe ser distinta de la actual.';
 const VENTANA_CONFIRMACION_MS = 5 * 60_000;
 
-/**
- * Huella del estado de la credencial: cambia si cambia la contraseña (un restablecimiento o un
- * cambio propio) o si el usuario se da de baja. Se guarda en la sesión al crearla o rotarla.
- */
-export function huellaCredencial(hashContrasenaGuardado: string, activo: boolean): string {
-  return createHash('sha256').update(`${hashContrasenaGuardado}|${activo ? '1' : '0'}`).digest('hex');
-}
+export { huellaCredencial };
 
 interface Credencial {
   hash: string;
@@ -170,6 +166,25 @@ export function registrarRutasAuth(app: FastifyInstance): void {
     await limitador.limpiar(clave);
   }
 
+  /**
+   * Cierra las demás sesiones tras un cambio de contraseña. Si Redis falla se reintenta una vez y
+   * luego se intenta la purga total; el fallo se registra y la petición sigue, porque ruta()
+   * compara la huella en cada petición y las sesiones viejas ya no pasan.
+   */
+  async function purgarOtras(req: Pick<FastifyRequest, 'sesion' | 'tokenSesion' | 'log'>, s: Sesion): Promise<void> {
+    const token = req.tokenSesion as string;
+    for (let intento = 0; intento < 2; intento++) {
+      try {
+        await cerrarOtrasSesionesDeUsuario(redis, s.usuarioId, token);
+        return;
+      } catch {
+        // se reintenta una vez
+      }
+    }
+    req.log.error({ evento: 'purga_fallida', usuarioId: s.usuarioId }, 'No se pudieron cerrar las demás sesiones');
+    await cerrarSesionesDeUsuario(redis, s.usuarioId).catch(() => undefined);
+  }
+
   ruta(app, {
     metodo: 'POST',
     url: '/auth/entrar',
@@ -215,20 +230,22 @@ export function registrarRutasAuth(app: FastifyInstance): void {
       const huella = huellaCredencial(fila.hash_contrasena, fila.activo);
       const datos = { usuarioId: fila.id, rol, empresaId: fila.empresa_id, estado, huella };
       const token = await crearSesion(redis, datos, relojMs);
+      let nombre: string;
       try {
         await confirmarCredencial(reply, token, huella, async () => {
           const actual = await filaLogin(db, usuario);
           return actual ? { hash: actual.hash_contrasena, activo: actual.activo } : null;
         }, MENSAJE_LOGIN);
-        if (estado === 'completa') {
-          await conContexto(db, contextoDeSesion(datos), (trx) => registrarSesionBitacora(trx, datos, 'Inició sesión', req.id, ipHmac));
-        }
+        nombre = await conContexto(db, contextoDeSesion(datos), async (trx) => {
+          if (estado === 'completa') await registrarSesionBitacora(trx, datos, 'Inició sesión', req.id, ipHmac);
+          return nombreDeUsuario(trx, fila.id);
+        });
       } catch (e) {
         await cerrarSesion(redis, token);
         throw e;
       }
       fijarCookieSesion(reply, token);
-      return respuestaDe(estado, { id: fila.id, usuario: usuario, rol, empresaId: fila.empresa_id });
+      return respuestaDe(estado, { id: fila.id, usuario: nombre, rol, empresaId: fila.empresa_id });
     },
   });
 
@@ -242,12 +259,13 @@ export function registrarRutasAuth(app: FastifyInstance): void {
       const s = req.sesion as Sesion;
       await exigirCodigo(trx as Transaction<BD>, s.usuarioId, req.body.codigoTotp);
       const usuario = await nombreDeUsuario(trx as Transaction<BD>, s.usuarioId);
-      await registrarSesionBitacora(trx as Transaction<BD>, s, 'Inició sesión', req.id, hmac(req.ip));
       return { usuario };
     },
     despues: async (req, resultado, reply) => {
       const s = req.sesion as Sesion;
       await avanzar(req, reply, { estado: 'completa' });
+      // La bitácora va después de rotar: un inicio rechazado por la huella no deja fila.
+      await conContexto(db, contextoDeSesion(s), (trx) => registrarSesionBitacora(trx, s, 'Inició sesión', req.id, hmac(req.ip)));
       return respuestaDe('completa', { id: s.usuarioId, usuario: (resultado as { usuario: string }).usuario, rol: s.rol, empresaId: s.empresaId });
     },
   });
@@ -318,7 +336,7 @@ export function registrarRutasAuth(app: FastifyInstance): void {
       const fila = rows[0];
       if (!fila) throw new ErrorNegocio(MENSAJE_SIN_SESION, 401);
 
-      const clave = `cuenta:${fila.usuario.toLowerCase()}`;
+      const clave = `cuenta_contrasena:${s.usuarioId}`;
       if ((await limitador.bloqueadoPor(clave)) > 0) throw new ErrorNegocio(MENSAJE_BLOQUEO, 429);
       if (!(await verificarContrasena(fila.hash_contrasena, contrasenaActual))) {
         await limitador.registrarFallo(clave);
@@ -341,7 +359,7 @@ export function registrarRutasAuth(app: FastifyInstance): void {
       const r = resultado as { usuario: string; estado: EstadoSesion; huella: string };
       // La base ya tiene la contraseña nueva: se cierran las demás sesiones (la propia sigue
       // hasta rotarla) y luego se rota esta con la huella nueva.
-      await cerrarOtrasSesionesDeUsuario(redis, s.usuarioId, req.tokenSesion as string);
+      await purgarOtras(req, s);
       await avanzar(req, reply, { estado: r.estado, huella: r.huella });
       return respuestaDe(r.estado, { id: s.usuarioId, usuario: r.usuario, rol: s.rol, empresaId: s.empresaId });
     },
@@ -370,14 +388,15 @@ export function registrarRutasAuth(app: FastifyInstance): void {
     url: '/auth/salir',
     capacidad: ['falta_totp', 'inscribir_totp', 'cambiar_contrasena', 'completa'],
     respuesta: respuestaOk,
-    manejar: async (req, trx) => {
-      const s = req.sesion as Sesion;
-      if (s.estado === 'completa') await registrarSesionBitacora(trx as Transaction<BD>, s, 'Cerró sesión', req.id, hmac(req.ip));
-      return null;
-    },
+    manejar: () => Promise.resolve(null),
     despues: async (req, _resultado, reply) => {
+      const s = req.sesion as Sesion;
+      // Primero se cierra la sesión en Redis y después se deja la bitácora.
       await cerrarSesion(redis, req.tokenSesion as string);
       borrarCookieSesion(reply);
+      if (s.estado === 'completa') {
+        await conContexto(db, contextoDeSesion(s), (trx) => registrarSesionBitacora(trx, s, 'Cerró sesión', req.id, hmac(req.ip)));
+      }
       return { ok: true };
     },
   });
