@@ -12,6 +12,7 @@ import type { Cifrador } from '../cripto/cifrado.js';
 import type { BD } from '../db/tipos.js';
 import type { Firmador } from '../firma/firmador.js';
 import { registrarRutasAuth } from '../auth/rutas.js';
+import { registrarRutasCatalogo } from '../modulos/catalogo/rutas.js';
 import { registrarRutasCuotas } from '../modulos/cuotas/rutas.js';
 import { registrarRutasImportaciones } from '../modulos/importaciones/rutas.js';
 import { registrarRutasRegistro } from '../modulos/registro/rutas.js';
@@ -132,6 +133,7 @@ export async function crearServidor(deps: DepsServidor): Promise<FastifyInstance
   registrarRutasRegistro(app);
   registrarRutasImportaciones(app);
   registrarRutasCuotas(app);
+  registrarRutasCatalogo(app);
   deps.registrarRutasExtra?.(app);
   return app;
 }
