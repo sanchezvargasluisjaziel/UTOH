@@ -13,10 +13,14 @@ export interface Sesion {
   ultimaEn: number;
   confirmadoMfaHasta: number | null;
   confirmadoMfaEn: number | null;
+  /** Huella del estado de la credencial al crear o rotar la sesión (rutas de /auth). */
+  huella: string | null;
+  /** Secreto TOTP en inscripción, ya cifrado, hasta que se active con un código correcto. */
+  totpPendiente: string | null;
 }
 
-export type DatosSesion = Pick<Sesion, 'usuarioId' | 'rol' | 'empresaId' | 'estado'>;
-export type CambiosSesion = Partial<Pick<Sesion, 'estado' | 'confirmadoMfaHasta' | 'confirmadoMfaEn'>>;
+export type DatosSesion = Pick<Sesion, 'usuarioId' | 'rol' | 'empresaId' | 'estado'> & Partial<Pick<Sesion, 'huella'>>;
+export type CambiosSesion = Partial<Pick<Sesion, 'estado' | 'confirmadoMfaHasta' | 'confirmadoMfaEn' | 'huella' | 'totpPendiente'>>;
 
 /** Reloj en milisegundos; las pruebas inyectan uno propio. */
 export type RelojMs = () => number;
@@ -51,6 +55,8 @@ function aCampos(s: Sesion): Record<string, string> {
     ultimaEn: String(s.ultimaEn),
     confirmadoMfaHasta: s.confirmadoMfaHasta === null ? '' : String(s.confirmadoMfaHasta),
     confirmadoMfaEn: s.confirmadoMfaEn === null ? '' : String(s.confirmadoMfaEn),
+    huella: s.huella ?? '',
+    totpPendiente: s.totpPendiente ?? '',
   };
 }
 
@@ -75,6 +81,8 @@ function deCampos(c: Record<string, string>): Sesion | null {
     ultimaEn,
     confirmadoMfaHasta: numeroONulo(c.confirmadoMfaHasta),
     confirmadoMfaEn: numeroONulo(c.confirmadoMfaEn),
+    huella: c.huella ? c.huella : null,
+    totpPendiente: c.totpPendiente ? c.totpPendiente : null,
   };
 }
 
@@ -107,7 +115,15 @@ async function guardar(redis: Redis, hash: string, s: Sesion): Promise<void> {
 export async function crearSesion(redis: Redis, datos: DatosSesion, reloj: RelojMs = Date.now): Promise<string> {
   const token = generarToken();
   const ahora = reloj();
-  await guardar(redis, hashToken(token), { ...datos, creadaEn: ahora, ultimaEn: ahora, confirmadoMfaHasta: null, confirmadoMfaEn: null });
+  await guardar(redis, hashToken(token), {
+    ...datos,
+    huella: datos.huella ?? null,
+    totpPendiente: null,
+    creadaEn: ahora,
+    ultimaEn: ahora,
+    confirmadoMfaHasta: null,
+    confirmadoMfaEn: null,
+  });
   return token;
 }
 
@@ -181,6 +197,8 @@ export async function avanzarSesion(redis: Redis, tokenViejo: string, cambios: C
   if (cambios.estado !== undefined) pares.push('estado', cambios.estado);
   if (cambios.confirmadoMfaHasta !== undefined) pares.push('confirmadoMfaHasta', cambios.confirmadoMfaHasta === null ? '' : String(cambios.confirmadoMfaHasta));
   if (cambios.confirmadoMfaEn !== undefined) pares.push('confirmadoMfaEn', cambios.confirmadoMfaEn === null ? '' : String(cambios.confirmadoMfaEn));
+  if (cambios.huella !== undefined) pares.push('huella', cambios.huella ?? '');
+  if (cambios.totpPendiente !== undefined) pares.push('totpPendiente', cambios.totpPendiente ?? '');
   const ok = await redis.eval(
     ROTAR, 2, claveSesion(hashViejo), claveSesion(hashNuevo),
     String(reloj()), String(INACTIVIDAD_MS), String(MAXIMO_ABSOLUTO_MS), hashViejo, hashNuevo, PREFIJO_USUARIO, String(TTL_SET_SEGUNDOS), ...pares,
@@ -205,4 +223,19 @@ return #miembros`;
 /** Borra todas las sesiones del usuario (cambio de contraseña, restablecimiento, baja de empresa). */
 export async function cerrarSesionesDeUsuario(redis: Redis, usuarioId: string): Promise<void> {
   await redis.eval(PURGAR, 1, claveUsuario(usuarioId), PREFIJO_SESION);
+}
+
+// Igual que la purga, pero conserva una sesión (la que acaba de rotar quien cambió su contraseña).
+const PURGAR_OTRAS = `local miembros = redis.call('smembers', KEYS[1])
+for _, h in ipairs(miembros) do
+  if h ~= ARGV[2] then
+    redis.call('del', ARGV[1] .. h)
+    redis.call('srem', KEYS[1], h)
+  end
+end
+return #miembros`;
+
+/** Borra todas las sesiones del usuario salvo la del token dado. */
+export async function cerrarOtrasSesionesDeUsuario(redis: Redis, usuarioId: string, tokenConservado: string): Promise<void> {
+  await redis.eval(PURGAR_OTRAS, 1, claveUsuario(usuarioId), PREFIJO_SESION, hashToken(tokenConservado));
 }

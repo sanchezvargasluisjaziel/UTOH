@@ -1,8 +1,8 @@
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Transaction } from 'kysely';
 import type { ZodType, z } from 'zod';
 import { leerSesion, type EstadoSesion, type Sesion } from '../auth/sesiones.js';
-import { conContexto } from '../db/contexto.js';
+import { conContexto, type Contexto } from '../db/contexto.js';
 import type { BD } from '../db/tipos.js';
 import { NOMBRE_COOKIE_SESION } from './cookie.js';
 import { ErrorNegocio, MENSAJE_DATOS_INVALIDOS } from './errores.js';
@@ -45,7 +45,14 @@ export interface DefRuta<
   /** Usar z.object (no estricto): lo que no esté en el esquema se quita de la salida. */
   respuesta: R;
   // Sintaxis de método para que las definiciones concretas quepan en el registro (bivarianza).
-  manejar(req: Peticion<C, Q, P>, trx: Transaction<BD> | null): Promise<unknown>;
+  manejar(req: Peticion<C, Q, P>, trx: Transaction<BD> | null, reply: FastifyReply): Promise<unknown>;
+  /**
+   * Corre cuando la transacción de manejar ya se confirmó (en las rutas públicas, justo después
+   * de manejar) y recibe lo que este devolvió. Lo que devuelve es la respuesta. Sirve para lo que
+   * debe ir después de que la base ya tiene el cambio (rotar o purgar sesiones en Redis) y para
+   * no pedir una segunda conexión mientras la transacción sigue abierta.
+   */
+  despues?(req: Peticion<C, Q, P>, resultado: unknown, reply: FastifyReply): Promise<unknown>;
 }
 
 /** Forma de una definición en el registro, sin sus tipos concretos. */
@@ -62,6 +69,16 @@ declare module 'fastify' {
     /** Token en claro de esa sesión (para rotarla o cerrarla); nunca se registra ni se devuelve. */
     tokenSesion?: string;
   }
+}
+
+/** Contexto de base de datos de una sesión: el apartado solo lo fijan los admins. */
+export function contextoDeSesion(s: Pick<Sesion, 'usuarioId' | 'rol' | 'empresaId'>): Contexto {
+  return {
+    usuarioId: s.usuarioId,
+    rol: s.rol,
+    empresaId: s.empresaId,
+    apartado: s.rol === 'admin1' ? '1' : s.rol === 'admin2' ? '2' : s.rol === 'admin3' ? '3' : null,
+  };
 }
 
 /** Todas las definiciones registradas con ruta() en esta instancia. */
@@ -94,7 +111,7 @@ export function ruta<
   app.route({
     method: def.metodo,
     url: `${PREFIJO_API}${def.url}`,
-    handler: async (req) => {
+    handler: async (req, reply) => {
       let sesion: Sesion | null = null;
       if (def.capacidad !== 'publica') {
         const token = new Map(Object.entries(req.cookies)).get(NOMBRE_COOKIE_SESION);
@@ -110,18 +127,10 @@ export function ruta<
       if (def.cuerpo) req.body = validar(def.cuerpo, req.body);
       const peticion = req as unknown as Peticion<C, Q, P>;
       const resultado = sesion
-        ? await conContexto(
-            app.deps.db,
-            {
-              usuarioId: sesion.usuarioId,
-              rol: sesion.rol,
-              empresaId: sesion.empresaId,
-              apartado: sesion.rol === 'admin1' ? '1' : sesion.rol === 'admin2' ? '2' : sesion.rol === 'admin3' ? '3' : null,
-            },
-            (trx) => def.manejar(peticion, trx),
-          )
-        : await def.manejar(peticion, null);
-      return def.respuesta.parse(resultado);
+        ? await conContexto(app.deps.db, contextoDeSesion(sesion), (trx) => def.manejar(peticion, trx, reply))
+        : await def.manejar(peticion, null, reply);
+      const final = def.despues ? await def.despues(peticion, resultado, reply) : resultado;
+      return def.respuesta.parse(final);
     },
   });
 }

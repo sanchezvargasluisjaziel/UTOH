@@ -16,21 +16,26 @@ const COMUNES: ReadonlySet<string> = new Set(
     .filter((linea) => linea !== ''),
 );
 
+// NFKC: la misma contraseña escrita con caracteres compuestos o descompuestos (ñ o n + tilde)
+// debe dar el mismo hash y la misma verificación.
+const normalizar = (texto: string): string => texto.normalize('NFKC');
+
 export function hashContrasena(texto: string): Promise<string> {
-  return hash(texto, ARGON2);
+  return hash(normalizar(texto), ARGON2);
 }
 
 /** Devuelve false ante una contraseña incorrecta y también ante un hash malformado. */
 export async function verificarContrasena(hashGuardado: string, texto: string): Promise<boolean> {
   try {
-    return await verify(hashGuardado, texto);
+    return await verify(hashGuardado, normalizar(texto));
   } catch {
     return false;
   }
 }
 
 /** Devuelve el mensaje de error para el usuario o null si la contraseña es aceptable. */
-export function validarContrasenaNueva(texto: string, usuario?: string): string | null {
+export function validarContrasenaNueva(textoOriginal: string, usuario?: string): string | null {
+  const texto = normalizar(textoOriginal);
   const largo = [...texto].length;
   if (largo < MINIMO || largo > MAXIMO) {
     return `La contraseña debe tener entre ${MINIMO} y ${MAXIMO} caracteres.`;

@@ -51,3 +51,20 @@ describe('hash de contraseñas', () => {
     expect(await verificarContrasena(hash, 'cualquier cosa')).toBe(false);
   });
 });
+
+describe('normalización Unicode (NFKC)', () => {
+  const compuesta = 'contraseña larga y segura';
+  const descompuesta = 'contrasen\u0303a larga y segura';
+
+  it('la ñ descompuesta y la compuesta dan el mismo hash y se verifican entre sí', async () => {
+    expect(compuesta).not.toBe(descompuesta);
+    const hash = await hashContrasena(descompuesta);
+    expect(await verificarContrasena(hash, compuesta)).toBe(true);
+    expect(await verificarContrasena(await hashContrasena(compuesta), descompuesta)).toBe(true);
+  });
+
+  it('la longitud y la lista de comunes se miden sobre el texto normalizado', () => {
+    expect(validarContrasenaNueva('contrasen\u0303a123')).toBe('Esa contraseña es demasiado común. Elige otra.');
+    expect(validarContrasenaNueva('abcdefghijk\u0303')).toBeNull();
+  });
+});

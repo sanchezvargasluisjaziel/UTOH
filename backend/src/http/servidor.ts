@@ -11,6 +11,7 @@ import type { ConfigApi } from '../config/index.js';
 import type { Cifrador } from '../cripto/cifrado.js';
 import type { BD } from '../db/tipos.js';
 import type { Firmador } from '../firma/firmador.js';
+import { registrarRutasAuth } from '../auth/rutas.js';
 import { ErrorNegocio, mapearErrorPg, MENSAJE_DATOS_INVALIDOS, MENSAJE_INTERNO } from './errores.js';
 import { construirOpenApi } from './openapi.js';
 import { crearRevisionOrigen } from './origen.js';
@@ -124,6 +125,7 @@ export async function crearServidor(deps: DepsServidor): Promise<FastifyInstance
     manejar: () => Promise.resolve(construirOpenApi(obtenerRutas(app))),
   });
 
+  registrarRutasAuth(app);
   deps.registrarRutasExtra?.(app);
   return app;
 }
