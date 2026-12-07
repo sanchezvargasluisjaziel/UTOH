@@ -3,7 +3,8 @@ import { sql, type Transaction } from 'kysely';
 import type { ZodType, z } from 'zod';
 import { cerrarSesion, huellaCredencial, leerSesion, type EstadoSesion, type Sesion } from '../auth/sesiones.js';
 import { conContexto, type Contexto } from '../db/contexto.js';
-import type { BD } from '../db/tipos.js';
+import type { Apartado, BD } from '../db/tipos.js';
+import { apartadosAprobados, can, type Capacidad } from '../politicas/can.js';
 import { NOMBRE_COOKIE_SESION } from './cookie.js';
 import { ErrorNegocio, MENSAJE_DATOS_INVALIDOS } from './errores.js';
 
@@ -13,9 +14,11 @@ export type Metodo = 'GET' | 'POST' | 'PATCH';
 export type ApartadoRuta = '1' | '2' | '3';
 
 // 'sesion' pide una sesión completa; una lista de estados acepta solo sesiones en alguno de ellos
-// (las rutas de /auth). Las capacidades de can() se agregan en la Task 7 y la confirmación TOTP
-// en la Task 8.
-export type CapacidadRuta = 'publica' | 'sesion' | readonly EstadoSesion[];
+// (las rutas de /auth); una Capacidad de can() pide sesión completa y además el permiso, evaluado
+// con el apartado que devuelva def.apartado. La confirmación TOTP se agrega en la Task 8.
+export type CapacidadRuta = 'publica' | 'sesion' | readonly EstadoSesion[] | Capacidad;
+
+export const MENSAJE_SIN_PERMISO = 'No tienes permiso para esta acción.';
 
 export const MENSAJE_SIN_SESION = 'Inicia sesión para continuar.';
 export const MENSAJE_SESION_INCOMPLETA = 'Debes completar el inicio de sesión.';
@@ -68,6 +71,8 @@ declare module 'fastify' {
     sesion?: Sesion;
     /** Token en claro de esa sesión (para rotarla o cerrarla); nunca se registra ni se devuelve. */
     tokenSesion?: string;
+    /** Apartados aprobados de la empresa de la sesión; solo se carga en rutas con Capacidad. */
+    apartadosAprobados?: Apartado[];
   }
 }
 
@@ -106,8 +111,17 @@ function validar(esquema: ZodType, valor: unknown): unknown {
   return resultado.data;
 }
 
+function esLista(c: CapacidadRuta): c is readonly EstadoSesion[] {
+  return typeof c !== 'string';
+}
+
 function estadosPermitidos(c: CapacidadRuta): readonly EstadoSesion[] {
-  return c === 'sesion' ? ['completa'] : (c as readonly EstadoSesion[]);
+  return esLista(c) ? c : ['completa'];
+}
+
+/** La capacidad de can() que exige la ruta, si la hay. */
+function capacidadDeCan(c: CapacidadRuta): Capacidad | null {
+  return esLista(c) || c === 'publica' || c === 'sesion' ? null : c;
 }
 
 /**
@@ -143,6 +157,14 @@ export function ruta<
       const resultado = sesion
         ? await conContexto(app.deps.db, contextoDeSesion(sesion), async (trx) => {
             await exigirCredencialVigente(app, trx, sesion, req.tokenSesion as string);
+            const capacidad = capacidadDeCan(def.capacidad);
+            if (capacidad !== null) {
+              if (sesion.rol === 'empresa' && sesion.empresaId) req.apartadosAprobados = await apartadosAprobados(trx, sesion.empresaId);
+              const apartado = def.apartado ? def.apartado(req) : null;
+              if (!can({ rol: sesion.rol, apartadosAprobados: req.apartadosAprobados }, capacidad, apartado)) {
+                throw new ErrorNegocio(MENSAJE_SIN_PERMISO, 403);
+              }
+            }
             return def.manejar(peticion, trx, reply);
           })
         : await def.manejar(peticion, null, reply);

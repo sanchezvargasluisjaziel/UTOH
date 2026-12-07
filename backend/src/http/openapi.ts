@@ -34,6 +34,7 @@ export function construirOpenApi(rutas: readonly DefRutaRegistrada[]): EsquemaJs
         '200': { description: 'Respuesta correcta.', content: { 'application/json': { schema: aJson(def.respuesta, 'output') } } },
       },
     };
+    if (typeof def.capacidad === 'string') operacion['x-capacidad'] = def.capacidad;
     if (def.cuerpo) {
       operacion['requestBody'] = { required: true, content: { 'application/json': { schema: aJson(def.cuerpo, 'input') } } };
     }
