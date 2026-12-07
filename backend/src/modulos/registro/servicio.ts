@@ -6,6 +6,7 @@ import type { Apartado, BD } from '../../db/tipos.js';
 import type { Firmador } from '../../firma/firmador.js';
 import { registrarResolucion } from '../../firma/resoluciones.js';
 import { ErrorNegocio } from '../../http/errores.js';
+import { bitacora, etiquetaApartado, type ActorBitacora } from '../comun.js';
 import type { CuerpoRegistro, RespuestaSolicitud } from './esquemas.js';
 
 export const MENSAJE_BAJA = 'Tu empresa está dada de baja. Comunícate con la UTOH.';
@@ -14,14 +15,6 @@ export const MENSAJE_LIMITE_REGISTRO = 'Demasiados registros desde esta conexió
 export const MENSAJE_SIN_SOLICITUD = 'No se encontró la solicitud.';
 export const MENSAJE_SIN_PERMISO_ACCION = 'No tienes permiso para esta acción.';
 const MENSAJE_SIN_APARTADO_DISPONIBLE = 'Elige al menos un apartado disponible.';
-
-// Mismos nombres que window.MODULE_NAMES (js/core/helpers.js).
-const NOMBRES_APARTADO = new Map([
-  ['1', 'Sustancias reguladas sujetas a cuota'],
-  ['2', 'Sustancias reguladas sin cuota'],
-  ['3', 'Equipos y aparatos regulados'],
-]);
-const etiquetaApartado = (a: string): string => NOMBRES_APARTADO.get(a) ?? `Apartado ${a}`;
 
 const REGEX_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const APARTADOS_VALIDOS = ['1', '2', '3'];
@@ -238,26 +231,6 @@ export async function listarSolicitudes(trx: Transaction<BD>, f: FiltroSolicitud
     where true ${porApartado} ${porEstado}
     order by s.creada_en desc, s.id limit ${f.limite} offset ${f.desplazamiento}`.execute(trx);
   return rows.map(aSalida);
-}
-
-interface ActorBitacora {
-  usuarioId: string;
-  empresaId: string | null;
-}
-
-async function bitacora(
-  trx: Transaction<BD>,
-  actor: ActorBitacora,
-  tipo: 'registro' | 'cancelacion' | 'resolucion',
-  empresaId: string,
-  apartado: string,
-  accion: string,
-  detalle: Record<string, string>,
-  idPeticion: string,
-): Promise<void> {
-  // Sin RETURNING: quien escribe puede no ver la fila que acaba de agregar.
-  await sql`insert into utoh.bitacora (usuario_id, empresa_id, apartado, tipo, accion, detalle, id_peticion)
-    values (${actor.usuarioId}::uuid, ${empresaId}::uuid, ${apartado}, ${tipo}, ${accion}, ${JSON.stringify(detalle)}::jsonb, ${idPeticion})`.execute(trx);
 }
 
 /** Apartado adicional desde el portal de la empresa en sesión (requestAdditionalModule). */

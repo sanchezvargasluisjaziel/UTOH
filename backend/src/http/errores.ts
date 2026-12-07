@@ -26,17 +26,24 @@ const MENSAJES_RESTRICCION = new Map<string, { mensaje: string; estado: number }
   ['solicitudes_registro_activa_unica', { mensaje: 'Ya hay una solicitud de registro vigente para ese apartado.', estado: 409 }],
 ]);
 
+// Disparadores de la base que lanzan check_violation sin nombre de restricción y cuyo texto ya es
+// el del frontend (sin datos internos, solo el nombre de una sustancia del catálogo).
+const PREFIJOS_DISPARADOR = ['No se puede solicitar un equipo o parte usado con'];
+
 // 23505 unicidad, 23503 llave foránea, 23514 check.
 const CODIGOS_RESTRICCION = new Set(['23505', '23503', '23514']);
 
 /**
- * Convierte una violación de restricción conocida en ErrorNegocio con su mensaje. Todo lo demás
+ * Convierte una violación de restricción conocida (o un error de disparador conocido) en ErrorNegocio con su mensaje. Todo lo demás
  * (restricciones sin mensaje, otros códigos, errores que no son de Postgres) se devuelve igual:
  * sigue siendo un error interno y nunca se expone su texto.
  */
 export function mapearErrorPg(error: unknown): unknown {
   if (typeof error !== 'object' || error === null) return error;
-  const { code, constraint } = error as { code?: unknown; constraint?: unknown };
+  const { code, constraint, message } = error as { code?: unknown; constraint?: unknown; message?: unknown };
+  if (code === '23514' && constraint === undefined && typeof message === 'string' && PREFIJOS_DISPARADOR.some((p) => message.startsWith(p))) {
+    return new ErrorNegocio(message, 400);
+  }
   if (typeof code !== 'string' || typeof constraint !== 'string' || !CODIGOS_RESTRICCION.has(code)) return error;
   const entrada = MENSAJES_RESTRICCION.get(constraint);
   return entrada === undefined ? error : new ErrorNegocio(entrada.mensaje, entrada.estado);
