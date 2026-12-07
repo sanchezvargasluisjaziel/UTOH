@@ -12,6 +12,11 @@ const SUF = randomBytes(4).toString('hex');
 const SISTEMA: Contexto = { rol: 'sistema', usuarioId: null, empresaId: null, apartado: null };
 const REVERTIR = new Error('revertir');
 
+// Folio fuera del rango que usan otros archivos, para los datos que se confirman.
+function folioAlto(): string {
+  return `SOL-REG-2026-${800000 + randomInt(0, 99999)}`;
+}
+
 function rtn(): string {
   return `0801-2099-${String(randomInt(0, 1000000)).padStart(6, '0')}`;
 }
@@ -302,6 +307,9 @@ describe('vencer_solicitudes', () => {
 
   it('dos llamadas simultáneas no duplican la bitácora', async () => {
     const dueno = dbComo('dueno');
+    // Los folios que da la base van muy arriba para no chocar con los fijos de otros archivos.
+    await sql`insert into utoh.consecutivos (clave, ultimo) values (${`SOL-REG-${new Date().getUTCFullYear()}`}, 900000)
+      on conflict (clave) do update set ultimo = greatest(utoh.consecutivos.ultimo, 900000)`.execute(dueno);
     const ids: string[] = [];
     const folios: string[] = [];
     const empresas: string[] = [];
@@ -498,7 +506,7 @@ describe('endurecimiento de registrar_empresa y vencer_solicitudes', () => {
       await sql`insert into utoh.usuarios (usuario, hash_contrasena, rol, empresa_id, activo, requiere_mfa)
         values (${`av.${SUF}`}, 'h', 'empresa', ${empId}, true, false)`.execute(trx);
       solId = (await filas<{ id: string }>(trx, sql`insert into utoh.solicitudes_registro (folio, empresa_id, apartado)
-        values (${folioReg()}, ${empId}, '1') returning id`))[0]?.id as string;
+        values (${folioAlto()}, ${empId}, '1') returning id`))[0]?.id as string;
       reusoId = (await filas<{ id: string }>(trx, sql`insert into utoh.empresas (nombre, rtn, correo, estado)
         values (${`Reuso Activo ${SUF}`}, '08012099181818', ${`ra.${SUF}@ejemplo.hn`}, 'sin_registro') returning id`))[0]?.id as string;
       await sql`insert into utoh.usuarios (usuario, hash_contrasena, rol, empresa_id, activo, requiere_mfa)
