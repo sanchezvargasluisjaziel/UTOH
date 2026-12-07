@@ -113,6 +113,7 @@ as $$
 #variable_conflict use_column
 declare
   v_estado text;
+  v_esperado uuid;
   v_anio int := extract(year from now() at time zone 'UTC')::int;
   v_apartado text;
   v_folio text;
@@ -123,6 +124,16 @@ begin
   if p_empresa_id is null or p_nombre is null or p_rtn is null or p_usuario is null or p_hash is null then
     raise exception 'registrar_empresa requiere empresa, nombre, RTN, usuario y contraseña'
       using errcode = 'null_value_not_allowed';
+  end if;
+
+  -- El id debe ser el que registro_preparar da para este RTN y correo (y esto repite el rechazo de
+  -- una empresa en baja): un id ajeno no sobrescribe a otra empresa ni duplica a una sin_registro.
+  v_esperado := utoh.registro_preparar(p_rtn, p_correo);
+  if p_empresa_id is distinct from v_esperado
+     and (exists (select 1 from utoh.empresas e where e.id = p_empresa_id)
+          or exists (select 1 from utoh.empresas e where e.id = v_esperado)) then
+    raise exception 'La empresa indicada no corresponde al RTN y correo enviados'
+      using errcode = 'invalid_parameter_value';
   end if;
 
   select e.estado into v_estado from utoh.empresas e where e.id = p_empresa_id for update;
@@ -159,6 +170,12 @@ begin
     v_nuevos := v_nuevos || v_apartado;
     v_folios := v_folios || v_folio;
   end loop;
+
+  -- Sin ninguna solicitud nueva la empresa quedaría pendiente para siempre: se revierte todo.
+  if coalesce(array_length(v_nuevos, 1), 0) = 0 then
+    raise exception 'Elige al menos un apartado disponible.'
+      using errcode = 'invalid_parameter_value';
+  end if;
 
   -- La bitácora va al final: su cadena es el candado más concurrido y se sostiene lo menos posible.
   for i in 1 .. coalesce(array_length(v_nuevos, 1), 0) loop
@@ -254,6 +271,85 @@ begin
   end if;
 
   delete from utoh.mfa_totp t where t.usuario_id = p_usuario;
+end $$;
+
+-- ─── activo del usuario empresa desde las funciones de arriba ──────────────────────────────
+-- registrar_empresa y vencer_solicitudes corren sin contexto (ctx_rol nulo) y cambian
+-- usuarios.activo: validar_cambio_usuario (0004) lo rechazaría con 42501 y el lote entero se
+-- revertiría. Se agrega una excepción acotada: solo en un UPDATE de una fila rol = 'empresa' que
+-- sigue siendo de la misma empresa, cuando quien ejecuta (current_user) es utoh_dueno.
+-- Esta función NO es security definer, así que current_user es el rol efectivo de quien la
+-- dispara: dentro de una función security definer propiedad de utoh_dueno es utoh_dueno, y con
+-- una consulta directa de la API es utoh_app. utoh_app no puede hacerse utoh_dueno (no es miembro
+-- de ese rol, así que SET ROLE falla; lo comprueba una prueba) y las únicas funciones definer que
+-- tocan usuarios sin contexto son las de este archivo. El resto de la lógica es la de 0004.
+create or replace function utoh.validar_cambio_usuario() returns trigger
+language plpgsql
+set search_path = utoh, pg_temp
+as $$
+declare
+  v_rol text := utoh.ctx_rol();
+  v_propia boolean;
+begin
+  if v_rol = 'sistema' then
+    return new;
+  end if;
+
+  if tg_op = 'UPDATE' and current_user = 'utoh_dueno'
+     and old.rol = 'empresa' and new.rol = 'empresa'
+     and new.id is not distinct from old.id
+     and new.usuario is not distinct from old.usuario
+     and new.empresa_id is not distinct from old.empresa_id
+     and new.requiere_mfa is not distinct from old.requiere_mfa
+     and new.creado_en is not distinct from old.creado_en then
+    return new;
+  end if;
+
+  if tg_op = 'INSERT' then
+    if new.rol = 'jefe' then
+      raise exception 'Solo el sistema puede crear un usuario jefe'
+        using errcode = 'insufficient_privilege';
+    end if;
+    return new;
+  end if;
+
+  v_propia := old.id is not distinct from utoh.ctx_usuario() and old.id is not null;
+
+  if (old.rol = 'jefe' or new.rol = 'jefe') and not v_propia then
+    raise exception 'Solo el sistema puede modificar a un usuario jefe'
+      using errcode = 'insufficient_privilege';
+  end if;
+
+  if v_rol = 'ing' and not v_propia then
+    if old.rol not in ('empresa', 'admin1', 'admin2', 'admin3') then
+      raise exception 'El ing solo restablece a usuarios de empresa y administradores'
+        using errcode = 'insufficient_privilege';
+    end if;
+    if new.id is distinct from old.id
+       or new.usuario is distinct from old.usuario
+       or new.rol is distinct from old.rol
+       or new.empresa_id is distinct from old.empresa_id
+       or new.correo is distinct from old.correo -- cambiar el correo abriría la toma de la cuenta por recuperación
+       or new.requiere_mfa is distinct from old.requiere_mfa
+       or new.creado_en is distinct from old.creado_en then
+      raise exception 'El ing solo restablece la contraseña y el estado activo'
+        using errcode = 'insufficient_privilege';
+    end if;
+    return new;
+  end if;
+
+  if (v_propia or v_rol is distinct from 'jefe') and (
+       new.id is distinct from old.id
+       or new.usuario is distinct from old.usuario
+       or new.rol is distinct from old.rol
+       or new.empresa_id is distinct from old.empresa_id
+       or new.activo is distinct from old.activo
+       or new.requiere_mfa is distinct from old.requiere_mfa
+       or new.creado_en is distinct from old.creado_en) then
+    raise exception 'Solo se puede cambiar la contraseña propia: usuario, rol, empresa, activo y segundo factor no cambian'
+      using errcode = 'insufficient_privilege';
+  end if;
+  return new;
 end $$;
 
 -- ─── Permisos ───────────────────────────────────────────────────────────────────────────────

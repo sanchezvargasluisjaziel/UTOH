@@ -432,3 +432,111 @@ describe('permisos de las funciones nuevas', () => {
     ]);
   });
 });
+
+describe('endurecimiento de registrar_empresa y vencer_solicitudes', () => {
+  const llamar = (trx: Transaction<BD>, id: string, nombre: string, r: string, correo: string, apartados: string): ReturnType<typeof filas> =>
+    filas(trx, sql<Fila>`select * from utoh.registrar_empresa(${id}::uuid, ${nombre}, ${r}, ${correo}, 'r', 't', 'd', ${`u.${siguiente()}.${SUF}`}, 'h', ${apartados}::text[], null, null)`);
+
+  it('un id ajeno no sobrescribe a otra empresa sin_registro', async () => {
+    await enTx(async (trx) => {
+      const ajena = (await filas<{ id: string }>(trx, sql`insert into utoh.empresas (nombre, rtn, correo, estado)
+        values (${`Ajena ${SUF}`}, '08012099121212', ${`ajena.${SUF}@ejemplo.hn`}, 'sin_registro') returning id`))[0]?.id as string;
+      await sql`insert into utoh.usuarios (usuario, correo, hash_contrasena, rol, empresa_id, activo, requiere_mfa)
+        values (${`ajena.${SUF}`}, ${`ajena.${SUF}@ejemplo.hn`}, 'hash-ajeno', 'empresa', ${ajena}, false, false)`.execute(trx);
+      await falla(trx, '22023', sql`select * from utoh.registrar_empresa(${ajena}::uuid, ${`Intruso ${SUF}`}, '0801-2099-343434', ${`intruso.${SUF}@ejemplo.hn`},
+        'r', 't', 'd', ${`intruso.${SUF}`}, 'hash-intruso', '{1}'::text[], null, null)`);
+      const e = await filas<{ nombre: string; estado: string }>(trx, sql`select nombre, estado from utoh.empresas where id = ${ajena}`);
+      expect(e).toEqual([{ nombre: `Ajena ${SUF}`, estado: 'sin_registro' }]);
+      const u = await filas<{ hash_contrasena: string; correo: string }>(trx, sql`select hash_contrasena, correo::text as correo from utoh.usuarios where empresa_id = ${ajena}`);
+      expect(u).toEqual([{ hash_contrasena: 'hash-ajeno', correo: `ajena.${SUF}@ejemplo.hn` }]);
+    });
+  });
+
+  it('un uuid nuevo con RTN de una sin_registro existente se rechaza; con datos nuevos se permite', async () => {
+    await enTx(async (trx) => {
+      await sql`insert into utoh.empresas (nombre, rtn, correo, estado) values (${`Dup ${SUF}`}, '08012099131313', ${`dup.${SUF}@ejemplo.hn`}, 'sin_registro')`.execute(trx);
+      await falla(trx, '22023', sql`select * from utoh.registrar_empresa(gen_random_uuid(), ${`Dup Otra ${SUF}`}, '0801-2099-131313', ${`otra.${SUF}@ejemplo.hn`},
+        'r', 't', 'd', ${`dup.otra.${SUF}`}, 'h', '{1}'::text[], null, null)`);
+      const res = await llamar(trx, (await filas<{ id: string }>(trx, sql`select gen_random_uuid() as id`))[0]?.id as string, `Libre ${SUF}`, '0801-2099-141414', `libre.${SUF}@ejemplo.hn`, '{2}');
+      expect(res).toHaveLength(1);
+    });
+  });
+
+  it('con una empresa en baja por RTN, registrar_empresa directo da el mensaje exacto', async () => {
+    await enTx(async (trx) => {
+      await sql`insert into utoh.empresas (nombre, rtn, correo, estado, activo, baja_motivo, baja_en)
+        values (${`Baja Directa ${SUF}`}, '08012099151515', ${`bd.${SUF}@ejemplo.hn`}, 'baja', false, 'cierre', now())`.execute(trx);
+      await falla(trx, 'P0001', sql`select * from utoh.registrar_empresa(gen_random_uuid(), ${`Nueva ${SUF}`}, '0801 2099 151515', 'x@ejemplo.hn',
+        'r', 't', 'd', ${`bd.u.${SUF}`}, 'h', '{1}'::text[], null, null)`, undefined, 'Tu empresa está dada de baja. Comunícate con la UTOH.');
+    });
+  });
+
+  it('sin apartados utilizables se revierte todo', async () => {
+    await enTx(async (trx) => {
+      const ocupada = (await filas<{ id: string }>(trx, sql`insert into utoh.empresas (nombre, rtn, correo, estado)
+        values (${`Ocupada ${SUF}`}, '08012099161616', ${`oc.${SUF}@ejemplo.hn`}, 'sin_registro') returning id`))[0]?.id as string;
+      await sql`insert into utoh.solicitudes_registro (folio, empresa_id, apartado) values (${folioReg()}, ${ocupada}, '1')`.execute(trx);
+      for (const ap of ['{}', '{9}']) {
+        await falla(trx, '22023', sql`select * from utoh.registrar_empresa(gen_random_uuid(), ${`Vacia ${SUF}`}, '0801-2099-171717', ${`v.${SUF}@ejemplo.hn`},
+          'r', 't', 'd', ${`vacia.${SUF}`}, 'h', ${ap}::text[], null, null)`, undefined, 'Elige al menos un apartado');
+        expect(await filas(trx, sql<Fila>`select 1 from utoh.empresas where nombre = ${`Vacia ${SUF}`}`)).toHaveLength(0);
+        expect(await filas(trx, sql<Fila>`select 1 from utoh.usuarios where usuario = ${`vacia.${SUF}`}`)).toHaveLength(0);
+      }
+      await falla(trx, '22023', sql`select * from utoh.registrar_empresa(${ocupada}::uuid, ${`Ocupada ${SUF}`}, '0801-2099-161616', ${`oc.${SUF}@ejemplo.hn`},
+        'r', 't', 'd', ${`oc.u.${SUF}`}, 'nuevo-hash', '{1}'::text[], null, null)`, undefined, 'Elige al menos un apartado');
+      expect((await filas<{ estado: string }>(trx, sql`select estado from utoh.empresas where id = ${ocupada}`))[0]?.estado).toBe('sin_registro');
+      expect(await filas(trx, sql<Fila>`select 1 from utoh.usuarios where empresa_id = ${ocupada}`)).toHaveLength(0);
+    });
+  });
+
+  it('utoh_app sin contexto: vencer con usuario activo y reuso con usuario activo funcionan', async () => {
+    // Empresa pendiente con usuario activo y una única solicitud vencida.
+    let empId = ''; let solId = ''; let reusoId = '';
+    await conContexto(dbComo('dueno'), SISTEMA, async (trx) => {
+      empId = (await filas<{ id: string }>(trx, sql`insert into utoh.empresas (nombre, rtn, correo, estado)
+        values (${`Activa Vence ${SUF}`}, ${rtn()}, ${`av.${SUF}@ejemplo.hn`}, 'pendiente') returning id`))[0]?.id as string;
+      await sql`insert into utoh.usuarios (usuario, hash_contrasena, rol, empresa_id, activo, requiere_mfa)
+        values (${`av.${SUF}`}, 'h', 'empresa', ${empId}, true, false)`.execute(trx);
+      solId = (await filas<{ id: string }>(trx, sql`insert into utoh.solicitudes_registro (folio, empresa_id, apartado)
+        values (${folioReg()}, ${empId}, '1') returning id`))[0]?.id as string;
+      reusoId = (await filas<{ id: string }>(trx, sql`insert into utoh.empresas (nombre, rtn, correo, estado)
+        values (${`Reuso Activo ${SUF}`}, '08012099181818', ${`ra.${SUF}@ejemplo.hn`}, 'sin_registro') returning id`))[0]?.id as string;
+      await sql`insert into utoh.usuarios (usuario, hash_contrasena, rol, empresa_id, activo, requiere_mfa)
+        values (${`ra.${SUF}`}, 'h-viejo', 'empresa', ${reusoId}, true, false)`.execute(trx);
+    });
+    await dbComo('super').transaction().execute(async (trx) => {
+      await sql`set local session_replication_role = replica`.execute(trx);
+      await sql`update utoh.solicitudes_registro set creada_en = now() - interval '6 days', vence_en = now() - interval '1 day' where id = ${solId}`.execute(trx);
+    });
+
+    // Reuso (en una transacción que se revierte), sin contexto.
+    await dbComo('app').transaction().execute(async (trx) => {
+      const res = await filas<{ folio: string }>(trx, sql`select * from utoh.registrar_empresa(${reusoId}::uuid, ${`Reuso Activo ${SUF}`}, '0801-2099-181818', ${`ra.${SUF}@ejemplo.hn`},
+        'r', 't', 'd', 'ignorado', 'h-nuevo', '{1}'::text[], null, null)`);
+      expect(res).toHaveLength(1);
+      throw REVERTIR;
+    }).catch((e: unknown) => { if (e !== REVERTIR) throw e; });
+
+    const n = Number((await sql<{ n: number }>`select utoh.vencer_solicitudes() as n`.execute(dbComo('app'))).rows[0]?.n);
+    expect(n).toBeGreaterThanOrEqual(1);
+    const { rows } = await sql<{ estado: string; activo: boolean }>`select e.estado, u.activo from utoh.empresas e join utoh.usuarios u on u.empresa_id = e.id where e.id = ${empId}`.execute(dbComo('dueno'));
+    expect(rows).toEqual([{ estado: 'sin_registro', activo: false }]);
+  });
+
+  it('utoh_app no puede cambiar usuarios.activo por su cuenta ni hacerse utoh_dueno', async () => {
+    let emp = ''; let usr = '';
+    await conContexto(dbComo('dueno'), SISTEMA, async (trx) => {
+      emp = (await filas<{ id: string }>(trx, sql`insert into utoh.empresas (nombre, rtn, estado) values (${`Directo ${SUF}`}, ${rtn()}, 'activa') returning id`))[0]?.id as string;
+      usr = (await filas<{ id: string }>(trx, sql`insert into utoh.usuarios (usuario, hash_contrasena, rol, empresa_id, requiere_mfa)
+        values (${`directo.${SUF}`}, 'h', 'empresa', ${emp}, false) returning id`))[0]?.id as string;
+    });
+    await comoCtx({ rol: 'empresa', usuarioId: usr, empresaId: emp, apartado: null }, async (trx) => {
+      await falla(trx, '42501', sql`update utoh.usuarios set activo = false where id = ${usr}`);
+    });
+    expect((await sql<{ m: boolean }>`select pg_has_role('utoh_app', 'utoh_dueno', 'member') as m`.execute(dbComo('dueno'))).rows[0]?.m).toBe(false);
+    await dbComo('app').transaction().execute(async (trx) => {
+      await falla(trx, '42501', sql`set local role utoh_dueno`);
+      throw REVERTIR;
+    }).catch((e: unknown) => { if (e !== REVERTIR) throw e; });
+  });
+});
