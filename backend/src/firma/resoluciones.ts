@@ -24,6 +24,12 @@ export function idDeLlave(pemPublica: string): string {
 }
 
 /**
+ * Contrato de verificación (para el verificador del QR): se firma el UTF-8 de
+ * canonico({ folio, objeto, decision, motivo, usuario, fecha, hash_anterior }) donde
+ * fecha = creada_en de la fila truncada a milisegundos, en UTC, con formato toISOString
+ * (termina en Z); hash_anterior es el de la fila en hex minúsculas; usuario es usuarios.usuario
+ * tal como estaba al firmar; objeto es objeto_id. codigo_corto = codigoCorto(sha256(esos bytes)).
+ *
  * Firma y guarda una resolución (spec §8). Debe correr dentro de la transacción de la ruta, que
  * ya bloqueó el objeto y comprobó que sigue pendiente. ultimo_hash toma el candado de la cabeza de
  * la cadena y lo conserva hasta confirmar, así que el hash_anterior firmado es el que la base

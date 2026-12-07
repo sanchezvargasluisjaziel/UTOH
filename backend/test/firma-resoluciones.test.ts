@@ -5,7 +5,7 @@ import { sql, type Kysely } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { hashContrasena } from '../src/auth/contrasenas.js';
-import { leerSesion } from '../src/auth/sesiones.js';
+import { cerrarSesion, leerSesion } from '../src/auth/sesiones.js';
 import { codigoEn, generarSecreto, guardarSecreto, pasoActual } from '../src/auth/totp.js';
 import { cargarConfigApi, type ConfigApi } from '../src/config/index.js';
 import { canonico } from '../src/cripto/canonico.js';
@@ -157,13 +157,17 @@ beforeAll(async () => {
         confirmacionTotp: true,
         cuerpo: z.strictObject({ id: z.uuid(), codigoTotp: z.string().max(32).optional() }),
         respuesta: z.object({ codigoCorto: z.string() }),
+        // Bloquea la solicitud antes de gastar el código y revisa que siga pendiente.
+        bloquear: async (req, trx) => {
+          const { rows } = await sql<{ estado: string }>`select estado from utoh.solicitudes_registro where id = ${req.body.id}::uuid for update`.execute(trx);
+          if (!rows[0]) throw new ErrorNegocio('No existe.', 404);
+          if (rows[0].estado !== 'pendiente') throw new ErrorNegocio('La solicitud ya no está pendiente.', 409);
+        },
         manejar: async (req, trx) => {
           const t = trx!;
-          const { rows } = await sql<{ estado: string; folio: string; empresa_id: string }>`select estado, folio, empresa_id
-            from utoh.solicitudes_registro where id = ${req.body.id}::uuid for update`.execute(t);
-          const s = rows[0];
-          if (!s) throw new ErrorNegocio('No existe.', 404);
-          if (s.estado !== 'pendiente') throw new ErrorNegocio('La solicitud ya no está pendiente.', 409);
+          const { rows } = await sql<{ folio: string; empresa_id: string }>`select folio, empresa_id
+            from utoh.solicitudes_registro where id = ${req.body.id}::uuid`.execute(t);
+          const s = rows[0]!;
           const { rows: u } = await sql<{ usuario: string }>`select usuario::text as usuario from utoh.usuarios where id = ${req.sesion!.usuarioId}::uuid`.execute(t);
           const r = await registrarResolucion(t, firmador, {
             tipoObjeto: 'registro',
@@ -179,6 +183,20 @@ beforeAll(async () => {
           });
           await sql`update utoh.solicitudes_registro set estado = 'aprobada', resuelta_por = ${req.sesion!.usuarioId}::uuid where id = ${req.body.id}::uuid`.execute(t);
           return { codigoCorto: r.codigoCorto };
+        },
+      });
+      // Firma que cierra la sesión antes de confirmar: la rotación posterior no encuentra el token.
+      ruta(a, {
+        metodo: 'POST',
+        url: '/prueba/firma-purga',
+        capacidad: 'decide',
+        apartado: () => '1',
+        confirmacionTotp: true,
+        cuerpo: z.strictObject({ codigoTotp: z.string().max(32).optional() }),
+        respuesta: z.object({ ok: z.boolean() }),
+        manejar: async (req) => {
+          await cerrarSesion(redis, req.tokenSesion!);
+          return { ok: true };
         },
       });
     },
@@ -295,5 +313,66 @@ describe('doble envío simultáneo', () => {
     }
     const rows = await cadenaRota();
     expect(rows).toEqual([]);
+  });
+});
+
+describe('primera firma con código en el cuerpo', () => {
+  it('dos envíos simultáneos con el mismo código válido: uno 200, otro 409, una fila y sin fallo en el límite', async () => {
+    const j = await crearJefe();
+    const sol = await solicitudPendiente();
+    const t1 = await entrarJefe(j);
+    desfase = 30_000;
+    try {
+      const c = codigo(j.secreto, 1);
+      const [a, b] = await Promise.all([post('/prueba/resolver', { id: sol.id, codigoTotp: c }, t1), post('/prueba/resolver', { id: sol.id, codigoTotp: c }, t1)]);
+      expect([a.statusCode, b.statusCode].sort()).toEqual([200, 409]);
+      const perdedora = a.statusCode === 409 ? a : b;
+      expect(perdedora.json()).toEqual({ error: 'La solicitud ya no está pendiente.' });
+      expect(await resolucionesDe(sol.id)).toHaveLength(1);
+      expect(await redis.exists('utoh:intentos:cuenta:totp:' + j.id)).toBe(0);
+    } finally {
+      desfase = 0;
+    }
+    expect(await cadenaRota()).toEqual([]);
+  });
+});
+
+describe('rotación tras confirmar', () => {
+  it('si el token ya no existe, la acción confirmada responde 200 sin rotar y borra la cookie', async () => {
+    const j = await crearJefe();
+    const t1 = await entrarJefe(j);
+    desfase = 30_000;
+    try {
+      const r = await post('/prueba/firma-purga', { codigoTotp: codigo(j.secreto, 1) }, t1);
+      expect(r.statusCode).toBe(200);
+      expect(r.json()).toEqual({ ok: true });
+      expect(r.cookies.find((c) => c.name === COOKIE)?.value ?? '').toBe('');
+    } finally {
+      desfase = 0;
+    }
+  });
+});
+
+describe('registro de rutas con confirmacionTotp', () => {
+  it('falla al registrar si el cuerpo no declara codigoTotp opcional', async () => {
+    await expect(crearServidor({
+      config,
+      db: dbComo('app'),
+      redis,
+      cifrador,
+      firmador,
+      registrarRutasExtra: (a) => {
+        ruta(a, {
+          metodo: 'POST',
+          url: '/prueba/mala',
+          capacidad: 'decide',
+          apartado: () => '1',
+          confirmacionTotp: true,
+          cuerpo: z.strictObject({ id: z.string() }),
+          respuesta: z.object({ ok: z.boolean() }),
+          manejar: () => Promise.resolve({ ok: true }),
+        });
+      },
+    })).rejects.toThrow(/codigoTotp/);
   });
 });

@@ -49,6 +49,13 @@ export interface DefRuta<
    * manejar recibe req.confirmadoMfaEn. Va después de can(): quien no tiene permiso no gasta código.
    */
   confirmacionTotp?: boolean;
+  /**
+   * Obligatorio en toda ruta de resolución real con confirmacionTotp (Tasks 9, 10 y 13). Corre
+   * antes de consumir el código TOTP: debe bloquear el objeto (select … for update) y lanzar 409
+   * 'La solicitud ya no está pendiente.' si ya no está pendiente. Así, un doble clic con el mismo
+   * código espera en la fila del objeto y recibe 409, sin gastar el código ni sumar un fallo.
+   */
+  bloquear?(req: Peticion<C, Q, P>, trx: Transaction<BD>): Promise<void>;
   /** Usar z.strictObject: un campo de más es 400. */
   cuerpo?: C;
   consulta?: Q;
@@ -145,6 +152,12 @@ export function ruta<
   P extends Esquema = undefined,
   R extends ZodType = ZodType,
 >(app: FastifyInstance, def: DefRuta<C, Q, P, R>): void {
+  if (def.confirmacionTotp) {
+    const campo = (def.cuerpo as { shape?: Record<string, ZodType | undefined> } | undefined)?.shape?.codigoTotp;
+    if (!campo?.safeParse(undefined).success) {
+      throw new Error(`La ruta ${def.metodo} ${def.url} usa confirmacionTotp: su cuerpo debe declarar codigoTotp como opcional.`);
+    }
+  }
   app.rutasDef.push(def);
   app.route({
     method: def.metodo,
@@ -178,6 +191,9 @@ export function ruta<
               }
             }
             if (def.confirmacionTotp) {
+              // El objeto se bloquea antes de gastar el código. Si manejar falla después, el
+              // rollback devuelve el código (se des-quema), lo cual es aceptable.
+              if (def.bloquear) await def.bloquear(peticion, trx);
               const ahora = relojDate().getTime();
               const codigo = (req.body as { codigoTotp?: string } | undefined)?.codigoTotp;
               if (codigo !== undefined) {
@@ -196,7 +212,8 @@ export function ruta<
       if (confirmacion.ventana) {
         const ventana = confirmacion.ventana;
         // Ya confirmada la transacción: la sesión estrena la ventana. Si el token viejo ya no existe
-        // (cierre o purga concurrente), la sesión no vale y se responde 401.
+        // (cierre o purga concurrente) la acción ya está confirmada: no se responde 401; se borra
+        // la cookie y se devuelve el resultado sin rotar.
         try {
           req.tokenSesion = await avanzarSesion(
             app.deps.redis,
@@ -204,11 +221,11 @@ export function ruta<
             { confirmadoMfaHasta: ventana.hasta, confirmadoMfaEn: ventana.en },
             () => relojDate().getTime(),
           );
+          fijarCookieSesion(reply, req.tokenSesion);
         } catch {
+          req.log.warn({ evento: 'rotacion_omitida', usuarioId: sesion?.usuarioId }, 'No se pudo rotar la sesión tras confirmar la firma');
           borrarCookieSesion(reply);
-          throw new ErrorNegocio(MENSAJE_SIN_SESION, 401);
         }
-        fijarCookieSesion(reply, req.tokenSesion);
       }
       const final = def.despues ? await def.despues(peticion, resultado, reply) : resultado;
       return def.respuesta.parse(final);
