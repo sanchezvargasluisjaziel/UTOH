@@ -1,0 +1,43 @@
+/** Error con un mensaje apto para mostrarse tal cual a quien llama (español, sin detalles internos). */
+export class ErrorNegocio extends Error {
+  readonly estado: number;
+
+  constructor(mensaje: string, estado = 400) {
+    super(mensaje);
+    this.name = 'ErrorNegocio';
+    this.estado = estado;
+  }
+}
+
+export const MENSAJE_INTERNO = 'Ocurrió un error. Intenta de nuevo.';
+export const MENSAJE_DATOS_INVALIDOS = 'Datos inválidos.';
+
+// Nombre de restricción (o índice único) → mensaje. Los mensajes de empresas y correo son los del
+// frontend (js/core/validators.js y js/services/requests.js). Las tasks siguientes agregan entradas.
+const MENSAJES_RESTRICCION = new Map<string, { mensaje: string; estado: number }>([
+  ['empresas_rtn_unico', { mensaje: 'Ya existe una empresa con ese RTN.', estado: 409 }],
+  ['empresas_nombre_unico', { mensaje: 'Ya existe una empresa con ese nombre.', estado: 409 }],
+  ['empresas_correo_unico', { mensaje: 'Ese correo ya está registrado en otra empresa.', estado: 409 }],
+  ['usuarios_usuario_unico', { mensaje: 'Ese usuario ya está registrado.', estado: 409 }],
+  ['usuarios_correo_unico', { mensaje: 'Ese correo ya está registrado.', estado: 409 }],
+  ['sustancias_nombre_unico', { mensaje: 'Ya existe una sustancia con ese nombre en el apartado.', estado: 409 }],
+  ['cuotas_unica', { mensaje: 'Ya existe una cuota para esa empresa, sustancia y año.', estado: 409 }],
+  ['asignaciones_unica', { mensaje: 'Esa sustancia ya está asignada a la empresa en ese apartado.', estado: 409 }],
+  ['solicitudes_registro_activa_unica', { mensaje: 'Ya hay una solicitud de registro vigente para ese apartado.', estado: 409 }],
+]);
+
+// 23505 unicidad, 23503 llave foránea, 23514 check.
+const CODIGOS_RESTRICCION = new Set(['23505', '23503', '23514']);
+
+/**
+ * Convierte una violación de restricción conocida en ErrorNegocio con su mensaje. Todo lo demás
+ * (restricciones sin mensaje, otros códigos, errores que no son de Postgres) se devuelve igual:
+ * sigue siendo un error interno y nunca se expone su texto.
+ */
+export function mapearErrorPg(error: unknown): unknown {
+  if (typeof error !== 'object' || error === null) return error;
+  const { code, constraint } = error as { code?: unknown; constraint?: unknown };
+  if (typeof code !== 'string' || typeof constraint !== 'string' || !CODIGOS_RESTRICCION.has(code)) return error;
+  const entrada = MENSAJES_RESTRICCION.get(constraint);
+  return entrada === undefined ? error : new ErrorNegocio(entrada.mensaje, entrada.estado);
+}

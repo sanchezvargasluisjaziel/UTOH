@@ -23,9 +23,9 @@ export default tseslint.config(
     files: ['src/**/*.ts'],
     rules: { 'no-console': 'error' },
   },
-  // Estos dos archivos son comandos de consola: su salida es la interfaz con quien los corre.
+  // Estos archivos son comandos de consola: su salida es la interfaz con quien los corre.
   {
-    files: ['src/db/migrar.ts', 'src/db/semillas/sembrar.ts'],
+    files: ['src/db/migrar.ts', 'src/db/semillas/sembrar.ts', 'src/servidor.ts'],
     rules: { 'no-console': 'off' },
   },
 );

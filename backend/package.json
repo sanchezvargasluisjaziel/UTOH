@@ -14,10 +14,16 @@
     "semillas:catalogo": "tsx src/db/semillas/sembrar.ts catalogo",
     "semillas:demo": "tsx src/db/semillas/sembrar.ts demo",
     "llaves:generar": "tsx scripts/generar-llaves.ts",
-    "seguridad": "node scripts/seguridad.mjs"
+    "seguridad": "node scripts/seguridad.mjs",
+    "iniciar": "tsx src/servidor.ts"
   },
   "dependencies": {
+    "@fastify/cookie": "11.1.5",
+    "@fastify/cors": "11.4.3",
+    "@fastify/helmet": "13.2.1",
     "@node-rs/argon2": "2.2.2",
+    "fastify": "5.12.8",
+    "ioredis": "6.1.1",
     "kysely": "0.29.9",
     "pg": "8.23.1",
     "zod": "4.6.7"
