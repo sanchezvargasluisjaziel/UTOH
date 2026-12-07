@@ -45,7 +45,7 @@ declare module 'fastify' {
 
 const LIMITE_CUERPO = 100 * 1024;
 
-const CAMPOS_REDACTADOS = ['contrasena', 'contrasenaActual', 'contrasenaNueva', 'codigoTotp', 'cookie', 'set-cookie', 'authorization', 'token'];
+const CAMPOS_REDACTADOS = ['contrasena', 'contrasenaActual', 'contrasenaNueva', 'codigoTotp', 'cookie', 'set-cookie', 'authorization', 'token', 'temporal'];
 
 function rutasRedaccion(): string[] {
   const rutas: string[] = [];

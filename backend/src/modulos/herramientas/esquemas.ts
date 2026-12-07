@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { cuerpoCodigoOpcional } from '../../auth/esquemas.js';
 
 export const paramsUsuario = z.object({ id: z.uuid() });
 
@@ -12,6 +13,8 @@ const problema = z.object({
 export const respuestaVerificacion = z.object({
   tablas: z.array(z.object({ tabla: z.enum(['bitacora', 'resoluciones', 'bajas']), problemas: z.array(problema) })),
 });
+
+export const cuerpoRestablecer = cuerpoCodigoOpcional;
 
 export const respuestaTemporal = z.object({ temporal: z.string() });
 

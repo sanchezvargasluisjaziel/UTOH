@@ -3,8 +3,8 @@ import type { Transaction } from 'kysely';
 import { cerrarSesionesConReintento, type Sesion } from '../../auth/sesiones.js';
 import type { BD } from '../../db/tipos.js';
 import { ruta } from '../../http/ruta.js';
-import { paramsUsuario, respuestaOk, respuestaTemporal, respuestaVerificacion } from './esquemas.js';
-import { restablecerContrasena, restablecerTotp, verificarCadenas, type Actor } from './servicio.js';
+import { cuerpoRestablecer, paramsUsuario, respuestaOk, respuestaTemporal, respuestaVerificacion } from './esquemas.js';
+import { restablecerContrasena, objetivoPermitido, restablecerTotp, verificarCadenas, type Actor } from './servicio.js';
 
 export function registrarRutasHerramientas(app: FastifyInstance): void {
   const { redis } = app.deps;
@@ -35,10 +35,18 @@ export function registrarRutasHerramientas(app: FastifyInstance): void {
     metodo: 'POST',
     url: '/herramientas/usuarios/:id/restablecer-contrasena',
     capacidad: 'sesion',
+    confirmacionTotp: true,
+    cuerpo: cuerpoRestablecer,
     params: paramsUsuario,
+    // La matriz y el bloqueo del objetivo van antes de gastar el código: un restablecimiento
+    // prohibido o a un usuario inexistente nunca quema un código.
+    bloquear: async (req, trx) => {
+      await objetivoPermitido(trx, actor(req.sesion as Sesion), req.params.id);
+    },
     respuesta: respuestaTemporal,
     manejar: (req, trx) => restablecerContrasena(trx as Transaction<BD>, actor(req.sesion as Sesion), req.params.id, req.id),
-    despues: async (req, resultado) => {
+    despues: async (req, resultado, reply) => {
+      reply.header('cache-control', 'no-store');
       const r = resultado as { temporal: string; usuarioId: string };
       await cerrarSesiones(req, r.usuarioId);
       return { temporal: r.temporal };
@@ -49,7 +57,14 @@ export function registrarRutasHerramientas(app: FastifyInstance): void {
     metodo: 'POST',
     url: '/herramientas/usuarios/:id/restablecer-totp',
     capacidad: 'sesion',
+    confirmacionTotp: true,
+    cuerpo: cuerpoRestablecer,
     params: paramsUsuario,
+    // La matriz y el bloqueo del objetivo van antes de gastar el código: un restablecimiento
+    // prohibido o a un usuario inexistente nunca quema un código.
+    bloquear: async (req, trx) => {
+      await objetivoPermitido(trx, actor(req.sesion as Sesion), req.params.id);
+    },
     respuesta: respuestaOk,
     manejar: (req, trx) => restablecerTotp(trx as Transaction<BD>, actor(req.sesion as Sesion), req.params.id, req.id),
     despues: async (req, resultado) => {

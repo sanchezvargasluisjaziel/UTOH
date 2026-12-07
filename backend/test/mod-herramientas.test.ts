@@ -21,9 +21,17 @@ afterAll(async () => {
 
 type Rol = 'jefe' | 'admin1' | 'admin2' | 'admin3' | 'ing' | 'empresa';
 
-async function nuevo(rol: Rol): Promise<{ u: Usuario; token: string }> {
+const CONFIRMAR = 'Confirma la firma con tu código del segundo factor.';
+const CODIGO_MAL = 'Código incorrecto.';
+
+/** Con confirmado, el personal abre la ventana de 5 minutos (/auth/confirmar) y su token ya es el rotado. */
+async function nuevo(rol: Rol, confirmado = true): Promise<{ u: Usuario; token: string }> {
   const u = rol === 'empresa' ? await env.empresaActiva() : await env.crearUsuario(rol);
-  return { u, token: await env.entrar(u) };
+  const token = await env.entrar(u);
+  if (!confirmado || !u.secreto) return { u, token };
+  const r = await env.conReloj(() => env.post('/auth/confirmar', { codigoTotp: env.codigo(u) }, token));
+  expect(r.statusCode).toBe(200);
+  return { u, token: r.cookies.find((c) => c.name === COOKIE)!.value };
 }
 
 const restablecerContrasena = (id: string, token: string) => env.post(`/herramientas/usuarios/${id}/restablecer-contrasena`, {}, token);
@@ -81,6 +89,70 @@ describe('POST /herramientas/usuarios/:id/restablecer-contrasena: matriz del spe
     const r = await restablecerContrasena(randomUUID(), token);
     expect(r.statusCode).toBe(404);
     expect(r.body).toContain(NO_ENCONTRADO);
+  });
+});
+
+describe('confirmación con el segundo factor en los restablecimientos', () => {
+  it('sin código y sin ventana: 403 y no cambia nada', async () => {
+    const ing = await nuevo('ing', false);
+    const { u: admin } = await nuevo('admin1');
+    const antes = await filaDe(admin.id);
+    for (const ruta of ['restablecer-contrasena', 'restablecer-totp']) {
+      const r = await env.post(`/herramientas/usuarios/${admin.id}/${ruta}`, {}, ing.token);
+      expect(r.statusCode).toBe(403);
+      expect(r.json()).toEqual({ error: CONFIRMAR });
+    }
+    expect(await filaDe(admin.id)).toEqual(antes);
+    expect(await tieneTotp(admin.id)).toBe(true);
+  });
+
+  it('con un código incorrecto: 400 y no cambia nada', async () => {
+    const ing = await nuevo('ing', false);
+    const { u: admin } = await nuevo('admin2');
+    const antes = await filaDe(admin.id);
+    const r = await env.post(`/herramientas/usuarios/${admin.id}/restablecer-contrasena`, { codigoTotp: '000000' }, ing.token);
+    expect(r.statusCode).toBe(400);
+    expect(r.json()).toEqual({ error: CODIGO_MAL });
+    expect(await filaDe(admin.id)).toEqual(antes);
+  });
+
+  it('con un código válido restablece, abre la ventana y la respuesta no se guarda en caché', async () => {
+    const ing = await nuevo('ing', false);
+    const admin = await nuevo('admin3');
+    const r = await env.conReloj(() => env.post(`/herramientas/usuarios/${admin.u.id}/restablecer-contrasena`, { codigoTotp: env.codigo(ing.u) }, ing.token));
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['cache-control']).toBe('no-store');
+    const rotado = r.cookies.find((c) => c.name === COOKIE)!.value;
+    // La ventana quedó abierta en la sesión rotada: el siguiente restablecimiento no pide código.
+    const otro = await nuevo('admin1');
+    expect((await restablecerTotp(otro.u.id, rotado)).statusCode).toBe(200);
+  });
+
+  it('un restablecimiento prohibido con un código válido da 403 y no gasta el código', async () => {
+    const ing = await nuevo('ing', false);
+    const jefe = await nuevo('jefe');
+    const admin = await nuevo('admin1');
+    const codigo = env.codigo(ing.u);
+    const prohibido = await env.conReloj(() => env.post(`/herramientas/usuarios/${jefe.u.id}/restablecer-totp`, { codigoTotp: codigo }, ing.token));
+    expect(prohibido.statusCode).toBe(403);
+    expect(prohibido.json()).toEqual({ error: NO_PERMISO });
+    // El mismo código sigue sirviendo.
+    const ok = await env.conReloj(() => env.post(`/herramientas/usuarios/${admin.u.id}/restablecer-totp`, { codigoTotp: codigo }, ing.token));
+    expect(ok.statusCode).toBe(200);
+    expect(await tieneTotp(admin.u.id)).toBe(false);
+    // Un usuario inexistente tampoco gasta código.
+    const otro = await nuevo('ing', false);
+    const codigo2 = env.codigo(otro.u);
+    const nada = await env.conReloj(() => env.post(`/herramientas/usuarios/${randomUUID()}/restablecer-totp`, { codigoTotp: codigo2 }, otro.token));
+    expect(nada.statusCode).toBe(404);
+    const admin2 = await nuevo('admin2');
+    expect((await env.conReloj(() => env.post(`/herramientas/usuarios/${admin2.u.id}/restablecer-totp`, { codigoTotp: codigo2 }, otro.token))).statusCode).toBe(200);
+  });
+
+  it('un campo de más en el cuerpo es 400', async () => {
+    const ing = await nuevo('ing');
+    const { u } = await nuevo('admin1');
+    expect((await env.post(`/herramientas/usuarios/${u.id}/restablecer-totp`, { otro: 1 }, ing.token)).statusCode).toBe(400);
   });
 });
 

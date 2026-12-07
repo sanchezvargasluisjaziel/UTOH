@@ -48,7 +48,7 @@ interface Objetivo {
 }
 
 /** Aplica la matriz del spec §7 y bloquea la fila del usuario. 403 si no puede, 404 si no existe. */
-async function objetivoPermitido(trx: Transaction<BD>, actor: Actor, id: string): Promise<Objetivo> {
+export async function objetivoPermitido(trx: Transaction<BD>, actor: Actor, id: string): Promise<Objetivo> {
   const permitidos = PUEDE_RESTABLECER.get(actor.rol);
   // Un rol sin facultad ni siquiera ve usuarios ajenos: se rechaza antes de buscar.
   if (permitidos === undefined) throw new ErrorNegocio(MENSAJE_SIN_PERMISO, 403);
