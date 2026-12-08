@@ -40,11 +40,14 @@
     function despachar(evento, atributo, selector) {
         const origen = evento.target;
         if (!origen || typeof origen.closest !== 'function') return;
-        let el = origen.closest(selector);
-        while (el) {
-            if (!(evento.type === 'click' && el.disabled)) ejecutar(el, atributo, evento);
-            el = el.parentElement ? el.parentElement.closest(selector) : null;
+        // Un clic sobre un control deshabilitado (o dentro de uno) no llega a ninguna acción, como en el navegador.
+        if (evento.type === 'click' && origen.closest(':disabled')) return;
+        // Se reúne la lista antes de ejecutar: una acción que vuelve a dibujar no corta a las de los ancestros.
+        const elementos = [];
+        for (let el = origen.closest(selector); el; el = el.parentElement ? el.parentElement.closest(selector) : null) {
+            elementos.push(el);
         }
+        elementos.forEach(el => ejecutar(el, atributo, evento));
     }
 
     document.addEventListener('click', e => despachar(e, 'data-accion', '[data-accion]'));
@@ -61,7 +64,13 @@
 
     // Registra acciones que solo llaman a la función global del mismo nombre, sin argumentos.
     window.registrarAccionesSimples = function (nombres) {
-        nombres.forEach(nombre => window.registrarAccion(nombre, () => window[nombre]()));
+        nombres.forEach(nombre => window.registrarAccion(nombre, () => {
+            if (typeof window[nombre] !== 'function') {
+                console.error('La función de la acción no existe: ' + nombre);
+                return;
+            }
+            window[nombre]();
+        }));
     };
 
     // Acciones de uso general (barra lateral, selector móvil y otros).

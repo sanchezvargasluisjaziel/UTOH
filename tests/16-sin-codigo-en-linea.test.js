@@ -32,6 +32,12 @@ test('no hay manejadores on*= en línea en el HTML ni en las plantillas', () => 
     assert.deepEqual(coincidencias(TODOS, /\son[a-z]+\s*=\s*["'`\\]/i), []);
 });
 
+const REGEX_SIN_COMILLAS = /<[a-z][^>]*\son[a-z]+\s*=\s*[^\s"'`>]/i;
+
+test('no hay manejadores on*= sin comillas dentro de una etiqueta', () => {
+    assert.deepEqual(coincidencias(TODOS, REGEX_SIN_COMILLAS), []);
+});
+
 test('no hay atributos style= en línea en el HTML ni en las plantillas', () => {
     assert.deepEqual(coincidencias(TODOS, /\sstyle\s*=\s*["'`\\]/i), []);
 });

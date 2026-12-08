@@ -7,11 +7,6 @@ window.escapeHtml = function(value) {
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 };
 
-// Valor de texto seguro para usarlo dentro de un atributo HTML entre comillas dobles.
-window.jsArg = function(value) {
-    return window.escapeHtml(JSON.stringify(String(value === null || value === undefined ? '' : value)));
-};
-
 // Normaliza un RTN para compararlo: solo dígitos (se quitan espacios y guiones).
 window.normalizeRTN = function(rtn) {
     return String(rtn === null || rtn === undefined ? '' : rtn).replace(/[\s-]/g, '');

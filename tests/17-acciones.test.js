@@ -108,9 +108,13 @@ function archivosJs(dir) {
     return salida;
 }
 
+const REGEX_SIMPLES = /registrarAccionesSimples\(\[([^\]]*)\]/g;
+const scriptsDe = html => [...html.matchAll(/<script\b[^>]*\bsrc="([^"?]+)/g)]
+    .map(m => m[1]).filter(s => !s.startsWith('vendor/'));
+
 test('index.html con todos sus scripts: cada acción usada tiene una acción registrada', () => {
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-    const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"?]+)/g)].map(m => m[1]).filter(s => !s.startsWith('vendor/'));
+    const scripts = scriptsDe(html);
     const { window } = cargarConDom(html, scripts);
     const registradas = new Set(window.accionesRegistradas());
     window.close(); // app.js programa un intervalo; se cancela para que el proceso termine
@@ -125,4 +129,80 @@ test('index.html con todos sus scripts: cada acción usada tiene una acción reg
     assert.ok(usadas.size > 0);
     const faltan = [...usadas].filter(n => !registradas.has(n));
     assert.deepEqual(faltan, []);
+});
+
+test('verificar.html con sus scripts carga sin errores', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'verificar.html'), 'utf8');
+    const scripts = scriptsDe(html);
+    assert.ok(scripts.includes('js/core/acciones.js'));
+    const errores = [];
+    const original = console.error;
+    console.error = (...a) => errores.push(a);
+    let window;
+    try {
+        ({ window } = cargarConDom(html, scripts, { url: 'http://localhost/verificar.html' }));
+    } finally {
+        console.error = original;
+    }
+    window.close();
+    assert.deepEqual(errores, []);
+});
+
+test('cada función de registrarAccionesSimples existe en el window cargado', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const scripts = scriptsDe(html);
+    const { window } = cargarConDom(html, scripts);
+    const nombres = new Set();
+    for (const f of archivosJs(path.join(ROOT, 'js'))) {
+        for (const m of fs.readFileSync(f, 'utf8').matchAll(REGEX_SIMPLES)) {
+            m[1].split(',').map(s => s.trim().replace(/['"]/g, '')).filter(Boolean).forEach(n => nombres.add(n));
+        }
+    }
+    assert.ok(nombres.size > 0);
+    const faltan = [...nombres].filter(n => typeof window[n] !== 'function');
+    window.close();
+    assert.deepEqual(faltan, []);
+});
+
+test('las acciones dinámicas de Herramientas están registradas', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const scripts = scriptsDe(html);
+    const { window } = cargarConDom(html, scripts);
+    window.can = () => true;
+    window.currentUser = () => ({ role: 'ing', username: 'x' });
+    window.localStorage.setItem(window.LEGACY_STORAGE_KEY, '{}');
+    const salida = window.renderTools();
+    const registradas = new Set(window.accionesRegistradas());
+    const usadas = [...salida.matchAll(/data-accion="([^"]+)"/g)].map(m => m[1]);
+    window.close();
+    assert.ok(usadas.length >= 5, 'se esperaban 5 botones en Herramientas');
+    assert.deepEqual(usadas.filter(n => !registradas.has(n)), []);
+});
+
+test('registrarAccionesSimples avisa si la función no existe al hacer clic', () => {
+    const { window, document } = cargar('<button id="b" data-accion="fantasma">Ir</button>');
+    window.registrarAccionesSimples(['fantasma']);
+    const mensajes = [];
+    const original = window.console.error;
+    window.console.error = (...a) => mensajes.push(a[0]);
+    try { document.getElementById('b').click(); } finally { window.console.error = original; }
+    assert.deepEqual(mensajes, ['La función de la acción no existe: fantasma']);
+});
+
+test('un clic en un control deshabilitado no dispara acciones de los ancestros', () => {
+    const { window, document } = cargar('<div data-accion="afuera"><button id="b" data-accion="x" disabled>Ir</button></div>');
+    const llamadas = [];
+    window.registrarAccion('x', () => llamadas.push('x'));
+    window.registrarAccion('afuera', () => llamadas.push('afuera'));
+    document.getElementById('b').dispatchEvent(evento(window, 'click'));
+    assert.deepEqual(llamadas, []);
+});
+
+test('una acción interna que vuelve a dibujar no corta las de los ancestros', () => {
+    const { window, document } = cargar('<div id="d" data-accion="afuera"><button id="b" data-accion="x">Ir</button></div>');
+    const llamadas = [];
+    window.registrarAccion('x', () => { llamadas.push('x'); document.getElementById('d').innerHTML = ''; });
+    window.registrarAccion('afuera', () => llamadas.push('afuera'));
+    document.getElementById('b').click();
+    assert.deepEqual(llamadas, ['x', 'afuera']);
 });
