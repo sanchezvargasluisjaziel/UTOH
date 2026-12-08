@@ -12,6 +12,7 @@ import { claveUsuario, crearSesion, hashToken, leerSesion } from '../src/auth/se
 import { huellaCredencial } from '../src/auth/rutas.js';
 import { codigoEn, generarSecreto, guardarSecreto, pasoActual } from '../src/auth/totp.js';
 import { cargarConfigApi, type ConfigApi } from '../src/config/index.js';
+import { LLAVE_DATOS_PRUEBAS } from './llave.js';
 import { crearCifrador, type Cifrador } from '../src/cripto/cifrado.js';
 import { conContexto } from '../src/db/contexto.js';
 import type { BD } from '../src/db/tipos.js';
@@ -123,7 +124,7 @@ beforeAll(async () => {
   config = cargarConfigApi({ ...process.env, ENTORNO: 'pruebas', DATABASE_URL_APP: urlPruebas('app'), ORIGENES_PERMITIDOS: ORIGEN });
   redis = crearRedis(config.redisUrl);
   dueno = dbComo('dueno');
-  cifrador = crearCifrador(randomBytes(32));
+  cifrador = crearCifrador(LLAVE_DATOS_PRUEBAS);
   const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   app = await crearServidor({
     config,

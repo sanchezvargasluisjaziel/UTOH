@@ -1,4 +1,4 @@
-import { generateKeyPairSync, randomBytes, randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Redis } from 'ioredis';
 import { sql } from 'kysely';
@@ -18,6 +18,7 @@ import {
 } from '../src/auth/sesiones.js';
 import { conContexto } from '../src/db/contexto.js';
 import { cargarConfigApi } from '../src/config/index.js';
+import { LLAVE_DATOS_PRUEBAS } from './llave.js';
 import { crearCifrador } from '../src/cripto/cifrado.js';
 import { fijarCookieSesion } from '../src/http/cookie.js';
 import { ruta } from '../src/http/ruta.js';
@@ -72,7 +73,7 @@ beforeAll(async () => {
     config,
     db: dbComo('app'),
     redis,
-    cifrador: crearCifrador(randomBytes(32)),
+    cifrador: crearCifrador(LLAVE_DATOS_PRUEBAS),
     firmador: crearFirmadorLocal(privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()),
     registrarRutasExtra: (a) => {
       ruta(a, {

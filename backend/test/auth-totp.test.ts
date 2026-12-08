@@ -1,7 +1,7 @@
-import { randomBytes } from 'node:crypto';
 import { sql } from 'kysely';
 import { afterAll, describe, expect, it } from 'vitest';
 import { codigoEn, generarSecreto, guardarSecreto, pasoActual, uriOtpauth, verificarYMarcar } from '../src/auth/totp.js';
+import { LLAVE_DATOS_PRUEBAS } from './llave.js';
 import { crearCifrador } from '../src/cripto/cifrado.js';
 import { cerrarTodas } from './ayuda.js';
 import { enTx, usuario } from './ayuda-bd.js';
@@ -9,7 +9,7 @@ import { enTx, usuario } from './ayuda-bd.js';
 afterAll(cerrarTodas);
 
 const RFC = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'; // ASCII 12345678901234567890
-const cifrador = crearCifrador(randomBytes(32));
+const cifrador = crearCifrador(LLAVE_DATOS_PRUEBAS);
 const PASO = 30_000;
 
 describe('TOTP: primitivas', () => {

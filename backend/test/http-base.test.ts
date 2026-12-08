@@ -7,6 +7,7 @@ import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { cargarConfigApi, type ConfigApi } from '../src/config/index.js';
+import { LLAVE_DATOS_PRUEBAS } from './llave.js';
 import { crearCifrador } from '../src/cripto/cifrado.js';
 import { crearDb } from '../src/db/conexion.js';
 import { crearFirmadorLocal } from '../src/firma/local.js';
@@ -42,7 +43,7 @@ beforeAll(async () => {
     config,
     db: dbComo('app'),
     redis,
-    cifrador: crearCifrador(randomBytes(32)),
+    cifrador: crearCifrador(LLAVE_DATOS_PRUEBAS),
     firmador: crearFirmadorLocal(privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()),
     flujoLog,
     registrarRutasExtra: (a) => {

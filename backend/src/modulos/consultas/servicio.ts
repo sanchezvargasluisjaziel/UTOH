@@ -2,7 +2,7 @@ import { sql, type RawBuilder, type Transaction } from 'kysely';
 import type { Cifrador } from '../../cripto/cifrado.js';
 import type { Apartado, BD, RolUsuario } from '../../db/tipos.js';
 import { ErrorNegocio } from '../../http/errores.js';
-import { etiquetaApartado } from '../comun.js';
+import { etiquetaApartado, type RegistroAdvertencias } from '../comun.js';
 import type { ConsultaBitacora, RespuestaBitacora, RespuestaHistorial, TipoExportacion } from './esquemas.js';
 import type { Hoja } from './excel.js';
 
@@ -206,7 +206,7 @@ async function hojaImportaciones(trx: Transaction<BD>, apartado: Apartado): Prom
 
 const NO_DESCIFRABLE = '[No se pudo descifrar]';
 
-async function hojaEmpresas(trx: Transaction<BD>, cifrador: Cifrador, quien: QuienExporta): Promise<Hoja> {
+async function hojaEmpresas(trx: Transaction<BD>, cifrador: Cifrador, quien: QuienExporta, log?: RegistroAdvertencias): Promise<Hoja> {
   const { rows } = await sql<{
     id: string; nombre: string; rtn: string; correo: string | null; estado: string; baja_motivo: string | null; alta: string;
     representante_cifrado: string | null; telefono_cifrado: string | null; direccion_cifrado: string | null;
@@ -222,6 +222,7 @@ async function hojaEmpresas(trx: Transaction<BD>, cifrador: Cifrador, quien: Qui
     try {
       return cifrador.descifrar(cifrado, `empresas.${campo}.${id}`);
     } catch {
+      log?.warn({ evento: 'descifrado_fallido', empresaId: id, campo }, 'No se pudo descifrar un dato de la empresa al exportar');
       return NO_DESCIFRABLE;
     }
   };
@@ -298,9 +299,9 @@ async function hojaHistorial(trx: Transaction<BD>): Promise<Hoja> {
   };
 }
 
-async function hojaDe(trx: Transaction<BD>, cifrador: Cifrador, quien: QuienExporta, tipo: Exclude<TipoExportacion, 'respaldo'>): Promise<Hoja> {
+async function hojaDe(trx: Transaction<BD>, cifrador: Cifrador, quien: QuienExporta, tipo: Exclude<TipoExportacion, 'respaldo'>, log?: RegistroAdvertencias): Promise<Hoja> {
   switch (tipo) {
-    case 'empresas': return hojaEmpresas(trx, cifrador, quien);
+    case 'empresas': return hojaEmpresas(trx, cifrador, quien, log);
     case 'solicitudes-registro': return hojaSolicitudes(trx);
     case 'cuotas': return hojaCuotas(trx);
     case 'importaciones-1': return hojaImportaciones(trx, '1');
@@ -316,11 +317,11 @@ async function hojaDe(trx: Transaction<BD>, cifrador: Cifrador, quien: QuienExpo
  * misma visibilidad que los GET). 'respaldo' junta las que su rol puede ver; un tipo suelto fuera
  * de su alcance es 403.
  */
-export async function hojasDeExportacion(trx: Transaction<BD>, cifrador: Cifrador, quien: QuienExporta, tipo: TipoExportacion): Promise<Hoja[]> {
+export async function hojasDeExportacion(trx: Transaction<BD>, cifrador: Cifrador, quien: QuienExporta, tipo: TipoExportacion, log?: RegistroAdvertencias): Promise<Hoja[]> {
   if (tipo !== 'respaldo' && !tipoPermitido(quien.rol, tipo)) throw new ErrorNegocio(MENSAJE_SIN_PERMISO, 403);
   const tipos = tipo === 'respaldo' ? ORDEN.filter((t) => tipoPermitido(quien.rol, t)) : [tipo];
   const hojas: Hoja[] = [];
-  for (const t of tipos) hojas.push(await hojaDe(trx, cifrador, quien, t));
+  for (const t of tipos) hojas.push(await hojaDe(trx, cifrador, quien, t, log));
   return hojas;
 }
 

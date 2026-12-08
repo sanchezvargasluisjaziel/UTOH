@@ -5,7 +5,7 @@ import type { Firmador } from '../../firma/firmador.js';
 import { registrarResolucion } from '../../firma/resoluciones.js';
 import { ErrorNegocio } from '../../http/errores.js';
 import { can, type Capacidad } from '../../politicas/can.js';
-import { bitacora, etiquetaApartado, type ActorBitacora } from '../comun.js';
+import { bitacora, etiquetaApartado, type ActorBitacora, type RegistroAdvertencias } from '../comun.js';
 import { conflicto, fmtNum, invalido } from '../importaciones/validacion.js';
 import { formatearRtn, normalizarRtn, recalcularEmpresa, REGEX_CORREO } from '../registro/servicio.js';
 import type { CuerpoCambioEmpresa, RespuestaBaja, RespuestaEmpresa } from './esquemas.js';
@@ -49,13 +49,21 @@ export interface QuienLee {
 
 /**
  * Representante, teléfono y dirección solo se descifran para el jefe y para la propia empresa
- * (decisión del plan); admins e ing reciben null. Un dato que no se puede descifrar es un error
- * interno: la salida nunca lleva el texto cifrado.
+ * (decisión del plan); admins e ing reciben null. Un dato que no se puede descifrar sale null
+ * (y se registra una advertencia): la salida nunca lleva el texto cifrado.
  */
-function aSalida(f: FilaEmpresa, cifrador: Cifrador, quien: QuienLee): RespuestaEmpresa {
+function aSalida(f: FilaEmpresa, cifrador: Cifrador, quien: QuienLee, log?: RegistroAdvertencias): RespuestaEmpresa {
   const veDatos = quien.rol === 'jefe' || (quien.rol === 'empresa' && quien.empresaId === f.id);
-  const claro = (cifrado: string | null, campo: string): string | null =>
-    veDatos && cifrado !== null ? cifrador.descifrar(cifrado, `empresas.${campo}.${f.id}`) : null;
+  const claro = (cifrado: string | null, campo: string): string | null => {
+    if (!veDatos || cifrado === null) return null;
+    try {
+      return cifrador.descifrar(cifrado, `empresas.${campo}.${f.id}`);
+    } catch {
+      // Una fila dañada no tira todo el listado: ese campo sale null y se avisa sin el valor.
+      log?.warn({ evento: 'descifrado_fallido', empresaId: f.id, campo }, 'No se pudo descifrar un dato de la empresa');
+      return null;
+    }
+  };
   return {
     id: f.id,
     nombre: f.nombre,
@@ -72,9 +80,9 @@ function aSalida(f: FilaEmpresa, cifrador: Cifrador, quien: QuienLee): Respuesta
   };
 }
 
-async function empresaPorId(trx: Transaction<BD>, cifrador: Cifrador, quien: QuienLee, id: string): Promise<RespuestaEmpresa> {
+async function empresaPorId(trx: Transaction<BD>, cifrador: Cifrador, quien: QuienLee, id: string, log?: RegistroAdvertencias): Promise<RespuestaEmpresa> {
   const { rows } = await sql<FilaEmpresa>`select ${COLUMNAS} from utoh.empresas where id = ${id}::uuid`.execute(trx);
-  return aSalida(rows[0] as FilaEmpresa, cifrador, quien);
+  return aSalida(rows[0] as FilaEmpresa, cifrador, quien, log);
 }
 
 export interface FiltroEmpresas {
@@ -84,11 +92,11 @@ export interface FiltroEmpresas {
 }
 
 /** Lo que la seguridad por fila deje ver a quien llama (la empresa, solo la suya). */
-export async function listarEmpresas(trx: Transaction<BD>, cifrador: Cifrador, quien: QuienLee, f: FiltroEmpresas): Promise<RespuestaEmpresa[]> {
+export async function listarEmpresas(trx: Transaction<BD>, cifrador: Cifrador, quien: QuienLee, f: FiltroEmpresas, log?: RegistroAdvertencias): Promise<RespuestaEmpresa[]> {
   const porEstado = f.estado ? sql`and estado = ${f.estado}` : sql``;
   const { rows } = await sql<FilaEmpresa>`select ${COLUMNAS} from utoh.empresas where true ${porEstado}
     order by lower(nombre), id limit ${f.limite} offset ${f.desplazamiento}`.execute(trx);
-  return rows.map((r) => aSalida(r, cifrador, quien));
+  return rows.map((r) => aSalida(r, cifrador, quien, log));
 }
 
 // ─── Edición (updateCompany, db.js:263-300, y validateCompanyData, validators.js:30-53) ─────
@@ -107,6 +115,7 @@ export async function cambiarEmpresa(
   id: string,
   c: CuerpoCambioEmpresa,
   idPeticion: string,
+  log?: RegistroAdvertencias,
 ): Promise<RespuestaEmpresa> {
   const { rows: filas } = await sql<{ nombre: string; rtn: string; correo: string | null }>`select nombre, rtn, correo::text as correo
     from utoh.empresas where id = ${id}::uuid for no key update`.execute(trx);
@@ -160,7 +169,7 @@ export async function cambiarEmpresa(
   }
   const renombrada = actual.nombre !== nombre ? `Cambió el nombre de "${actual.nombre}" a "${nombre}". ` : '';
   await bitacora(trx, actor, 'edicion', id, null, `${renombrada}Editó empresa "${nombre}" (RTN ${rtn})`, { empresa: id }, idPeticion);
-  return empresaPorId(trx, cifrador, { rol: 'jefe', empresaId: null }, id);
+  return empresaPorId(trx, cifrador, { rol: 'jefe', empresaId: null }, id, log);
 }
 
 // ─── Bajas y reactivaciones (deactivateEntity y reactivateEntity, db.js:147-253) ────────────

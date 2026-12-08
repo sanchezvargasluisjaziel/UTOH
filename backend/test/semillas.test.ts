@@ -1,8 +1,8 @@
-import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { sql } from 'kysely';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { LLAVE_DATOS_PRUEBAS } from './llave.js';
 import { crearCifrador } from '../src/cripto/cifrado.js';
 import { conContexto, type Contexto } from '../src/db/contexto.js';
 import { sembrarCatalogo, sembrarDemo } from '../src/db/semillas/sembrar.js';
@@ -22,7 +22,7 @@ const catalogo = JSON.parse(readFileSync(new URL('../src/db/semillas/catalogo.js
 // y no contaminan a utoh_pruebas, que comparten las demás pruebas.
 const BASE_SEMILLAS = 'utoh_semillas';
 let db: Kysely<BD>;
-const cifrador = crearCifrador(randomBytes(32));
+const cifrador = crearCifrador(LLAVE_DATOS_PRUEBAS);
 
 async function contar(tabla: string): Promise<number> {
   const { rows } = await conContexto(db, SISTEMA, (trx) => sql<{ n: string }>`select count(*)::text as n from ${sql.table(`utoh.${tabla}`)}`.execute(trx));

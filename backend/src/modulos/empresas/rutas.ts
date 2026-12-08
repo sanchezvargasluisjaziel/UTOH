@@ -29,7 +29,7 @@ export function registrarRutasEmpresas(app: FastifyInstance): void {
     respuesta: respuestaListaEmpresas,
     manejar: (req, trx) => {
       const s = req.sesion as Sesion;
-      return listarEmpresas(trx as Transaction<BD>, cifrador, { rol: s.rol, empresaId: s.empresaId }, req.query);
+      return listarEmpresas(trx as Transaction<BD>, cifrador, { rol: s.rol, empresaId: s.empresaId }, req.query, req.log);
     },
   });
 
@@ -41,7 +41,7 @@ export function registrarRutasEmpresas(app: FastifyInstance): void {
     params: paramsEmpresa,
     cuerpo: cuerpoCambioEmpresa,
     respuesta: respuestaEmpresa,
-    manejar: (req, trx) => cambiarEmpresa(trx as Transaction<BD>, cifrador, actor(req.sesion as Sesion), req.params.id, req.body, req.id),
+    manejar: (req, trx) => cambiarEmpresa(trx as Transaction<BD>, cifrador, actor(req.sesion as Sesion), req.params.id, req.body, req.id, req.log),
   });
 
   // POST /bajas y POST /reactivaciones comparten ruta para los cuatro tipos, pero solo la empresa

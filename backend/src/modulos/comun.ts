@@ -30,3 +30,8 @@ export async function bitacora(
   await sql`insert into utoh.bitacora (usuario_id, empresa_id, apartado, tipo, accion, detalle, id_peticion)
     values (${actor.usuarioId}::uuid, ${empresaId}::uuid, ${apartado}, ${tipo}, ${accion}, ${JSON.stringify(detalle)}::jsonb, ${idPeticion})`.execute(trx);
 }
+
+/** Lo único que necesitan los servicios del registro de la petición (req.log lo cumple). */
+export interface RegistroAdvertencias {
+  warn(objeto: Record<string, unknown>, mensaje: string): void;
+}

@@ -151,15 +151,22 @@ describe('GET /exportar/:tipo', () => {
       });
       return valor;
     };
-    try {
-      expect(await buscar(await personal('jefe'))).toBe(rep);
-      expect(await buscar(await personal('admin1'))).toBe('');
-    } finally {
-      // El cifrador de este archivo es aleatorio: el dato no debe quedar para otras pruebas que descifran empresas.
-      await env.consulta(sql`update utoh.empresas set representante_cifrado = null where id = ${e.id}::uuid`);
+    expect(await buscar(await personal('jefe'))).toBe(rep);
+    expect(await buscar(await personal('admin1'))).toBe('');
+    // Ninguna celda del respaldo del ing lleva texto cifrado: se leen con exceljs, no en el binario comprimido.
+    const cifrado = (await env.consulta<{ c: string }>(sql`select representante_cifrado as c from utoh.empresas where id = ${e.id}::uuid`))[0]!.c;
+    const wb = await libro(await env.get('/exportar/respaldo', await personal('ing')));
+    let celdas = 0;
+    for (const hoja of wb.worksheets) {
+      hoja.eachRow((fila) =>
+        fila.eachCell((celda) => {
+          celdas += 1;
+          expect(celda.text).not.toContain(cifrado);
+          expect(celda.text).not.toMatch(/^v1\./);
+        }),
+      );
     }
-    const res = await env.get('/exportar/respaldo', await personal('ing'));
-    expect(res.rawPayload.includes(Buffer.from('v1.'))).toBe(false);
+    expect(celdas).toBeGreaterThan(0);
   });
 
   it('el admin solo exporta lo de su apartado', async () => {

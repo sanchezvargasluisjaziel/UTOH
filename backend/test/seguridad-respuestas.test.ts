@@ -66,10 +66,6 @@ describe('respuestas limpias', () => {
     for (const [quien, token] of Object.entries(tokens)) {
       for (const url of urls) {
         const real = url.replace(':id', empresaId);
-        // El jefe descifra los datos personales de todas las empresas; las que dejaron otras
-        // pruebas con otra llave (cada archivo usa la suya) no se pueden descifrar. El ing y la
-        // empresa ven esa ruta sin descifrar, y mod-empresas cubre lo que ve el jefe.
-        if (quien === 'jefe' && url === '/empresas') continue;
         const r = await env.get(real, quien === 'empresa' && url === '/openapi.json' ? '' : token);
         if (r.statusCode !== 200) {
           expect([403, 404], `${quien} ${real}: ${r.body}`).toContain(r.statusCode);

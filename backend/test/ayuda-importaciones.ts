@@ -5,6 +5,7 @@ import { sql, type Kysely, type RawBuilder } from 'kysely';
 import { hashContrasena } from '../src/auth/contrasenas.js';
 import { codigoEn, generarSecreto, guardarSecreto, pasoActual } from '../src/auth/totp.js';
 import { cargarConfigApi, type ConfigApi } from '../src/config/index.js';
+import { LLAVE_DATOS_PRUEBAS } from './llave.js';
 import { crearCifrador, type Cifrador } from '../src/cripto/cifrado.js';
 import { conContexto } from '../src/db/contexto.js';
 import type { BD, RolUsuario } from '../src/db/tipos.js';
@@ -68,7 +69,7 @@ export async function montarEntorno(): Promise<Entorno> {
   const redis = crearRedis(config.redisUrl);
   const dueno = dbComo('dueno');
   const dbApp = dbComo('app');
-  const cifrador = crearCifrador(randomBytes(32));
+  const cifrador = crearCifrador(LLAVE_DATOS_PRUEBAS);
   const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const firmador = crearFirmadorLocal(privateKey.export({ type: 'pkcs8', format: 'pem' }).toString());
   let desfase = 0;

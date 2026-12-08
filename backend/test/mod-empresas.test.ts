@@ -260,6 +260,19 @@ describe('GET /empresas: datos personales solo para la empresa dueña y el jefe'
     expect(items[0]).toMatchObject({ representante: `Rep ${e1.nombre}`, telefono: '9999-1111' });
   });
 
+  it('una fila con un dato dañado no tira el listado: ese campo sale null y los demás quedan intactos', async () => {
+    const dañada = await emp();
+    await env.consulta(sql`update utoh.empresas set
+      representante_cifrado = ${env.cifrador.cifrar('Rep intacto', `empresas.representante.${dañada.empresaId}`)},
+      telefono_cifrado = 'v1.esto-no-es-un-cifrado-valido',
+      direccion_cifrado = ${env.cifrador.cifrar('Dir intacta', `empresas.direccion.${dañada.empresaId}`)}
+      where id = ${dañada.empresaId}::uuid`);
+    const items = await lista(await personal('jefe'));
+    expect(items.find((i) => i.id === dañada.empresaId)).toMatchObject({ representante: 'Rep intacto', telefono: null, direccion: 'Dir intacta' });
+    // Las demás empresas siguen saliendo completas.
+    expect(items.find((i) => i.id === e1.empresaId)).toMatchObject({ telefono: '9999-1111' });
+  });
+
   it('exige sesión y filtra por estado', async () => {
     expect((await env.get('/empresas')).statusCode).toBe(401);
     const items = await lista(await personal('jefe'));

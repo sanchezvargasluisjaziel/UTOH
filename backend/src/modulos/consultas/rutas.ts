@@ -73,7 +73,7 @@ export function registrarRutasConsultas(app: FastifyInstance): void {
       const s = req.sesion as Sesion;
       const t = trx as Transaction<BD>;
       const { tipo } = req.params;
-      const hojas = await hojasDeExportacion(t, app.deps.cifrador, { rol: s.rol, empresaId: s.empresaId }, tipo);
+      const hojas = await hojasDeExportacion(t, app.deps.cifrador, { rol: s.rol, empresaId: s.empresaId }, tipo, req.log);
       const ahora = app.deps.reloj ? app.deps.reloj() : new Date();
       await registrarExportacion(t, { usuarioId: s.usuarioId, empresaId: s.empresaId }, apartadoDeTipo(tipo), tipo, req.id);
       const libro = await construirLibro(hojas);

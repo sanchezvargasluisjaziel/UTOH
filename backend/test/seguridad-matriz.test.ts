@@ -158,7 +158,7 @@ describe('matriz rol x ruta', () => {
   });
 
   for (const [k, esperada] of Object.entries(ESPERADAS)) {
-    const [metodo, url] = k.split(' ') as ['GET' | 'POST' | 'PATCH', string];
+    const [metodo] = k.split(' ') as ['GET' | 'POST' | 'PATCH', string];
     describe(k, () => {
       it('sin sesión', async () => {
         const p = esperada.peticion();
@@ -178,6 +178,8 @@ describe('matriz rol x ruta', () => {
           const r = await llamar(metodo, p.url, p.cuerpo, await sesionNueva(rol));
           if (pasa) {
             expect(rechazadaPorLaPuerta(r), `${r.statusCode} ${r.body}`).toBe(false);
+            // Pasar la puerta nunca debe terminar en un error interno (p. ej. un dato que no se descifra).
+            expect(r.statusCode, `${r.statusCode} ${r.body}`).toBeLessThan(500);
           } else if (Array.isArray(obtenerRutas(env.app).find((d) => clave(d.metodo, d.url) === k)?.capacidad)) {
             // /auth/totp pide el estado falta_totp: una sesión completa recibe 403 de estado de sesión.
             expect(r.statusCode).toBe(403);
@@ -188,7 +190,6 @@ describe('matriz rol x ruta', () => {
           }
         });
       }
-      void url;
     });
   }
 

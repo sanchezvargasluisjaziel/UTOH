@@ -1,4 +1,4 @@
-import { generateKeyPairSync, randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { generateKeyPairSync, randomInt, randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Redis } from 'ioredis';
 import { sql } from 'kysely';
@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { crearSesion, huellaCredencial, type DatosSesion } from '../src/auth/sesiones.js';
 import { cargarConfigApi } from '../src/config/index.js';
+import { LLAVE_DATOS_PRUEBAS } from './llave.js';
 import { crearCifrador } from '../src/cripto/cifrado.js';
 import { conContexto } from '../src/db/contexto.js';
 import type { Apartado, RolUsuario } from '../src/db/tipos.js';
@@ -143,7 +144,7 @@ describe('ruta() con Capacidad', () => {
       config,
       db: dbComo('app'),
       redis,
-      cifrador: crearCifrador(randomBytes(32)),
+      cifrador: crearCifrador(LLAVE_DATOS_PRUEBAS),
       firmador: crearFirmadorLocal(privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()),
       registrarRutasExtra: (a) => {
         ruta(a, {
