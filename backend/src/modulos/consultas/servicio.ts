@@ -321,8 +321,17 @@ export async function hojasDeExportacion(trx: Transaction<BD>, cifrador: Cifrado
   if (tipo !== 'respaldo' && !tipoPermitido(quien.rol, tipo)) throw new ErrorNegocio(MENSAJE_SIN_PERMISO, 403);
   const tipos = tipo === 'respaldo' ? ORDEN.filter((t) => tipoPermitido(quien.rol, t)) : [tipo];
   const hojas: Hoja[] = [];
-  for (const t of tipos) hojas.push(await hojaDe(trx, cifrador, quien, t, log));
+  for (const t of tipos) hojas.push(marcarTruncada(await hojaDe(trx, cifrador, quien, t, log), log));
   return hojas;
+}
+
+export const MENSAJE_TRUNCADA = 'Exportación truncada a 100 000 filas';
+
+/** Si la hoja llegó al tope de filas, agrega al final un aviso visible y deja una advertencia en el registro. */
+export function marcarTruncada(hoja: Hoja, log?: RegistroAdvertencias): Hoja {
+  if (hoja.filas.length < FILAS_MAXIMAS) return hoja;
+  log?.warn({ evento: 'exportacion_truncada', hoja: hoja.nombre, filas: FILAS_MAXIMAS }, 'La hoja exportada alcanzó el tope de filas');
+  return { ...hoja, filas: [...hoja.filas, [MENSAJE_TRUNCADA]] };
 }
 
 const NOMBRES_ARCHIVO = new Map<TipoExportacion, string>([

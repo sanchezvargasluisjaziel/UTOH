@@ -3,6 +3,7 @@ import ExcelJS from 'exceljs';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { neutralizarCelda } from '../src/modulos/consultas/excel.js';
+import { FILAS_MAXIMAS, marcarTruncada, MENSAJE_TRUNCADA } from '../src/modulos/consultas/servicio.js';
 import { conContexto } from '../src/db/contexto.js';
 import { registrarResolucion } from '../src/firma/resoluciones.js';
 import { montarEntorno, NO_PERMISO, SISTEMA, hex, type Empresa, type Entorno } from './ayuda-importaciones.js';
@@ -40,6 +41,22 @@ async function fila(empresaId: string, apartado: string | null, tipo: string, ac
   await env.consulta(sql`insert into utoh.bitacora (usuario_id, empresa_id, apartado, tipo, accion)
     values (null, ${empresaId}::uuid, ${apartado}, ${tipo}, ${accion})`);
 }
+
+describe('marcarTruncada', () => {
+  it('agrega el aviso y registra una advertencia solo cuando la hoja llegó al tope', () => {
+    const avisos: Record<string, unknown>[] = [];
+    const log = { warn: (o: Record<string, unknown>) => void avisos.push(o) };
+    const llena = { nombre: 'Historial', columnas: ['A'], filas: Array.from({ length: FILAS_MAXIMAS }, (_, i) => [i]) };
+    const r = marcarTruncada(llena, log);
+    expect(r.filas).toHaveLength(FILAS_MAXIMAS + 1);
+    expect(r.filas.at(-1)).toEqual([MENSAJE_TRUNCADA]);
+    expect(MENSAJE_TRUNCADA).toBe('Exportación truncada a 100 000 filas');
+    expect(avisos).toEqual([{ evento: 'exportacion_truncada', hoja: 'Historial', filas: FILAS_MAXIMAS }]);
+    const corta = { nombre: 'Corta', columnas: ['A'], filas: [[1]] };
+    expect(marcarTruncada(corta, log)).toBe(corta);
+    expect(avisos).toHaveLength(1);
+  });
+});
 
 describe('neutralizarCelda', () => {
   it('antepone un apóstrofo al texto que parece fórmula', () => {

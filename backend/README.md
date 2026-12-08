@@ -71,7 +71,7 @@ Todas bajo `/api/v1`. "Cap." es lo que revisa la ruta antes de entrar al servici
 | `POST /anios` | `editYears` | |
 | `PATCH /empresas/:id` | `editCompanies` | |
 | `POST /bajas`, `POST /reactivaciones` | sesión; el servicio revisa según el tipo | solo para empresas |
-| `GET /historial/empresas/:id` | sesión (personal con `viewModule`/`viewRequests` o la empresa dueña) | |
+| `GET /historial/empresas/:id` | sesión (personal con `viewModule` o la empresa dueña) | |
 | `GET /bitacora` | `viewAudit` | |
 | `GET /exportar/:tipo` | `export` (Excel) | |
 | `POST /herramientas/cadenas/verificar` | `techTools` | |

@@ -15,7 +15,7 @@ import {
   respuestaHistorial,
   type TipoExportacion,
 } from './esquemas.js';
-import { construirLibro, TIPO_MIME_XLSX } from './excel.js';
+import { construirLibro, TIPO_MIME_XLSX, type Hoja } from './excel.js';
 import { hojasDeExportacion, historialEmpresa, listarMovimientos, MENSAJE_SIN_PERMISO, nombreArchivo, registrarExportacion } from './servicio.js';
 
 const APARTADO_DE_ROL = new Map<string, Apartado>([['admin1', '1'], ['admin2', '2'], ['admin3', '3']]);
@@ -59,7 +59,7 @@ export function registrarRutasConsultas(app: FastifyInstance): void {
     manejar: (req, trx) => listarMovimientos(trx as Transaction<BD>, req.query),
   });
 
-  // Respuesta binaria (.xlsx): manejar devuelve el Buffer y fija los encabezados; el esquema solo
+  // Respuesta binaria (.xlsx): despues devuelve el Buffer y fija los encabezados; el esquema solo
   // comprueba que sea un Buffer y OpenAPI la documenta como archivo.
   ruta(app, {
     metodo: 'GET',
@@ -69,18 +69,23 @@ export function registrarRutasConsultas(app: FastifyInstance): void {
     params: paramsExportar,
     respuesta: z.instanceof(Buffer),
     binaria: TIPO_MIME_XLSX,
-    manejar: async (req, trx, reply) => {
+    // La transacción solo lee las hojas y deja su fila de bitácora; el libro se arma ya confirmada
+    // (en despues) para no tener la conexión ocupada mientras exceljs comprime.
+    manejar: async (req, trx) => {
       const s = req.sesion as Sesion;
       const t = trx as Transaction<BD>;
       const { tipo } = req.params;
       const hojas = await hojasDeExportacion(t, app.deps.cifrador, { rol: s.rol, empresaId: s.empresaId }, tipo, req.log);
-      const ahora = app.deps.reloj ? app.deps.reloj() : new Date();
       await registrarExportacion(t, { usuarioId: s.usuarioId, empresaId: s.empresaId }, apartadoDeTipo(tipo), tipo, req.id);
-      const libro = await construirLibro(hojas);
+      return hojas;
+    },
+    despues: async (req, resultado, reply) => {
+      const ahora = app.deps.reloj ? app.deps.reloj() : new Date();
+      const libro = await construirLibro(resultado as Hoja[]);
       reply
         .header('content-type', TIPO_MIME_XLSX)
         // Nombre solo ASCII: no hay nada que escapar ni inyectar en el encabezado.
-        .header('content-disposition', `attachment; filename="${nombreArchivo(tipo, ahora)}"`)
+        .header('content-disposition', `attachment; filename="${nombreArchivo(req.params.tipo, ahora)}"`)
         .header('cache-control', 'no-store');
       return libro;
     },
