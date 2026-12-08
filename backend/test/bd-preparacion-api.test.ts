@@ -60,7 +60,7 @@ describe('la base fija la etiqueta de bitácora', () => {
   it('un insert con usuario_etiqueta = Jefe desde contexto empresa queda con el usuario real', async () => {
     await comoCtx({ rol: 'empresa', usuarioId: usrId, empresaId: empId, apartado: null }, async (trx) => {
       await sql`insert into utoh.bitacora (usuario_id, usuario_etiqueta, empresa_id, tipo, accion)
-        values (${usrId}, 'Jefe', ${empId}, 'general', 'prueba etiqueta')`.execute(trx);
+        values (${usrId}, 'Jefe', ${empId}, 'sesion', 'prueba etiqueta')`.execute(trx);
       const r = await filas<{ usuario_etiqueta: string }>(trx, sql`select usuario_etiqueta from utoh.bitacora where accion = 'prueba etiqueta'`);
       expect(r).toHaveLength(1);
       expect(r[0]?.usuario_etiqueta).toBe(usrNombre);

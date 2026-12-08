@@ -30,9 +30,22 @@ export default async function preparar(): Promise<void> {
   try {
     await admin.query(`drop database if exists ${BASE_PRUEBAS} with (force)`);
     await admin.query(`create database ${BASE_PRUEBAS} owner utoh_dueno`);
-    await admin.query(`grant connect on database ${BASE_PRUEBAS} to utoh_app, utoh_lectura, utoh_sistema`);
+    // Los mismos permisos que docker/postgres/00-roles.sh da a la base utoh: sin TEMP ni CONNECT
+    // para PUBLIC, así las pruebas no pasan gracias a un permiso que producción no tiene.
+    await admin.query(`revoke all on database ${BASE_PRUEBAS} from public`);
+    await admin.query(`grant connect on database ${BASE_PRUEBAS} to utoh_dueno, utoh_app, utoh_lectura, utoh_sistema`);
   } finally {
     await admin.end();
+  }
+
+  const urlSuperPruebas = new URL(urlSuperAdmin);
+  urlSuperPruebas.pathname = `/${BASE_PRUEBAS}`;
+  const enPruebas = new pg.Client({ connectionString: urlSuperPruebas.toString() });
+  await enPruebas.connect();
+  try {
+    await enPruebas.query('revoke create on schema public from public');
+  } finally {
+    await enPruebas.end();
   }
 
   const db = crearDb(urlPruebas('dueno'), { max: 1 });

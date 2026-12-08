@@ -319,7 +319,13 @@ describe('empresa A', () => {
         values (${F.jefe}, 'Jefe', '1', 'resolucion', 'Aprobó importación')`);
       await falla(trx, '42501', sql`insert into utoh.bitacora (usuario_id, empresa_id, tipo, accion) values (${F.jefe}, ${F.empA}, 'general', 'x')`);
       await falla(trx, '42501', sql`insert into utoh.bitacora (usuario_id, empresa_id, tipo, accion) values (null, ${F.empA}, 'general', 'x')`);
-      await sql`insert into utoh.bitacora (usuario_id, empresa_id, tipo, accion) values (${F.usrA}, ${F.empA}, 'general', 'x')`.execute(trx);
+      // Solo los tipos que la empresa escribe por la API; nunca una resolución ni una fila de seguridad.
+      for (const tipo of ['sesion', 'registro', 'solicitud', 'cancelacion']) {
+        await sql`insert into utoh.bitacora (usuario_id, empresa_id, tipo, accion) values (${F.usrA}, ${F.empA}, ${tipo}, 'x')`.execute(trx);
+      }
+      for (const tipo of ['resolucion', 'general', 'seguridad', 'baja', 'cuota', 'edicion', 'vencimiento']) {
+        await falla(trx, '42501', sql`insert into utoh.bitacora (usuario_id, empresa_id, apartado, tipo, accion) values (${F.usrA}, ${F.empA}, '1', ${tipo}, 'x')`);
+      }
     });
   });
 
@@ -477,6 +483,10 @@ describe('administradores', () => {
     await como(ctxAdmin1(), async (trx) => {
       await sql`insert into utoh.bitacora (usuario_id, apartado, tipo, accion) values (${F.admin1}, '1', 'general', 'x')`.execute(trx);
       await sql`insert into utoh.bitacora (usuario_id, apartado, tipo, accion) values (${F.admin1}, null, 'sesion', 'x')`.execute(trx);
+      await sql`insert into utoh.bitacora (usuario_id, empresa_id, apartado, tipo, accion) values (${F.admin1}, ${F.empA}, '1', 'cuota', 'x')`.execute(trx);
+      // Sin apartado, solo sin empresa: si no, la fila saldría en el historial de esa empresa.
+      await falla(trx, '42501', sql`insert into utoh.bitacora (usuario_id, empresa_id, apartado, tipo, accion) values (${F.admin1}, ${F.empA}, null, 'resolucion', 'x')`);
+      await falla(trx, '42501', sql`insert into utoh.bitacora (usuario_id, empresa_id, apartado, tipo, accion) values (${F.admin1}, ${F.empB}, null, 'sesion', 'x')`);
       await falla(trx, '42501', sql`insert into utoh.bitacora (usuario_id, apartado, tipo, accion) values (${F.admin1}, '2', 'general', 'x')`);
       // A nombre de otro usuario, no.
       await falla(trx, '42501', sql`insert into utoh.bitacora (usuario_id, apartado, tipo, accion) values (${F.jefe}, '1', 'general', 'x')`);
@@ -620,14 +630,14 @@ describe('usuarios: cambios permitidos', () => {
     });
   });
 
-  it('solo jefe, sistema y cada admin en su apartado escriben sustancias; consecutivos sigue abierto', async () => {
+  it('solo jefe, sistema y cada admin en su apartado escriben sustancias; siguiente_numero sirve a todos', async () => {
     const insertar = (apartado: string, tipo: string | null = null): RawBuilder<unknown> =>
       sql`insert into utoh.sustancias (apartado, nombre, fraccion, tipo) values (${apartado}, ${`S-${randomBytes(4).toString('hex')}`}, '2903.39.10.00', ${tipo})`;
     for (const ctx of [ctxA(), ctxIng()]) {
       await como(ctx, async (trx) => {
         await falla(trx, '42501', insertar('1'), undefined, 'sustancias');
         await falla(trx, '42501', sql`update utoh.sustancias set pcg_nota = 'x' where id = ${F.s1}`, undefined, 'sustancias');
-        // consecutivos lo usan los flujos de solicitud de la empresa.
+        // Los folios los piden los flujos de solicitud de la empresa (por siguiente_numero, definer).
         await sql`select utoh.siguiente_numero(${`PRUEBA-${SUF}-${ctx.rol}`})`.execute(trx);
       });
     }
@@ -795,6 +805,32 @@ describe('segundo factor e inicio de sesión', () => {
         and (p.proacl is null or exists (select 1 from aclexplode(p.proacl) a where a.grantee = 0 and a.privilege_type = 'EXECUTE'))`
       .execute(dbComo('dueno'));
     expect(rows).toEqual([]);
+  });
+});
+
+describe('consecutivos', () => {
+  it('utoh_app no escribe consecutivos con ningún contexto: solo siguiente_numero los avanza', async () => {
+    for (const ctx of [SISTEMA, ctxJefe(), ctxIng(), ctxAdmin1(), ctxA()]) {
+      await como(ctx, async (trx) => {
+        const clave = `PRUEBA-ESC-${SUF}-${ctx.rol}`;
+        const { rows } = await sql<{ n: string }>`select utoh.siguiente_numero(${clave})::text as n`.execute(trx);
+        expect(rows[0]?.n, ctx.rol).toBe('1');
+        await falla(trx, '42501', sql`insert into utoh.consecutivos (clave, ultimo) values (${`${clave}-b`}, 1)`);
+        await falla(trx, '42501', sql`update utoh.consecutivos set ultimo = 0 where clave = ${clave}`);
+        await falla(trx, '42501', sql`insert into utoh.consecutivos (clave, ultimo) values (${clave}, 1) on conflict (clave) do update set ultimo = 0`);
+      });
+    }
+  });
+});
+
+describe('permisos de la base de pruebas', () => {
+  it('como en producción (00-roles.sh): PUBLIC no tiene TEMP ni CONNECT y nadie crea en public', async () => {
+    const { rows } = await sql<{ temp_app: boolean; temp_publico: boolean; crear_publico: boolean }>`select
+        has_database_privilege('utoh_app', current_database(), 'TEMP') as temp_app,
+        exists (select 1 from pg_database d, aclexplode(coalesce(d.datacl, acldefault('d', d.datdba))) a
+                 where d.datname = current_database() and a.grantee = 0) as temp_publico,
+        has_schema_privilege('utoh_app', 'public', 'CREATE') as crear_publico`.execute(dbComo('dueno'));
+    expect(rows[0]).toEqual({ temp_app: false, temp_publico: false, crear_publico: false });
   });
 });
 

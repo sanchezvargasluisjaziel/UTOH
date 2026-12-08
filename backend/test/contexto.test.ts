@@ -51,11 +51,14 @@ describe('conContexto', () => {
       const miError = new Error('falla a propósito');
       await expect(
         conContexto(db, { usuarioId: null, rol: 'admin1', empresaId: null, apartado: '1' }, async (trx) => {
-          await sql`create temp table prueba_rollback(i int)`.execute(trx);
+          // Ajuste de sesión (no local): solo desaparece si la transacción se revierte. Una tabla
+          // temporal no sirve: utoh_app no tiene TEMP, igual que en producción.
+          await sql`select set_config('utoh.prueba_rollback', 'si', false)`.execute(trx);
           throw miError;
         }),
       ).rejects.toBe(miError);
-      await expect(sql`select * from prueba_rollback`.execute(db)).rejects.toMatchObject({ code: '42P01' });
+      const { rows: marca } = await sql<{ v: string | null }>`select current_setting('utoh.prueba_rollback', true) as v`.execute(db);
+      expect(['', null]).toContain(marca[0]?.v);
       const { rows } = await sql<{ rol: string | null }>`select current_setting('utoh.rol', true) as rol`.execute(db);
       expect(['', null]).toContain(rows[0]?.rol);
     } finally {
