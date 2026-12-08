@@ -79,3 +79,6 @@ window.resetToDemoData = function() {
         location.reload();
     }, { danger: true, confirmText: 'Restaurar' });
 };
+
+// Acción de index.html y de Herramientas.
+window.registrarAccionesSimples(['resetToDemoData']);

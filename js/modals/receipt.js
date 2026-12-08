@@ -228,8 +228,15 @@ window.verifyTrackingFolio = function() {
                 <div><b>Empresa:</b> ${escapeHtml(found.company)}</div>
                 <div><b>Sustancia/Equipo:</b> ${escapeHtml(found.type)} (${escapeHtml(found.tariff)})</div>
                 <div><b>Cantidad:</b> ${found.qty} ${found.module === '3' ? 'Unidades' : 'Ton'} | <b>AF:</b> ${found.fiscalYear}</div>
-                <button onclick="closeVerifyFolioModal(); openReceiptById(${jsArg(found.id)})" class="mt-2 w-full py-1.5 bg-emerald-600 text-white rounded font-bold">Abrir Comprobante Completo</button>
+                <button data-accion="abrirComprobanteDesdeVerificacion" data-id="${escapeHtml(found.id)}" class="mt-2 w-full py-1.5 bg-emerald-600 text-white rounded font-bold">Abrir Comprobante Completo</button>
             </div>
         `;
     }
 };
+
+// Acciones de las plantillas de este archivo y de index.html.
+window.registrarAccion('openReceiptById', el => window.openReceiptById(el.dataset.id, el.dataset.modo));
+window.registrarAccion('abrirComprobanteDesdeVerificacion', el => { window.closeVerifyFolioModal(); window.openReceiptById(el.dataset.id); });
+window.registrarAccion('switchReceiptCopyMode', el => window.switchReceiptCopyMode(el.dataset.modo));
+window.registrarAccion('imprimirPagina', () => window.print());
+window.registrarAccionesSimples(['closeReceiptModal', 'copyTrackingFolio', 'openVerifyFolioModal', 'closeVerifyFolioModal', 'verifyTrackingFolio']);

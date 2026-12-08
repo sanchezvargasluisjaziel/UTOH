@@ -233,3 +233,6 @@ window.processRealDatabaseUpload = function() {
     };
     reader.readAsText(file);
 };
+
+// Acciones de index.html (modal de carga de respaldo).
+window.registrarAccionesSimples(['closeImportDBModal', 'restoreUTOHCatalog', 'processRealDatabaseUpload']);

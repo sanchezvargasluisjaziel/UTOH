@@ -12,7 +12,7 @@ function renderYears() {
             <p class="text-sm text-gray-500">Agregue o edite años fiscales para el control de importaciones.</p>
         </div>
         ${canYears ? `<div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5 mb-6 max-w-md">
-            <form onsubmit="handleAddYear(event)" class="flex gap-2">
+            <form data-al-enviar="handleAddYear" class="flex gap-2">
                 <input type="number" id="new_fy_input" required min="2020" max="2100" placeholder="Ej. 2028" class="flex-1 p-2 border border-gray-300 rounded-lg text-sm font-bold">
                 <button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg text-xs font-bold hover:bg-indigo-700">+ Agregar Año</button>
             </form>
@@ -32,7 +32,7 @@ function renderYears() {
                             <td class="p-3.5 font-extrabold text-indigo-700">AF ${y.year}</td>
                             <td class="p-3.5 text-xs text-gray-600">2 de Enero ${y.year} — 31 de Diciembre ${y.year}</td>
                             <td class="p-3.5 text-right">
-                                ${canYears ? `<button onclick="openEditYearModal(${jsArg(y.id)})" class="text-indigo-600 hover:underline text-xs font-bold">Editar</button>` : ''}
+                                ${canYears ? `<button data-accion="openEditYearModal" data-id="${escapeHtml(y.id)}" class="text-indigo-600 hover:underline text-xs font-bold">Editar</button>` : ''}
                             </td>
                         </tr>
                     `).join('')}
@@ -57,3 +57,7 @@ function handleAddYear(e) {
     document.getElementById('global-fiscal-year').value = yr;
     window.renderAll();
 }
+
+// Acciones de las plantillas de este archivo.
+window.registrarAccion('handleAddYear', (el, e) => handleAddYear(e));
+window.registrarAccion('openEditYearModal', el => window.openEditYearModal(el.dataset.id));

@@ -91,10 +91,10 @@ function updateShellForUser(user) {
         mobSel.value = active;
     }
     const resetBtn = document.getElementById('sidebar-reset-btn');
-    if (resetBtn) resetBtn.style.display = window.can(user, 'techTools') ? '' : 'none';
+    if (resetBtn) resetBtn.classList.toggle('hidden', !window.can(user, 'techTools'));
 
     const exportBtn = document.getElementById('top-export-btn');
-    if (exportBtn) exportBtn.style.display = window.can(user, 'export') ? '' : 'none';
+    if (exportBtn) exportBtn.classList.toggle('hidden', !window.can(user, 'export'));
 
     const nameEl = document.getElementById('top-user-name');
     const roleEl = document.getElementById('top-user-role');
@@ -230,3 +230,7 @@ window.addEventListener('DOMContentLoaded', () => {
         if (typeof window.expireRegistrationRequests === 'function' && window.expireRegistrationRequests() > 0) window.renderAll();
     }, 60000);
 });
+
+// Acciones de index.html (barra lateral y barra superior).
+window.registrarAccion('onDemoUserChangeDesdeSelect', el => window.onDemoUserChange(el.value));
+window.registrarAccionesSimples(['renderAll', 'doLogout']);

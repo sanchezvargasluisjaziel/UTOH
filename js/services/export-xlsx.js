@@ -139,3 +139,6 @@ window.exportToExcel = function() {
     window.logAudit('Exportó respaldo a Excel', 'Sistema', { kind: 'exportacion' });
     window.savePersistedState();
 };
+
+// Acción de index.html y de Herramientas.
+window.registrarAccionesSimples(['exportToExcel']);

@@ -329,3 +329,6 @@ window.annulImportPrompt = async function(impId) {
     window.renderAll();
     showToast('Importación anulada');
 };
+
+// Acciones de index.html (modal de edición).
+window.registrarAccionesSimples(['closeEditModal', 'saveEdit', 'toggleEditRefrigerantField']);

@@ -17,6 +17,7 @@
   },
   "homepage": "https://github.com/sanchezvargasluisjaziel/UTOH#readme",
   "devDependencies": {
+    "jsdom": "31.0.1",
     "tailwindcss": "3.4.19"
   },
   "dependencies": {

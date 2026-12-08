@@ -3,13 +3,13 @@
 window.renderTools = function() {
     const user = window.currentUser();
     if (!window.can(user, 'techTools')) return '<div class="bg-white p-10 rounded-xl border text-center text-gray-500">Esta pantalla es solo para Ing. en Sistemas.</div>';
-    const card = (title, text, btn, onclick, danger) => `
+    const card = (title, text, btn, accion, danger) => `
         <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5 flex flex-col gap-3">
             <div>
                 <h3 class="text-sm font-bold text-slate-800">${escapeHtml(title)}</h3>
                 <p class="text-xs text-gray-600 mt-1">${escapeHtml(text)}</p>
             </div>
-            <button type="button" onclick="${onclick}" class="mt-auto self-start px-4 py-2 rounded-lg text-xs font-bold ${danger ? 'bg-white text-red-600 border border-red-200 hover:bg-red-50' : 'bg-indigo-600 text-white hover:bg-indigo-700'}">${escapeHtml(btn)}</button>
+            <button type="button" data-accion="${accion}" class="mt-auto self-start px-4 py-2 rounded-lg text-xs font-bold ${danger ? 'bg-white text-red-600 border border-red-200 hover:bg-red-50' : 'bg-indigo-600 text-white hover:bg-indigo-700'}">${escapeHtml(btn)}</button>
         </div>`;
     return `
         <div class="space-y-4">
@@ -18,11 +18,11 @@ window.renderTools = function() {
                 <p class="text-xs text-gray-500">Utilidades técnicas del sistema de demostración.</p>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                ${card('Cargar respaldo (JSON)', 'Reemplaza los datos actuales con un respaldo en formato JSON (versión actual o anterior) o restaura el catálogo oficial.', 'Cargar respaldo', 'openImportDBModal()')}
-                ${card('Exportar a Excel', 'Descarga un archivo .xlsx con empresas, solicitudes, cuotas, importaciones, usuarios (sin contraseñas) e historial.', 'Exportar a Excel', 'exportToExcel()')}
-                ${card('Verificar cadena de firmas', 'Recalcula las firmas de todas las resoluciones y comprueba que la cadena no se haya alterado.', 'Verificar firmas', 'verifySignatureChainUI()')}
-                ${card('Restaurar datos de demostración', 'Borra los datos actuales y vuelve a cargar los datos de ejemplo.', 'Restaurar demostración', 'resetToDemoData()', true)}
-                ${hasLegacyV1() ? card('Reintentar migración desde la versión anterior', 'Vuelve a convertir los datos de la versión anterior guardados en este navegador y reemplaza los datos actuales. Se guarda una copia de los datos actuales antes de reemplazarlos.', 'Reintentar migración', 'retryLegacyMigration()', true) : ''}
+                ${card('Cargar respaldo (JSON)', 'Reemplaza los datos actuales con un respaldo en formato JSON (versión actual o anterior) o restaura el catálogo oficial.', 'Cargar respaldo', 'openImportDBModal')}
+                ${card('Exportar a Excel', 'Descarga un archivo .xlsx con empresas, solicitudes, cuotas, importaciones, usuarios (sin contraseñas) e historial.', 'Exportar a Excel', 'exportToExcel')}
+                ${card('Verificar cadena de firmas', 'Recalcula las firmas de todas las resoluciones y comprueba que la cadena no se haya alterado.', 'Verificar firmas', 'verifySignatureChainUI')}
+                ${card('Restaurar datos de demostración', 'Borra los datos actuales y vuelve a cargar los datos de ejemplo.', 'Restaurar demostración', 'resetToDemoData', true)}
+                ${hasLegacyV1() ? card('Reintentar migración desde la versión anterior', 'Vuelve a convertir los datos de la versión anterior guardados en este navegador y reemplaza los datos actuales. Se guarda una copia de los datos actuales antes de reemplazarlos.', 'Reintentar migración', 'retryLegacyMigration', true) : ''}
             </div>
         </div>`;
 };
@@ -98,3 +98,6 @@ window.verifySignatureChainUI = async function() {
     }
     await window.customAlert('Cadena de firmas íntegra', `Se verificaron ${signed.length} firmas encadenadas${migratedCount ? ` (${migratedCount} registros migrados sin firma no se incluyen)` : ''}. Todo coincide.`, 'success');
 };
+
+// Acciones de las plantillas de este archivo.
+window.registrarAccionesSimples(['openImportDBModal', 'verifySignatureChainUI', 'retryLegacyMigration']);

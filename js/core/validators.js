@@ -7,7 +7,7 @@ window.escapeHtml = function(value) {
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 };
 
-// Valor seguro para pasar como argumento de texto en un atributo onclick="fn(${jsArg(valor)})".
+// Valor de texto seguro para usarlo dentro de un atributo HTML entre comillas dobles.
 window.jsArg = function(value) {
     return window.escapeHtml(JSON.stringify(String(value === null || value === undefined ? '' : value)));
 };

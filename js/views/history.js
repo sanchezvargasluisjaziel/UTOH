@@ -98,7 +98,7 @@ window.renderHistory = function(companyId) {
     if (!isCompany) {
         html += `<div class="mb-4 bg-white border border-gray-200 rounded-xl p-3.5 shadow-sm">
             <label class="block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">Empresa</label>
-            <select onchange="setHistoryCompany(this.value)" class="p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white">
+            <select data-al-cambiar="setHistoryCompany" class="p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white">
                 <option value="">Seleccione una empresa…</option>
                 ${companies.map(c => `<option value="${escapeHtml(c.id)}" ${c.id === id ? 'selected' : ''}>${escapeHtml(c.name)}${isActive(c) ? '' : ' (no activa)'}</option>`).join('')}
             </select></div>`;
@@ -110,15 +110,15 @@ window.renderHistory = function(companyId) {
     html += `
         <div class="mb-4 flex flex-wrap items-end gap-3 bg-white border border-gray-200 rounded-xl p-3.5 shadow-sm">
             <div><label class="block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">Tipo</label>
-                <select onchange="setHistoryFilter('kind', this.value)" class="p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white">
+                <select data-al-cambiar="setHistoryFilter" data-campo="kind" class="p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white">
                     <option value="todos" ${f.kind === 'todos' ? 'selected' : ''}>Todos</option>
                     ${Object.keys(HISTORY_KINDS).map(k => `<option value="${k}" ${f.kind === k ? 'selected' : ''}>${HISTORY_KINDS[k]}</option>`).join('')}
                 </select></div>
             <div><label class="block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">Desde</label>
-                <input type="date" value="${escapeHtml(f.from)}" onchange="setHistoryFilter('from', this.value)" class="p-2 border border-gray-300 rounded-lg text-xs bg-white"></div>
+                <input type="date" value="${escapeHtml(f.from)}" data-al-cambiar="setHistoryFilter" data-campo="from" class="p-2 border border-gray-300 rounded-lg text-xs bg-white"></div>
             <div><label class="block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">Hasta</label>
-                <input type="date" value="${escapeHtml(f.to)}" onchange="setHistoryFilter('to', this.value)" class="p-2 border border-gray-300 rounded-lg text-xs bg-white"></div>
-            <button onclick="printHistory()" class="ml-auto px-4 py-2 bg-slate-900 hover:bg-slate-700 text-white rounded-lg text-xs font-bold shadow-sm">Imprimir</button>
+                <input type="date" value="${escapeHtml(f.to)}" data-al-cambiar="setHistoryFilter" data-campo="to" class="p-2 border border-gray-300 rounded-lg text-xs bg-white"></div>
+            <button data-accion="printHistory" class="ml-auto px-4 py-2 bg-slate-900 hover:bg-slate-700 text-white rounded-lg text-xs font-bold shadow-sm">Imprimir</button>
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
             <div class="px-5 py-3 border-b border-gray-100 bg-gray-50 text-sm font-bold text-gray-800">${escapeHtml(company.name)}
@@ -148,17 +148,17 @@ window.printHistory = function() {
     const f = window.historyFilters;
     const logs = window.companyHistory(id, { kind: f.kind, from: f.from, to: f.to });
     const recs = window.companySignedRecords(id);
-    const TH = 'style="text-align:left; padding:5px 6px; border:1px solid #94a3b8; background:#e2e8f0; font-size:10px; text-transform:uppercase;"';
-    const TD = 'style="padding:4px 6px; border:1px solid #cbd5e1; font-size:11px; vertical-align:top;"';
+    const TH = 'class="rpt-th"';
+    const TD = 'class="rpt-td rpt-td-compacto"';
     const header = typeof window.reportHeaderHtml === 'function'
         ? window.reportHeaderHtml(`Historial de ${company.name}`, [`RTN: ${company.rtn || '—'}`])
         : `<h1>${escapeHtml(company.name)}</h1>`;
     container.innerHTML = `${header}
-        <table style="width:100%; border-collapse:collapse;"><thead><tr><th ${TH}>Fecha / Hora</th><th ${TH}>Usuario</th><th ${TH}>Apartado</th><th ${TH}>Movimiento</th></tr></thead><tbody>
+        <table class="rpt-tabla"><thead><tr><th ${TH}>Fecha / Hora</th><th ${TH}>Usuario</th><th ${TH}>Apartado</th><th ${TH}>Movimiento</th></tr></thead><tbody>
         ${logs.map(a => `<tr><td ${TD}>${escapeHtml(a.timestamp)}</td><td ${TD}>${escapeHtml(a.user)}</td><td ${TD}>${escapeHtml(a.module)}</td><td ${TD}>${escapeHtml(a.action)}</td></tr>`).join('') || `<tr><td ${TD} colspan="4">Sin movimientos.</td></tr>`}
         </tbody></table>
-        <h2 style="font-size:14px; font-weight:800; margin:14px 0 6px;">Firmas</h2>
-        <table style="width:100%; border-collapse:collapse;"><thead><tr><th ${TH}>Folio</th><th ${TH}>Decisión</th><th ${TH}>Fecha</th><th ${TH}>Firma digital</th></tr></thead><tbody>
+        <h2 class="rpt-h2">Firmas</h2>
+        <table class="rpt-tabla"><thead><tr><th ${TH}>Folio</th><th ${TH}>Decisión</th><th ${TH}>Fecha</th><th ${TH}>Firma digital</th></tr></thead><tbody>
         ${recs.map(r => `<tr><td ${TD}>${escapeHtml(r.folio)}</td><td ${TD}>${escapeHtml(historyFormatDecision(r.decision))}</td><td ${TD}>${escapeHtml(historyStamp(r.at))}</td><td ${TD}>${escapeHtml(r.short)}</td></tr>`).join('') || `<tr><td ${TD} colspan="4">Sin firmas.</td></tr>`}
         </tbody></table>`;
     document.body.classList.add('printing-report');
@@ -166,3 +166,8 @@ window.printHistory = function() {
     window.addEventListener('afterprint', cleanup);
     window.print();
 };
+
+// Acciones de las plantillas de este archivo.
+window.registrarAccion('setHistoryCompany', el => window.setHistoryCompany(el.value));
+window.registrarAccion('setHistoryFilter', el => window.setHistoryFilter(el.dataset.campo, el.value));
+window.registrarAccion('printHistory', () => window.printHistory());

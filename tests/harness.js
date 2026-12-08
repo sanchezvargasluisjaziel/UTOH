@@ -13,6 +13,7 @@ const DEFAULT_FILES = [
     'js/data/substances-catalog.js',
     'js/data/pcg-honduras.js',
     'js/data/demo-data.js',
+    'js/core/acciones.js',
     'js/core/storage.js',
     'js/core/migrate.js',
     'js/core/state.js',

@@ -17,7 +17,7 @@ function renderSubstances() {
 
         <!-- Formulario Agregar Sustancia o Equipo (solo quien puede editar el catálogo) -->
         ${canAdd ? `<div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5 mb-6">
-            <form onsubmit="handleAddSubstance(event)" class="grid grid-cols-1 sm:grid-cols-6 gap-3 items-end">
+            <form data-al-enviar="handleAddSubstance" class="grid grid-cols-1 sm:grid-cols-6 gap-3 items-end">
                 <div>
                     <label class="block text-xs font-bold text-gray-700 mb-1">Nombre de Sustancia / Equipo</label>
                     <input type="text" id="sub_name" required class="w-full p-2 border border-gray-300 rounded-lg text-sm" placeholder="Ej. R-410A o Split System">
@@ -28,7 +28,7 @@ function renderSubstances() {
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-gray-700 mb-1">Clasificación</label>
-                    <select id="sub_module" onchange="document.getElementById('sub_ref_wrap').classList.toggle('hidden', this.value !== '3'); document.getElementById('sub_gwp_wrap').classList.toggle('hidden', this.value === '3')" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white">
+                    <select id="sub_module" data-al-cambiar="alternarCamposSustancia" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white">
                         <option value="1">Sustancia regulada sujeta a cuota</option>
                         <option value="2">Sustancia regulada sin cuota</option>
                         <option value="3">Equipo o aparato regulado</option>
@@ -75,9 +75,9 @@ function renderSubstances() {
                                 <td class="p-3.5 text-right text-xs">${renderGwpCell(s)}</td>
                                 <td class="p-3.5 text-right whitespace-nowrap">
                                     ${window.can(user, 'editCatalog', s.module) ? `
-                                        ${isActive(s) ? `<button onclick="openEditSubstanceModal(${jsArg(s.id)})" class="text-indigo-600 hover:underline font-bold text-xs mr-3">Editar</button>
-                                        <button onclick="deactivateSubstance(${jsArg(s.id)})" class="text-red-500 hover:underline font-bold text-xs">Dar de baja</button>`
-                                        : `<button onclick="reactivateSubstance(${jsArg(s.id)})" class="text-emerald-700 hover:underline font-bold text-xs">Reactivar</button>`}` : ''}
+                                        ${isActive(s) ? `<button data-accion="openEditSubstanceModal" data-id="${escapeHtml(s.id)}" class="text-indigo-600 hover:underline font-bold text-xs mr-3">Editar</button>
+                                        <button data-accion="deactivateSubstance" data-id="${escapeHtml(s.id)}" class="text-red-500 hover:underline font-bold text-xs">Dar de baja</button>`
+                                        : `<button data-accion="reactivateSubstance" data-id="${escapeHtml(s.id)}" class="text-emerald-700 hover:underline font-bold text-xs">Reactivar</button>`}` : ''}
                                 </td>
                             </tr>
                         `).join('')}
@@ -141,3 +141,13 @@ function pendingGwpNotice(subs) {
         </div>
     `;
 }
+
+// Acciones de las plantillas de este archivo.
+window.registrarAccion('handleAddSubstance', (el, e) => handleAddSubstance(e));
+window.registrarAccion('alternarCamposSustancia', el => {
+    document.getElementById('sub_ref_wrap').classList.toggle('hidden', el.value !== '3');
+    document.getElementById('sub_gwp_wrap').classList.toggle('hidden', el.value === '3');
+});
+window.registrarAccion('openEditSubstanceModal', el => window.openEditSubstanceModal(el.dataset.id));
+window.registrarAccion('deactivateSubstance', el => window.deactivateSubstance(el.dataset.id));
+window.registrarAccion('reactivateSubstance', el => window.reactivateSubstance(el.dataset.id));

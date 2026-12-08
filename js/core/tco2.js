@@ -75,7 +75,7 @@ window.renderGwpNotice = function(substanceNames) {
     return `
         <div class="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-4 py-3 text-xs">
             <span><b>${missing.length} sustancia(s) sin factor TCO₂eq</b> (${list}). Sus equivalentes se muestran como «—» hasta que se capture el factor.</span>
-            <button onclick="switchTab('substances')" class="shrink-0 px-3 py-1.5 bg-amber-100 hover:bg-amber-200 rounded-lg font-bold">Ir al Catálogo de Sustancias</button>
+            <button data-accion="switchTab" data-tab="substances" class="shrink-0 px-3 py-1.5 bg-amber-100 hover:bg-amber-200 rounded-lg font-bold">Ir al Catálogo de Sustancias</button>
         </div>
     `;
 };

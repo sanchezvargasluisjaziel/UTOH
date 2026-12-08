@@ -36,18 +36,18 @@ window.renderReportToolbar = function(key) {
         <div class="mb-4 flex flex-wrap items-end gap-3 bg-white border border-gray-200 rounded-xl p-3.5 shadow-sm">
             <div>
                 <label class="block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">Año Fiscal</label>
-                <select onchange="setFiscalYearFromReport(this.value)" class="p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                <select data-al-cambiar="setFiscalYearFromReport" class="p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-indigo-500">
                     ${years.map(y => `<option value="${y.year}" ${Number(y.year) === fy ? 'selected' : ''}>AF ${y.year}</option>`).join('')}
                 </select>
             </div>
             <div>
                 <label class="block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">Mes (fecha de orden)</label>
-                <select onchange="setReportFilter(${jsArg(key)}, this.value)" class="p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                <select data-al-cambiar="setReportFilter" data-clave="${escapeHtml(key)}" class="p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-indigo-500">
                     <option value="all" ${sel === 'all' ? 'selected' : ''}>Todo el año</option>
                     ${window.MONTH_NAMES.map((n, i) => `<option value="${i + 1}" ${String(sel) === String(i + 1) ? 'selected' : ''}>${n}</option>`).join('')}
                 </select>
             </div>
-            <button onclick="printReport(${jsArg(key)})" class="ml-auto px-4 py-2 bg-slate-900 hover:bg-slate-700 text-white rounded-lg text-xs font-bold shadow-sm flex items-center gap-1.5">
+            <button data-accion="printReport" data-clave="${escapeHtml(key)}" class="ml-auto px-4 py-2 bg-slate-900 hover:bg-slate-700 text-white rounded-lg text-xs font-bold shadow-sm flex items-center gap-1.5">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path></svg>
                 Imprimir Reporte
             </button>
@@ -83,26 +83,26 @@ window.renderAuditToolbar = function() {
         <div class="mb-4 flex flex-wrap items-end gap-3 bg-white border border-gray-200 rounded-xl p-3.5 shadow-sm">
             <div>
                 <label class="block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">Empresa</label>
-                <select onchange="setReportFilter('auditCompany', this.value)" class="p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                <select data-al-cambiar="setReportFilter" data-clave="auditCompany" class="p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-indigo-500">
                     <option value="all" ${auditCompany === 'all' ? 'selected' : ''}>Todas</option>
                     ${window.appState.companies.map(c => `<option value="${escapeHtml(c.id)}" ${auditCompany === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
                 </select>
             </div>
             <div>
                 <label class="block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">Año</label>
-                <select onchange="setReportFilter('auditYear', this.value)" class="p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                <select data-al-cambiar="setReportFilter" data-clave="auditYear" class="p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-indigo-500">
                     <option value="all" ${auditYear === 'all' ? 'selected' : ''}>Todos</option>
                     ${getAuditYears().map(y => `<option value="${y}" ${String(auditYear) === y ? 'selected' : ''}>${y}</option>`).join('')}
                 </select>
             </div>
             <div>
                 <label class="block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">Mes</label>
-                <select onchange="setReportFilter('auditMonth', this.value)" class="p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                <select data-al-cambiar="setReportFilter" data-clave="auditMonth" class="p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-indigo-500">
                     <option value="all" ${auditMonth === 'all' ? 'selected' : ''}>Todos</option>
                     ${window.MONTH_NAMES.map((n, i) => `<option value="${i + 1}" ${String(auditMonth) === String(i + 1) ? 'selected' : ''}>${n}</option>`).join('')}
                 </select>
             </div>
-            <button onclick="printReport('audit')" class="ml-auto px-4 py-2 bg-slate-900 hover:bg-slate-700 text-white rounded-lg text-xs font-bold shadow-sm">
+            <button data-accion="printReport" data-clave="audit" class="ml-auto px-4 py-2 bg-slate-900 hover:bg-slate-700 text-white rounded-lg text-xs font-bold shadow-sm">
                 Imprimir Reporte de Auditoría
             </button>
         </div>
@@ -128,10 +128,10 @@ function reportHeaderHtml(title, lines) {
     const now = new Date();
     const stamp = now.toLocaleString('es-MX', { dateStyle: 'long', timeStyle: 'short' });
     return `
-        <div style="border-bottom:2px solid #1e293b; padding-bottom:10px; margin-bottom:14px;">
-            <div style="font-size:11px; letter-spacing:1px; text-transform:uppercase; color:#475569;">Sistema de Control UTOH · Protocolo de Montreal</div>
-            <h1 style="font-size:20px; font-weight:800; margin:2px 0 6px;">${escapeHtml(title)}</h1>
-            <div style="font-size:12px; color:#334155;">
+        <div class="rpt-cabecera">
+            <div class="rpt-sup">Sistema de Control UTOH · Protocolo de Montreal</div>
+            <h1 class="rpt-titulo">${escapeHtml(title)}</h1>
+            <div class="rpt-lineas">
                 ${lines.map(l => `<div>${escapeHtml(l)}</div>`).join('')}
                 <div>Emitido: ${escapeHtml(stamp)} · Por: ${escapeHtml(getCurrentUserLabel())}</div>
             </div>
@@ -139,9 +139,9 @@ function reportHeaderHtml(title, lines) {
     `;
 }
 
-const TH = 'style="text-align:left; padding:5px 6px; border:1px solid #94a3b8; background:#e2e8f0; font-size:10px; text-transform:uppercase;"';
-const TD = 'style="padding:5px 6px; border:1px solid #cbd5e1; font-size:11px; vertical-align:top;"';
-const TDR = 'style="padding:5px 6px; border:1px solid #cbd5e1; font-size:11px; text-align:right; vertical-align:top;"';
+const TH = 'class="rpt-th"';
+const TD = 'class="rpt-td"';
+const TDR = 'class="rpt-td rpt-td-der"';
 
 function sumCO2(list) {
     let total = 0;
@@ -163,7 +163,7 @@ function buildModuleReport(mod) {
 
     if (mod === '3') {
         const units = list.reduce((a, i) => a + (parseInt(i.qty, 10) || 0), 0);
-        html += `<table style="width:100%; border-collapse:collapse;"><thead><tr>
+        html += `<table class="rpt-tabla"><thead><tr>
             <th ${TH}>Folio</th><th ${TH}>Fecha orden</th><th ${TH}>Empresa</th><th ${TH}>Equipo / Descripción</th>
             <th ${TH}>Estado (nuevo/usado)</th><th ${TH}>Tipo</th><th ${TH}>Marca</th><th ${TH}>Origen</th><th ${TH}>Gas</th>
             <th ${TH}>Fracción</th><th ${TH}>Cantidad (Unidades)</th><th ${TH}>Estado</th></tr></thead><tbody>
@@ -178,7 +178,7 @@ function buildModuleReport(mod) {
             </tbody><tfoot><tr><td ${TD} colspan="10"><b>Total aprobadas (${list.length} movimientos)</b></td><td ${TDR}><b>${fmtNum(units, 0)}</b></td><td ${TD}></td></tr></tfoot></table>`;
     } else {
         const tm = round2(list.reduce((a, i) => a + (parseFloat(i.qty) || 0), 0));
-        html += `<table style="width:100%; border-collapse:collapse;"><thead><tr>
+        html += `<table class="rpt-tabla"><thead><tr>
             <th ${TH}>Folio</th><th ${TH}>Fecha orden</th><th ${TH}>Empresa</th><th ${TH}>Sustancia</th>
             <th ${TH}>Fracción</th><th ${TH}>Cantidad (TM)</th><th ${TH}>Cantidad (TCO₂eq)</th><th ${TH}>Estado</th></tr></thead><tbody>
             ${list.length === 0 ? `<tr><td ${TD} colspan="8">Sin movimientos en el periodo.</td></tr>` : list.map(i => `<tr>
@@ -193,8 +193,8 @@ function buildModuleReport(mod) {
     if (mod === '1') {
         let quotas = window.appState.quotas.filter(q => Number(q.year) === fy);
         if (monitored) quotas = quotas.filter(q => q.company === monitored);
-        html += `<h2 style="font-size:13px; font-weight:800; margin:18px 0 6px;">Balance anual de cuotas (AF ${fy}, no depende del mes seleccionado)</h2>
-            <table style="width:100%; border-collapse:collapse;"><thead><tr>
+        html += `<h2 class="rpt-h2 rpt-h2-balance">Balance anual de cuotas (AF ${fy}, no depende del mes seleccionado)</h2>
+            <table class="rpt-tabla"><thead><tr>
             <th ${TH}>Empresa</th><th ${TH}>Sustancia</th><th ${TH}>Cuota (TM)</th><th ${TH}>Cuota (TCO₂eq)</th><th ${TH}>Importado (TM)</th><th ${TH}>Importado (TCO₂eq)</th><th ${TH}>Comprometido (pendiente, TM)</th><th ${TH}>Restante (TM)</th><th ${TH}>Restante (TCO₂eq)</th><th ${TH}>Disponible (TM)</th></tr></thead><tbody>
             ${quotas.length === 0 ? `<tr><td ${TD} colspan="10">Sin cuotas asignadas.</td></tr>` : quotas.map(q => {
                 const b = getQuotaBalance(q.company, q.substance, fy);
@@ -213,7 +213,7 @@ function buildAuditReport() {
     const logs = getFilteredAuditLogs();
     const period = `${auditMonth === 'all' ? 'Todos los meses' : window.MONTH_NAMES[Number(auditMonth) - 1]} · ${auditYear === 'all' ? 'Todos los años' : auditYear}`;
     return reportHeaderHtml('Reporte de Auditoría de Administradores', [`Periodo: ${period}`, `Registros: ${logs.length}`]) + `
-        <table style="width:100%; border-collapse:collapse;"><thead><tr>
+        <table class="rpt-tabla"><thead><tr>
         <th ${TH}>Fecha / Hora</th><th ${TH}>Usuario</th><th ${TH}>Apartado</th><th ${TH}>Movimiento registrado</th></tr></thead><tbody>
         ${logs.length === 0 ? `<tr><td ${TD} colspan="4">Sin registros en el periodo.</td></tr>` : logs.map(a => `<tr>
             <td ${TD}>${escapeHtml(a.timestamp)}</td><td ${TD}>${escapeHtml(a.user)}</td><td ${TD}>${escapeHtml(a.module)}</td><td ${TD}>${escapeHtml(a.action)}</td></tr>`).join('')}
@@ -233,3 +233,8 @@ window.printReport = function(key) {
     window.addEventListener('afterprint', cleanup);
     window.print();
 };
+
+// Acciones de las plantillas de este archivo.
+window.registrarAccion('setFiscalYearFromReport', el => window.setFiscalYearFromReport(el.value));
+window.registrarAccion('setReportFilter', el => window.setReportFilter(el.dataset.clave, el.value));
+window.registrarAccion('printReport', el => window.printReport(el.dataset.clave));

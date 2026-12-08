@@ -205,3 +205,8 @@ window.handleImportSubmit = function(e) {
     window.renderAll();
     showToast(`Solicitud ${res.imp.requestFolio} enviada. El Jefe UTOH la revisará.`);
 };
+
+// Acciones de index.html (modal de importación).
+window.registrarAccion('handleImportSubmit', (el, e) => window.handleImportSubmit(e));
+window.registrarAccion('autoFillTariffAndDetails', el => window.autoFillTariffAndDetails(el.dataset.modulo));
+window.registrarAccionesSimples(['openContextImportModal', 'closeModal', 'onOrderDateOrCompanyChange', 'onEquipmentConditionChange', 'onEquipmentGasChange', 'updateQtyCO2Preview']);

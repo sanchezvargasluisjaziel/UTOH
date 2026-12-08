@@ -69,8 +69,8 @@ function renderCompanies() {
                 ? mods.map(m => `<span class="inline-block mr-1 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[11px] font-bold" title="${escapeHtml(moduleName(m))}">Apartado ${escapeHtml(m)}</span>`).join('')
                 : '<span class="text-xs text-gray-400">Ninguno</span>';
             const toggleBtn = isActive(c)
-                ? `<button onclick="deactivateCompany(${jsArg(c.id)})" class="px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded font-bold text-xs mr-1.5">Dar de baja</button>`
-                : `<button onclick="reactivateCompany(${jsArg(c.id)})" class="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded font-bold text-xs mr-1.5">Reactivar</button>`;
+                ? `<button data-accion="deactivateCompany" data-id="${escapeHtml(c.id)}" class="px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded font-bold text-xs mr-1.5">Dar de baja</button>`
+                : `<button data-accion="reactivateCompany" data-id="${escapeHtml(c.id)}" class="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded font-bold text-xs mr-1.5">Reactivar</button>`;
             html += `
                 <tr class="${bajaRowClass(c)}">
                     <td class="p-3.5 font-bold text-gray-900">${escapeHtml(c.name)}</td>
@@ -78,8 +78,8 @@ function renderCompanies() {
                     <td class="p-3.5">${companyStatusBadge(c)}</td>
                     <td class="p-3.5">${modsHtml}</td>
                     <td class="p-3.5 text-right whitespace-nowrap">
-                        ${canEdit ? `<button onclick="openEditCompanyModal(${jsArg(c.id)})" class="px-2.5 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded font-bold text-xs mr-1.5">Editar</button>${toggleBtn}` : ''}
-                        <button onclick="openCompanyHistoryFallback(${jsArg(c.id)})" class="px-2.5 py-1 bg-gray-100 text-gray-700 hover:bg-gray-200 rounded font-bold text-xs">Historial</button>
+                        ${canEdit ? `<button data-accion="openEditCompanyModal" data-id="${escapeHtml(c.id)}" class="px-2.5 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded font-bold text-xs mr-1.5">Editar</button>${toggleBtn}` : ''}
+                        <button data-accion="openCompanyHistoryFallback" data-id="${escapeHtml(c.id)}" class="px-2.5 py-1 bg-gray-100 text-gray-700 hover:bg-gray-200 rounded font-bold text-xs">Historial</button>
                     </td>
                 </tr>
             `;
@@ -89,3 +89,9 @@ function renderCompanies() {
     html += `</tbody></table></div></div>`;
     return html;
 }
+
+// Acciones de las plantillas de este archivo.
+window.registrarAccion('deactivateCompany', el => window.deactivateCompany(el.dataset.id));
+window.registrarAccion('reactivateCompany', el => window.reactivateCompany(el.dataset.id));
+window.registrarAccion('openEditCompanyModal', el => window.openEditCompanyModal(el.dataset.id));
+window.registrarAccion('openCompanyHistoryFallback', el => window.openCompanyHistoryFallback(el.dataset.id));

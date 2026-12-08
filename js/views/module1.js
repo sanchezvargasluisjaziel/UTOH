@@ -31,7 +31,7 @@ function renderModule1(activeImports) {
                 <p class="text-sm text-gray-500">Control de cuota permitida menos cantidad importada (en Toneladas) y fracción arancelaria.</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
-                <button onclick="switchTab('quotas')" class="px-3 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-lg text-xs font-bold">
+                <button data-accion="switchTab" data-tab="quotas" class="px-3 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 rounded-lg text-xs font-bold">
                     Asignar Cuota
                 </button>
             </div>
@@ -95,8 +95,8 @@ function renderModule1(activeImports) {
                     <td class="p-3.5 text-right ${remCO2Class}">${fmtCO2Num(bal.remCO2)}</td>
                     <td class="p-3.5 text-right ${bal.availTM < 0 ? 'text-red-600' : 'text-emerald-700'} font-bold">${fmtNum(bal.availTM)}</td>
                     <td class="p-3.5 text-right whitespace-nowrap">
-                        ${window.can(window.currentUser(), 'editQuotas', '1') ? `<button onclick="openEditQuotaModal(${jsArg(row.quotaId)})" class="px-2.5 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded font-bold text-xs mr-1.5">Editar Cuota</button>
-                        <button onclick="deactivateQuota(${jsArg(row.quotaId)})" class="px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded font-bold text-xs">Dar de baja</button>` : ''}
+                        ${window.can(window.currentUser(), 'editQuotas', '1') ? `<button data-accion="openEditQuotaModal" data-id="${escapeHtml(row.quotaId)}" class="px-2.5 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded font-bold text-xs mr-1.5">Editar Cuota</button>
+                        <button data-accion="deactivateQuota" data-id="${escapeHtml(row.quotaId)}" class="px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded font-bold text-xs">Dar de baja</button>` : ''}
                     </td>
                 </tr>
             `;
@@ -140,7 +140,7 @@ function renderModule1(activeImports) {
             html += `
                 <tr class="hover:bg-gray-50">
                     <td class="p-3.5">
-                        <button onclick="openReceiptById(${jsArg(imp.id)})" class="font-mono text-xs font-bold text-indigo-600 hover:underline bg-indigo-50 px-2 py-1 rounded">
+                        <button data-accion="openReceiptById" data-id="${escapeHtml(imp.id)}" class="font-mono text-xs font-bold text-indigo-600 hover:underline bg-indigo-50 px-2 py-1 rounded">
                             ${escapeHtml(imp.trackingNumber || imp.requestFolio || 'VER-QR')}
                         </button>
                     </td>
@@ -155,7 +155,7 @@ function renderModule1(activeImports) {
                     <td class="p-3.5 text-right font-semibold text-gray-600">${fmtCO2Num(calcCO2(imp.qty, imp.type))}</td>
                     <td class="p-3.5">${statusBadge(importStatus(imp), imp)}</td>
                     <td class="p-3.5 text-right whitespace-nowrap">
-                        <button onclick="openReceiptById(${jsArg(imp.id)})" class="text-emerald-600 hover:text-emerald-800 font-bold text-xs mr-2">Recibo/QR</button>
+                        <button data-accion="openReceiptById" data-id="${escapeHtml(imp.id)}" class="text-emerald-600 hover:text-emerald-800 font-bold text-xs mr-2">Recibo/QR</button>
                         ${renderImportActions(imp)}
                     </td>
                 </tr>

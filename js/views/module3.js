@@ -37,11 +37,11 @@ function renderModule3(activeImports) {
 
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div class="flex gap-2">
-                <button onclick="setMod3View('nuevo')" class="${tabCls(view === 'nuevo')}">Equipos nuevos (${countNuevos})</button>
-                <button onclick="setMod3View('usado')" class="${tabCls(view === 'usado')}">Equipos usados (${countUsados})</button>
+                <button data-accion="setMod3View" data-vista="nuevo" class="${tabCls(view === 'nuevo')}">Equipos nuevos (${countNuevos})</button>
+                <button data-accion="setMod3View" data-vista="usado" class="${tabCls(view === 'usado')}">Equipos usados (${countUsados})</button>
             </div>
             <label class="text-xs font-bold text-gray-600 flex items-center gap-2">Mostrar
-                <select onchange="setMod3Kind(this.value)" class="p-2 border border-gray-300 rounded-lg text-xs bg-white">
+                <select data-al-cambiar="setMod3Kind" class="p-2 border border-gray-300 rounded-lg text-xs bg-white">
                     <option value="todos" ${kind === 'todos' ? 'selected' : ''}>Todos</option>
                     <option value="equipo" ${kind === 'equipo' ? 'selected' : ''}>Equipos completos</option>
                     <option value="parte" ${kind === 'parte' ? 'selected' : ''}>Partes y repuestos</option>
@@ -127,7 +127,7 @@ function renderModule3(activeImports) {
             html += `
                 <tr class="hover:bg-gray-50">
                     <td class="p-3.5">
-                        <button onclick="openReceiptById(${jsArg(imp.id)})" class="font-mono text-xs font-bold text-purple-700 hover:underline bg-purple-50 px-2 py-1 rounded">
+                        <button data-accion="openReceiptById" data-id="${escapeHtml(imp.id)}" class="font-mono text-xs font-bold text-purple-700 hover:underline bg-purple-50 px-2 py-1 rounded">
                             ${escapeHtml(imp.trackingNumber || imp.requestFolio || 'VER-QR')}
                         </button>
                     </td>
@@ -153,7 +153,7 @@ function renderModule3(activeImports) {
                     <td class="p-3.5 text-right font-bold text-gray-900">${fmtNum(imp.qty, 0)}</td>
                     <td class="p-3.5">${statusBadge(importStatus(imp), imp)}</td>
                     <td class="p-3.5 text-right whitespace-nowrap">
-                        <button onclick="openReceiptById(${jsArg(imp.id)})" class="text-emerald-600 hover:text-emerald-800 font-bold text-xs mr-2">Recibo/QR</button>
+                        <button data-accion="openReceiptById" data-id="${escapeHtml(imp.id)}" class="text-emerald-600 hover:text-emerald-800 font-bold text-xs mr-2">Recibo/QR</button>
                         ${renderImportActions(imp)}
                     </td>
                 </tr>
@@ -174,3 +174,7 @@ window.setMod3Kind = function(k) {
     window.appState.mod3Kind = ['equipo', 'parte'].includes(k) ? k : 'todos';
     window.renderAll();
 };
+
+// Acciones de las plantillas de este archivo.
+window.registrarAccion('setMod3View', el => window.setMod3View(el.dataset.vista));
+window.registrarAccion('setMod3Kind', el => window.setMod3Kind(el.value));

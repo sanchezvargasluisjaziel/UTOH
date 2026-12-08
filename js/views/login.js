@@ -36,7 +36,7 @@ function renderLoginForm() {
     return authShell(`
         <h1 class="text-xl font-bold text-slate-900 mb-1">Iniciar sesión</h1>
         <p class="text-xs text-slate-500 mb-5">Ingresa con tu usuario o correo.</p>
-        <form onsubmit="handleLoginSubmit(event)" class="space-y-4" novalidate>
+        <form data-al-enviar="handleLoginSubmit" class="space-y-4" novalidate>
             <div>
                 <label for="login_identifier" class="block text-xs font-bold text-slate-700 mb-1">Usuario o correo</label>
                 <input type="text" id="login_identifier" autocomplete="username" autofocus class="${LOGIN_INPUT_CLASS}" placeholder="jefe">
@@ -49,7 +49,7 @@ function renderLoginForm() {
         </form>
         <div class="mt-4 text-center text-xs">
             <span class="text-slate-500">¿Tu empresa no está registrada?</span>
-            <a href="#" onclick="renderAuthScreen('register'); return false;" class="font-bold text-indigo-600 hover:underline">Solicita tu registro</a>
+            <a href="#" data-accion="mostrarRegistro" class="font-bold text-indigo-600 hover:underline">Solicita tu registro</a>
         </div>
         <div class="mt-5 pt-4 border-t border-slate-200">
             <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Usuarios de demostración</div>
@@ -80,7 +80,7 @@ function renderRegisterForm() {
     return authShell(`
         <h1 class="text-xl font-bold text-slate-900 mb-1">Registro de empresa</h1>
         <p class="text-xs text-slate-500 mb-4">Un administrador verificará tu solicitud antes de que puedas entrar.</p>
-        <form onsubmit="handleRegisterSubmit(event)" class="space-y-3" novalidate>
+        <form data-al-enviar="handleRegisterSubmit" class="space-y-3" novalidate>
             ${field('reg_name', 'Razón social', 'text', 'maxlength="120" autocomplete="organization"')}
             ${field('reg_rtn', 'RTN (14 dígitos)', 'text', 'maxlength="20" placeholder="0801-1999-123456"')}
             ${field('reg_legal_rep', 'Representante legal', 'text', 'maxlength="120"')}
@@ -98,7 +98,7 @@ function renderRegisterForm() {
             <button type="submit" id="register_submit" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-bold shadow-sm transition-colors">Enviar solicitud</button>
         </form>
         <div class="mt-4 text-center text-xs">
-            <a href="#" onclick="renderAuthScreen('login'); return false;" class="font-bold text-indigo-600 hover:underline">Volver a iniciar sesión</a>
+            <a href="#" data-accion="mostrarAcceso" class="font-bold text-indigo-600 hover:underline">Volver a iniciar sesión</a>
         </div>`);
 }
 
@@ -214,3 +214,9 @@ window.handleRegisterSubmit = async function(e) {
         if (btn) btn.disabled = false;
     }
 };
+
+// Acciones de las plantillas de este archivo.
+window.registrarAccion('handleLoginSubmit', (el, e) => window.handleLoginSubmit(e));
+window.registrarAccion('handleRegisterSubmit', (el, e) => window.handleRegisterSubmit(e));
+window.registrarAccion('mostrarRegistro', (el, e) => { e.preventDefault(); window.renderAuthScreen('register'); });
+window.registrarAccion('mostrarAcceso', (el, e) => { e.preventDefault(); window.renderAuthScreen('login'); });
