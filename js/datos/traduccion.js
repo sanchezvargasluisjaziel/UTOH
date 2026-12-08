@@ -87,9 +87,12 @@
             itemKind: sinNulo(api.tipoArticulo),
             brand: sinNulo(api.marca),
             origin: sinNulo(api.origen),
-            gasSubstanceId: sinNulo(api.gasSustanciaId),
+            // Sin sustancia del catálogo pero con texto libre: la demo usa 'otro'.
+            gasSubstanceId: api.gasSustanciaId === null || api.gasSustanciaId === undefined ? (api.gasTexto ? 'otro' : undefined) : api.gasSustanciaId,
             gasLabel: sinNulo(api.gasTexto),
             gasChargeKg: sinNulo(api.cargaGasKg),
+            tco2: sinNulo(api.tco2),
+            pcgAplicado: sinNulo(api.pcgAplicado),
             status: api.estado,
             requestFolio: api.folioSolicitud,
             trackingNumber: sinNulo(api.folioUtoh),

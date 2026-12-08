@@ -146,7 +146,7 @@ const TDR = 'class="rpt-td rpt-td-der"';
 function sumCO2(list) {
     let total = 0;
     for (const i of list) {
-        const v = calcCO2(i.qty, i.type);
+        const v = calcImpCO2(i);
         if (v === null) return null;
         total += v;
     }
@@ -184,7 +184,7 @@ function buildModuleReport(mod) {
             ${list.length === 0 ? `<tr><td ${TD} colspan="8">Sin movimientos en el periodo.</td></tr>` : list.map(i => `<tr>
                 <td ${TD}>${escapeHtml(i.trackingNumber)}</td><td ${TD}>${escapeHtml(i.orderDate)}</td><td ${TD}>${escapeHtml(i.company)}</td>
                 <td ${TD}>${escapeHtml(i.type)}</td><td ${TD}>${escapeHtml(i.tariff)}</td>
-                <td ${TDR}>${fmtNum(i.qty)}</td><td ${TDR}>${fmtCO2Num(calcCO2(i.qty, i.type))}</td>
+                <td ${TDR}>${fmtNum(i.qty)}</td><td ${TDR}>${fmtCO2Num(calcImpCO2(i))}</td>
                 <td ${TD}>${escapeHtml(STATUS_LABELS[importStatus(i)] || importStatus(i))}</td></tr>`).join('')}
             </tbody><tfoot><tr><td ${TD} colspan="5"><b>Total aprobadas (${list.length} movimientos)</b></td>
                 <td ${TDR}><b>${fmtNum(tm)}</b></td><td ${TDR}><b>${fmtCO2Num(sumCO2(list))}</b></td><td ${TD}></td></tr></tfoot></table>`;

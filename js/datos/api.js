@@ -210,10 +210,69 @@
         return 0;
     }
 
+    // ---- Importaciones ----
+    // Tras una escritura se recarga si salió bien o si hubo conflicto (409); con un error de red o de
+    // servidor no se toca nada del estado.
+    async function recargarImportaciones(r) {
+        if (r.ok || r.estado === 409) await recargar(COLECCIONES_POR_OPERACION.importaciones);
+        return r;
+    }
+
+    const textoONulo = v => {
+        const t = String(v === undefined || v === null ? '' : v).trim();
+        return t === '' ? null : t;
+    };
+
+    async function submitImportRequest(input) {
+        const d = input || {};
+        const mod = String(d.module);
+        const sustancias = window.appState.substances || [];
+        const sustancia = sustancias.find(s => s.name === d.substance && String(s.module) === mod);
+        if (!sustancia) return { ok: false, error: 'Selecciona una sustancia del catálogo.' };
+        const cuerpo = {
+            apartado: mod, sustanciaId: sustancia.id, fraccion: textoONulo(d.tariff), cantidad: d.qty,
+            fechaOrden: String(d.orderDate || ''), fechaLlegada: textoONulo(d.arrivalDate),
+            descripcion: null, estadoEquipo: null, tipoArticulo: null, marca: null, origen: null,
+            gasSustanciaId: null, gasTexto: null, cargaGasKg: null
+        };
+        if (mod === '3') {
+            cuerpo.descripcion = textoONulo(d.productDescription);
+            cuerpo.estadoEquipo = textoONulo(d.condition);
+            cuerpo.tipoArticulo = textoONulo(d.itemKind);
+            cuerpo.marca = textoONulo(d.brand);
+            cuerpo.origen = textoONulo(d.origin);
+            const gas = d.gasSubstanceId && d.gasSubstanceId !== 'otro' ? sustancias.find(s => s.id === d.gasSubstanceId) : null;
+            if (gas) cuerpo.gasSustanciaId = gas.id;
+            else cuerpo.gasTexto = textoONulo(d.gasLabel);
+            cuerpo.cargaGasKg = textoONulo(d.gasChargeKg);
+        }
+        const r = await window.clienteApi.pedir('POST', '/importaciones', cuerpo);
+        await recargarImportaciones(r);
+        return r.ok ? { ok: true, imp: T().importacion(r.datos) } : { ok: false, error: r.error };
+    }
+
+    async function cancelImportRequest(impId) {
+        const r = await window.clienteApi.pedir('POST', `/importaciones/${encodeURIComponent(impId)}/cancelar`, {});
+        await recargarImportaciones(r);
+        return r.ok ? { ok: true, imp: T().importacion(r.datos) } : { ok: false, error: r.error };
+    }
+
+    function firmarImportacion(impId, accion, cuerpo) {
+        return window.clienteApi.unaVez('importacion:' + impId, async () => {
+            const r = await window.clienteApi.pedir('POST', `/importaciones/${encodeURIComponent(impId)}/${accion}`, cuerpo);
+            await recargarImportaciones(r);
+            return r.ok ? { ok: true, imp: T().importacion(r.datos), codigoCorto: r.datos.codigoCorto } : { ok: false, error: r.error };
+        });
+    }
+
+    const resolveImportRequest = (impId, decision, reason) => firmarImportacion(impId, 'resolver', { decision, motivo: reason });
+    const annulImport = (impId, reason) => firmarImportacion(impId, 'anular', { motivo: reason });
+
     window.datosApi = {
         iniciar, cargarTodo, recargar, vaciar, COLECCIONES_POR_OPERACION,
         login, enviarCodigoTotp, inscribirTotp, activarTotp, cambiarContrasena, logout, estadoPendiente,
-        submitRegistration, requestAdditionalModule, cancelRegistrationRequest, resolveRegistration, expireRegistrationRequests
+        submitRegistration, requestAdditionalModule, cancelRegistrationRequest, resolveRegistration, expireRegistrationRequests,
+        submitImportRequest, cancelImportRequest, resolveImportRequest, annulImport
     };
 
     // Por omisión solo borra los datos; js/views/sesion.js la reemplaza con la pantalla de entrar y el aviso.

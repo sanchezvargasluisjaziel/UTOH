@@ -260,12 +260,20 @@ window.reactivateAssignment = function(companyId, module, substance) {
 };
 
 // El Jefe anula una importación aprobada con motivo (reemplaza al borrado físico).
+let anulandoImportacion = false;
 window.annulImportPrompt = async function(impId) {
+    if (anulandoImportacion) return;
     const imp = window.appState.imports.find(i => i.id === impId);
     if (!imp) return;
     const reason = await window.askReason(`Anular la importación ${imp.trackingNumber || imp.requestFolio || ''}`.trim(), { label: 'Motivo de la anulación', confirmText: 'Anular' });
     if (!reason) return;
-    const r = await window.annulImport(impId, reason);
+    anulandoImportacion = true;
+    let r;
+    try {
+        r = await window.annulImport(impId, reason);
+    } finally {
+        anulandoImportacion = false;
+    }
     if (!r.ok) {
         customAlert('No se pudo anular', r.error === 'sin_crypto' ? 'Este navegador no permite firmar en una página sin conexión segura (HTTPS o localhost).' : r.error, 'error');
         return;

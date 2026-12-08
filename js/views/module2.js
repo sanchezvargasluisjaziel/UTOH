@@ -114,7 +114,7 @@ function renderModule2(activeImports) {
                     <td class="p-3.5 font-semibold text-emerald-700">${escapeHtml(imp.type)}</td>
                     <td class="p-3.5 font-mono text-xs text-gray-600">${escapeHtml(imp.tariff)}</td>
                     <td class="p-3.5 text-right font-bold text-gray-900">${fmtNum(imp.qty)}</td>
-                    <td class="p-3.5 text-right font-semibold text-gray-600">${fmtCO2Num(calcCO2(imp.qty, imp.type))}</td>
+                    <td class="p-3.5 text-right font-semibold text-gray-600">${fmtCO2Num(calcImpCO2(imp))}</td>
                     <td class="p-3.5">${statusBadge(importStatus(imp), imp)}</td>
                     <td class="p-3.5 text-right whitespace-nowrap">
                         <button data-accion="openReceiptById" data-id="${escapeHtml(imp.id)}" class="text-emerald-600 hover:text-emerald-800 font-bold text-xs mr-2">Recibo/QR</button>

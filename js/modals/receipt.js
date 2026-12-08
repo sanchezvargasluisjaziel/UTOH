@@ -60,7 +60,7 @@ window.openReceiptById = function(impId, mode = 'both') {
     document.getElementById('rec_qty').innerText = imp.module === '3' ? fmtNum(imp.qty, 0) : fmtNum(imp.qty);
     const co2Row = document.getElementById('rec_qty_co2_row');
     co2Row.classList.toggle('hidden', String(imp.module) === '3');
-    document.getElementById('rec_qty_co2').innerText = fmtCO2Num(calcCO2(imp.qty, imp.type));
+    document.getElementById('rec_qty_co2').innerText = fmtCO2Num(calcImpCO2(imp));
     document.getElementById('rec_order_date').innerText = `${imp.orderDate} (AF ${imp.fiscalYear})`;
     document.getElementById('rec_arrival_date').innerText = imp.arrivalDate || 'Pendiente';
     document.getElementById('rec_user').innerText = imp.registeredBy || 'Admin 1 (Sistema)';
@@ -110,14 +110,18 @@ window.renderResolutionBlock = function(imp, status) {
         wrap.append(row('Motivo:', r.reason || '---'));
         wrap.append(row('Resuelto por:', r.by || '---'));
         wrap.append(row('Fecha:', r.at ? window.formatDateTimeMX(r.at) : '---'));
-        if (r.migrated || !r.signature) {
+        const apiMode = !!(window.esModoApi && window.esModoApi());
+        // En modo API la firma completa vive en el servidor: solo se muestra el código corto.
+        if (apiMode ? r.migrated : (r.migrated || !r.signature)) {
             wrap.append(mk('div', 'text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded p-2', 'Registro migrado de la versión anterior (sin firma)'));
         } else {
             wrap.append(row('Firma digital:', r.short || '---', true));
-            const btn = mk('button', 'px-2.5 py-1 bg-white border border-gray-300 rounded text-[11px] font-bold text-gray-700 hover:bg-gray-100', 'Copiar firma completa');
-            btn.type = 'button';
-            btn.addEventListener('click', () => window.copyResolutionSignature(r.signature));
-            wrap.append(btn);
+            if (!apiMode) {
+                const btn = mk('button', 'px-2.5 py-1 bg-white border border-gray-300 rounded text-[11px] font-bold text-gray-700 hover:bg-gray-100', 'Copiar firma completa');
+                btn.type = 'button';
+                btn.addEventListener('click', () => window.copyResolutionSignature(r.signature));
+                wrap.append(btn);
+            }
         }
         return wrap;
     };

@@ -115,3 +115,210 @@ test('registro: expireRegistrationRequests solo recarga solicitudes', async () =
     assert.strictEqual(n, 0);
     assert.deepStrictEqual(rutas(fetch), [`GET ${A}/registro/solicitudes`]);
 });
+
+// ---- importaciones ----
+const { DEFAULT_FILES } = require('./harness');
+const { cargarConDom } = require('./dom');
+const SUS1 = '22222222-2222-4222-8222-222222222222';
+const SUS3 = '33333333-3333-4333-8333-333333333333';
+const GAS = '44444444-4444-4444-8444-444444444444';
+const IMP = '55555555-5555-4555-8555-555555555555';
+const firmaApi = { codigoCorto: 'FD-AB12-CD34', decision: 'aprobada', motivo: 'Cumple', por: 'jefe', creadaEn: '2026-03-01T10:00:00Z', importada: false };
+const impApi = (extra = {}) => ({
+    id: IMP, folioSolicitud: 'SOL-IMP-2026-M1-000001', folioUtoh: null, codigoAutorizacion: null, empresaId: 'e1', empresaNombre: 'Empresa Uno',
+    apartado: '1', sustanciaId: SUS1, sustanciaNombre: 'HFC-134a', fraccion: '2903.39', cantidad: 2, fechaOrden: '2026-03-01', fechaLlegada: '2026-03-16',
+    anioFiscal: 2026, descripcion: null, estadoEquipo: null, tipoArticulo: null, marca: null, origen: null, gasSustanciaId: null, gasTexto: null,
+    cargaGasKg: null, pcgAplicado: 1430, tco2: 2860, vigencia: null, estado: 'pendiente', creadaEn: '2026-03-01T10:00:00Z', resueltaEn: null,
+    resueltaPor: null, anuladaEn: null, anuladaPor: null, motivoAnulacion: null, resolucion: null, anulacion: null, ...extra
+});
+const sustancias = [
+    { id: SUS1, nombre: 'HFC-134a', fraccion: '2903.39', apartado: '1', pcg: 1430, pcgConfirmado: true, pcgNota: null, refrigerante: true, tipo: null, activo: true },
+    { id: SUS3, nombre: 'Aire acondicionado', fraccion: '8415.10', apartado: '3', pcg: null, pcgConfirmado: false, pcgNota: null, refrigerante: false, tipo: 'equipo', activo: true },
+    { id: GAS, nombre: 'R-410A', fraccion: '2903.39', apartado: '1', pcg: 2088, pcgConfirmado: true, pcgNota: null, refrigerante: true, tipo: null, activo: true }
+];
+function cargarImp(rutas = {}, rol = 'empresa') {
+    const r = cargar(Object.assign({
+        [`GET ${A}/importaciones`]: { estado: 200, cuerpo: [impApi()] },
+        [`GET ${A}/cuotas`]: lista,
+        [`GET ${A}/sustancias`]: { estado: 200, cuerpo: sustancias }
+    }, rutas), rol);
+    r.ctx.appState.substances = sustancias.map(r.ctx.traduccion.sustancia);
+    return r;
+}
+const json = v => JSON.parse(JSON.stringify(v));
+
+test('importaciones: solicitar apartado 1 envía el cuerpo exacto y devuelve la fila traducida', async () => {
+    const { ctx, fetch } = cargarImp({ [`POST ${A}/importaciones`]: { estado: 201, cuerpo: impApi() } });
+    const r = await ctx.datosApi.submitImportRequest({ module: '1', substance: 'HFC-134a', tariff: '2903.39', qty: 2, orderDate: '2026-03-01', arrivalDate: '2026-03-16' });
+    assert.strictEqual(r.ok, true);
+    assert.strictEqual(r.imp.requestFolio, 'SOL-IMP-2026-M1-000001');
+    assert.strictEqual(r.imp.fiscalYear, 2026);
+    const llamada = fetch.llamadas.find(l => l.metodo === 'POST' && l.url === `${A}/importaciones`);
+    assert.deepStrictEqual(json(llamada.cuerpo), {
+        apartado: '1', sustanciaId: SUS1, fraccion: '2903.39', cantidad: 2, fechaOrden: '2026-03-01', fechaLlegada: '2026-03-16',
+        descripcion: null, estadoEquipo: null, tipoArticulo: null, marca: null, origen: null, gasSustanciaId: null, gasTexto: null, cargaGasKg: null
+    });
+    // La bitácora solo se pide a quien tiene permiso de auditoría (la empresa no).
+    const l = rutas(fetch);
+    for (const c of ['importaciones', 'cuotas']) assert.ok(l.includes(`GET ${A}/${c}`), c);
+});
+
+test('importaciones: solicitar apartado 3 envía los campos del equipo', async () => {
+    const { ctx, fetch } = cargarImp({ [`POST ${A}/importaciones`]: { estado: 201, cuerpo: impApi({ apartado: '3' }) } });
+    const r = await ctx.datosApi.submitImportRequest({
+        module: '3', substance: 'Aire acondicionado', tariff: '8415.10', qty: 4, orderDate: '2026-03-01', arrivalDate: '',
+        productDescription: 'Mini split', condition: 'nuevo', itemKind: 'equipo', brand: 'Marca', origin: 'China',
+        gasSubstanceId: GAS, gasLabel: 'R-410A', gasChargeKg: '1.5'
+    });
+    assert.strictEqual(r.ok, true);
+    const llamada = fetch.llamadas.find(l => l.metodo === 'POST' && l.url === `${A}/importaciones`);
+    assert.deepStrictEqual(json(llamada.cuerpo), {
+        apartado: '3', sustanciaId: SUS3, fraccion: '8415.10', cantidad: 4, fechaOrden: '2026-03-01', fechaLlegada: null,
+        descripcion: 'Mini split', estadoEquipo: 'nuevo', tipoArticulo: 'equipo', marca: 'Marca', origen: 'China',
+        gasSustanciaId: GAS, gasTexto: null, cargaGasKg: '1.5'
+    });
+});
+
+test('importaciones: gas "otro" manda gasTexto y gasSustanciaId null', async () => {
+    const { ctx, fetch } = cargarImp({ [`POST ${A}/importaciones`]: { estado: 201, cuerpo: impApi({ apartado: '3' }) } });
+    await ctx.datosApi.submitImportRequest({ module: '3', substance: 'Aire acondicionado', qty: 1, orderDate: '2026-03-01', productDescription: 'x', gasSubstanceId: 'otro', gasLabel: 'Mezcla X' });
+    const c = json(fetch.llamadas.find(l => l.metodo === 'POST' && l.url === `${A}/importaciones`).cuerpo);
+    assert.strictEqual(c.gasSustanciaId, null);
+    assert.strictEqual(c.gasTexto, 'Mezcla X');
+});
+
+test('importaciones: sustancia que no está en el catálogo no llama a la API', async () => {
+    const { ctx, fetch } = cargarImp();
+    const r = await ctx.datosApi.submitImportRequest({ module: '1', substance: 'No existe', qty: 1, orderDate: '2026-03-01' });
+    assert.deepStrictEqual(json(r), { ok: false, error: 'Selecciona una sustancia del catálogo.' });
+    assert.strictEqual(fetch.llamadas.length, 0);
+});
+
+test('importaciones: error de red al solicitar no cambia nada', async () => {
+    const { ctx, fetch } = cargarImp({ [`POST ${A}/importaciones`]: { red: true } });
+    const antes = JSON.stringify(ctx.appState);
+    const r = await ctx.datosApi.submitImportRequest({ module: '1', substance: 'HFC-134a', qty: 2, orderDate: '2026-03-01' });
+    assert.deepStrictEqual(json(r), { ok: false, error: ctx.clienteApi.MENSAJE_RED });
+    assert.strictEqual(JSON.stringify(ctx.appState), antes);
+    assert.ok(!rutas(fetch).includes(`GET ${A}/importaciones`));
+});
+
+test('importaciones: 500 al solicitar muestra el error con su referencia y no cambia appState', async () => {
+    const { ctx } = cargarImp({ [`POST ${A}/importaciones`]: { estado: 500, cuerpo: { error: 'Error interno.', idPeticion: 'req-77' } } });
+    const antes = JSON.stringify(ctx.appState);
+    const r = await ctx.datosApi.submitImportRequest({ module: '1', substance: 'HFC-134a', qty: 2, orderDate: '2026-03-01' });
+    assert.strictEqual(r.ok, false);
+    assert.ok(r.error.includes('req-77'));
+    assert.strictEqual(JSON.stringify(ctx.appState), antes);
+});
+
+test('importaciones: cancelar envía cuerpo vacío y recarga', async () => {
+    const { ctx, fetch } = cargarImp({ [`POST ${A}/importaciones/${IMP}/cancelar`]: { estado: 200, cuerpo: impApi({ estado: 'cancelada' }) } });
+    const r = await ctx.datosApi.cancelImportRequest(IMP);
+    assert.strictEqual(r.ok, true);
+    assert.deepStrictEqual(json(fetch.llamadas.find(l => l.url.endsWith('/cancelar')).cuerpo), {});
+    assert.ok(rutas(fetch).includes(`GET ${A}/importaciones`));
+});
+
+test('importaciones: aprobar recarga importaciones, cuotas y bitácora y el comprobante trae el código corto', async () => {
+    const aprobada = impApi({ estado: 'aprobada', folioUtoh: 'UTOH-2026-M1-000001', codigoAutorizacion: 'AUT-1', resolucion: firmaApi });
+    const { ctx, fetch } = cargarImp({
+        [`POST ${A}/importaciones/${IMP}/resolver`]: { estado: 200, cuerpo: { ...aprobada, codigoCorto: 'FD-AB12-CD34' } },
+        [`GET ${A}/importaciones`]: { estado: 200, cuerpo: [aprobada] }
+    }, 'jefe');
+    const r = await ctx.datosApi.resolveImportRequest(IMP, 'aprobada', 'Cumple');
+    assert.strictEqual(r.ok, true);
+    assert.strictEqual(r.codigoCorto, 'FD-AB12-CD34');
+    assert.deepStrictEqual(json(fetch.llamadas.find(l => l.url.endsWith('/resolver')).cuerpo), { decision: 'aprobada', motivo: 'Cumple' });
+    const l = rutas(fetch);
+    for (const c of ['importaciones', 'cuotas', 'bitacora']) assert.ok(l.includes(`GET ${A}/${c}`), c);
+    const imp = ctx.appState.imports.find(i => i.id === IMP);
+    assert.strictEqual(imp.resolution.short, 'FD-AB12-CD34');
+    assert.strictEqual(imp.status, 'aprobada');
+});
+
+test('importaciones: doble clic al aprobar hace una sola petición', async () => {
+    const { ctx, fetch } = cargarImp({ [`POST ${A}/importaciones/${IMP}/resolver`]: { estado: 200, cuerpo: { ...impApi({ estado: 'aprobada' }), codigoCorto: 'FD-1' } } }, 'jefe');
+    const [a, b] = await Promise.all([ctx.datosApi.resolveImportRequest(IMP, 'aprobada', 'm'), ctx.datosApi.resolveImportRequest(IMP, 'aprobada', 'm')]);
+    assert.strictEqual(fetch.llamadas.filter(l => l.url.endsWith('/resolver')).length, 1);
+    assert.ok([a, b].some(x => x.ok === true));
+    assert.ok([a, b].some(x => x.ok === false && x.error === ctx.clienteApi.MENSAJE_EN_CURSO));
+});
+
+test('importaciones: 409 al aprobar devuelve su mensaje y recarga', async () => {
+    const { ctx, fetch } = cargarImp({ [`POST ${A}/importaciones/${IMP}/resolver`]: { estado: 409, cuerpo: { error: 'Hay otra operación en curso. Intenta de nuevo.' } } }, 'jefe');
+    const r = await ctx.datosApi.resolveImportRequest(IMP, 'aprobada', 'm');
+    assert.deepStrictEqual(json(r), { ok: false, error: 'Hay otra operación en curso. Intenta de nuevo.' });
+    assert.ok(rutas(fetch).includes(`GET ${A}/importaciones`));
+});
+
+test('importaciones: anular pide confirmación cuando la API la exige y reintenta', async () => {
+    const { ctx, fetch } = cargarImp({
+        [`POST ${A}/importaciones/${IMP}/anular`]: [
+            { estado: 403, cuerpo: { error: CONFIRMAR_TEXTO } },
+            { estado: 200, cuerpo: { ...impApi({ estado: 'anulada' }), codigoCorto: 'FD-AN' } }
+        ]
+    }, 'jefe');
+    let dialogos = 0;
+    ctx.pedirCodigoConfirmacion = async () => { dialogos++; return { confirmado: true }; };
+    const r = await ctx.datosApi.annulImport(IMP, 'Error de captura');
+    assert.strictEqual(dialogos, 1);
+    assert.strictEqual(r.ok, true);
+    const envios = fetch.llamadas.filter(l => l.url.endsWith('/anular'));
+    assert.strictEqual(envios.length, 2);
+    assert.deepStrictEqual(json(envios[0].cuerpo), { motivo: 'Error de captura' });
+});
+
+test('importaciones: la traducción conserva tco2 y pcgAplicado y usa "otro" para el gas libre', () => {
+    const { ctx } = cargarImp();
+    const t = ctx.traduccion.importacion(impApi({ apartado: '3', gasSustanciaId: null, gasTexto: 'Mezcla X', tco2: 99.5, pcgAplicado: 1000 }));
+    assert.strictEqual(t.tco2, 99.5);
+    assert.strictEqual(t.pcgAplicado, 1000);
+    assert.strictEqual(t.gasSubstanceId, 'otro');
+    assert.strictEqual(t.gasLabel, 'Mezcla X');
+    const sin = ctx.traduccion.importacion(impApi());
+    assert.strictEqual(sin.gasSubstanceId, undefined);
+});
+
+test('importaciones: el CO2 de una importación histórica usa el tco2 del servidor, no el pcg actual', () => {
+    const { ctx } = cargarImp();
+    const imp = ctx.traduccion.importacion(impApi({ tco2: 1000, pcgAplicado: 500, cantidad: 2 }));
+    assert.strictEqual(ctx.calcImpCO2(imp), 1000);
+    assert.strictEqual(ctx.calcImpCO2({ qty: 2, type: 'HFC-134a' }), 2860);
+});
+
+// ---- importaciones en pantalla (jsdom) ----
+const HTML_IMP = `<div id="import-modal"><input id="modal_current_module" value="1"><input id="modal_order_date" value="2026-03-01">
+<select id="modal_type_select_mod1"><option value="HFC-134a" selected>HFC-134a</option></select><input id="modal_tariff" value="2903.39">
+<input id="modal_qty" value="2"><input id="modal_arrival_date" value="2026-03-16"><button id="modal_submit"></button></div><div id="rec_resolution"></div>`;
+function cargarPantalla(rutas) {
+    const fetch = crearFetchFalso(rutas);
+    const { window, document } = cargarConDom(HTML_IMP, [...DEFAULT_FILES, 'js/modals/import-modal.js', 'js/modals/receipt.js']);
+    window.fetch = fetch;
+    window.elegirDatos('api');
+    window.appState.substances = sustancias.map(window.traduccion.sustancia);
+    window.appState.usuarioSesion = window.traduccion.usuarioSesion({ id: 'u1', usuario: 'emp', rol: 'empresa', empresaId: 'e1' });
+    return { window, document, fetch };
+}
+
+test('importaciones: con error de red el modal sigue abierto y los campos conservan lo escrito', async () => {
+    const { window, document } = cargarPantalla({ [`POST ${A}/importaciones`]: { red: true } });
+    await window.handleImportSubmit({ preventDefault() {} });
+    assert.strictEqual(document.getElementById('import-modal').classList.contains('hidden'), false);
+    assert.strictEqual(document.getElementById('modal_qty').value, '2');
+    assert.ok(window.__swalCalls.length > 0);
+});
+
+test('importaciones: el comprobante en modo API muestra la firma sin aviso de migrado ni copiar firma', () => {
+    const { window, document } = cargarPantalla({});
+    const imp = window.traduccion.importacion(impApi({ estado: 'aprobada', resolucion: firmaApi }));
+    window.renderResolutionBlock(imp, 'aprobada');
+    const texto = document.getElementById('rec_resolution').textContent;
+    assert.ok(texto.includes('Firma digital:'));
+    assert.ok(texto.includes('FD-AB12-CD34'));
+    assert.ok(!texto.includes('migrado'));
+    assert.ok(!texto.includes('Copiar firma completa'));
+    const migrada = window.traduccion.importacion(impApi({ estado: 'aprobada', resolucion: { ...firmaApi, importada: true } }));
+    window.renderResolutionBlock(migrada, 'aprobada');
+    assert.ok(document.getElementById('rec_resolution').textContent.includes('migrado'));
+});

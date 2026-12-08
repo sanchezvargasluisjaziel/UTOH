@@ -26,6 +26,12 @@ window.calcCO2 = function(tm, substanceName) {
     return g === null ? null : round2(Number(tm || 0) * g);
 };
 
+// TCO2eq de una importación: en modo API el servidor guarda el que se aplicó al aprobar (el factor pudo cambiar después).
+window.calcImpCO2 = function(imp) {
+    if (imp && imp.tco2 !== null && imp.tco2 !== undefined) return Number(imp.tco2);
+    return calcCO2(imp.qty, imp.type);
+};
+
 // Cuota en TCO2eq: la manual si existe; si no, límite en TM × factor.
 window.getQuotaCO2Limit = function(quota) {
     if (!quota) return null;

@@ -22,7 +22,7 @@ function fromBase64Url(str) {
 
 // Datos mínimos del comprobante con claves cortas (el QR es más chico y fácil de escanear).
 window.encodeReceiptPayload = function(imp) {
-    const co2 = String(imp.module) === '3' ? null : calcCO2(imp.qty, imp.type);
+    const co2 = String(imp.module) === '3' ? null : calcImpCO2(imp);
     const data = {
         f: imp.trackingNumber,
         e: imp.company,
