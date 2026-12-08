@@ -322,3 +322,52 @@ test('importaciones: el comprobante en modo API muestra la firma sin aviso de mi
     window.renderResolutionBlock(migrada, 'aprobada');
     assert.ok(document.getElementById('rec_resolution').textContent.includes('migrado'));
 });
+
+// ---- saldo de cuota con el CO2 guardado ----
+test('saldo: usado y pendiente suman el tco2 guardado de cada importación aunque cambie el pcg', () => {
+    const { ctx } = cargarImp();
+    const s = ctx.appState;
+    s.quotas = [{ id: 'q1', company: 'Empresa Uno', substance: 'HFC-134a', year: 2026, limit: 10, limitCO2: 20000, active: true }];
+    s.substances.find(x => x.name === 'HFC-134a').gwp = 9999;
+    const mk = (id, estado, qty, tco2) => ctx.traduccion.importacion(impApi({ id, estado, cantidad: qty, tco2 }));
+    s.imports = [mk('a', 'aprobada', 2, 100), mk('b', 'aprobada', 1, 50.5), mk('c', 'pendiente', 1, 70)];
+    const b = ctx.getQuotaBalance('Empresa Uno', 'HFC-134a', 2026);
+    assert.strictEqual(b.usedCO2, 150.5);
+    assert.strictEqual(b.pendingCO2, 70);
+    assert.strictEqual(b.remCO2, 19849.5);
+    assert.strictEqual(b.availCO2, 19779.5);
+});
+
+test('saldo: sin tco2 guardado (demo) sigue usando el factor actual', () => {
+    const { ctx } = cargarImp();
+    const s = ctx.appState;
+    s.quotas = [{ id: 'q1', company: 'Empresa Uno', substance: 'HFC-134a', year: 2026, limit: 10, limitCO2: null, active: true }];
+    s.imports = [{ id: 'a', module: '1', company: 'Empresa Uno', type: 'HFC-134a', fiscalYear: 2026, qty: 2, status: 'aprobada' }];
+    const b = ctx.getQuotaBalance('Empresa Uno', 'HFC-134a', 2026);
+    assert.strictEqual(b.usedCO2, 2860);
+    assert.strictEqual(b.remCO2, 11440);
+});
+
+test('saldo: en modo API la cuota con saldo del servidor manda', () => {
+    const { ctx } = cargarImp();
+    const s = ctx.appState;
+    s.quotas = [ctx.traduccion.cuota({ id: 'q1', empresaId: 'e1', empresaNombre: 'Empresa Uno', sustanciaId: SUS1, sustanciaNombre: 'HFC-134a', anio: 2026, limiteTm: 10, limiteTco2: 20000, activo: true,
+        saldo: { usadoTm: 3, pendienteTm: 1, disponibleTm: 6, usadoTco2: 4000, pendienteTco2: 1000, disponibleTco2: 15000 } })];
+    s.imports = [ctx.traduccion.importacion(impApi({ estado: 'aprobada', tco2: 1 }))];
+    const b = ctx.getQuotaBalance('Empresa Uno', 'HFC-134a', 2026);
+    assert.strictEqual(b.usedCO2, 4000);
+    assert.strictEqual(b.pendingCO2, 1000);
+    assert.strictEqual(b.remCO2, 16000);
+    assert.strictEqual(b.availCO2, 15000);
+});
+
+test('importaciones: 400 y 403 al resolver o anular no cambian appState', async () => {
+    for (const [estado, accion] of [[400, 'resolver'], [403, 'resolver'], [400, 'anular'], [403, 'anular']]) {
+        const { ctx, fetch } = cargarImp({ [`POST ${A}/importaciones/${IMP}/${accion}`]: { estado, cuerpo: { error: 'No permitido.' } } }, 'jefe');
+        const antes = JSON.stringify(ctx.appState);
+        const r = accion === 'resolver' ? await ctx.datosApi.resolveImportRequest(IMP, 'aprobada', 'm') : await ctx.datosApi.annulImport(IMP, 'm');
+        assert.deepStrictEqual(json(r), { ok: false, error: 'No permitido.' }, `${estado} ${accion}`);
+        assert.strictEqual(JSON.stringify(ctx.appState), antes, `${estado} ${accion}`);
+        assert.ok(!rutas(fetch).includes(`GET ${A}/importaciones`));
+    }
+});
