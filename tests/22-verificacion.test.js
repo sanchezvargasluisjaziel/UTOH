@@ -103,7 +103,6 @@ test('derAP1363 coincide con ieee-p1363 de Node, incluidos r y s con cero de sig
     const c = cargarNucleo();
     const llave = llaveNueva();
     let conCero = 0;
-    let cortos = 0;
     for (let i = 0; i < 1500; i++) {
         const datos = Buffer.from(`mensaje ${i} ${nodeCrypto.randomUUID()}`);
         const der = nodeCrypto.sign('sha256', datos, { key: llave.privateKey, dsaEncoding: 'der' });
@@ -114,10 +113,9 @@ test('derAP1363 coincide con ieee-p1363 de Node, incluidos r y s con cero de sig
         assert.ok(nodeCrypto.verify('sha256', datos, { key: nodeCrypto.createPublicKey(llave.pem), dsaEncoding: 'ieee-p1363' }, convertida));
         assert.strictEqual(p1363.length, 64);
         if (der[3] === 0x21 && der[4] === 0x00) conCero++;
-        if (der[3] < 0x20) cortos++;
     }
     assert.ok(conCero > 0, 'la muestra debe incluir r con cero de signo');
-    assert.ok(cortos > 0, 'la muestra debe incluir r corto');
+    // Los r y s cortos (probabilidad baja por firma) se cubren sin azar con el DER armado a mano de la prueba siguiente.
 });
 
 test('derAP1363 con DER armado a mano: relleno, cero de signo y rechazo de lo mal formado', () => {
@@ -410,4 +408,26 @@ test('buildVerifyUrl: en modo API sin código corto no hay liga', () => {
     const api = loadApp(DEFAULT_FILES, { modo: 'api' });
     api.window.location = { href: 'http://localhost:3000/index.html' };
     assert.strictEqual(api.buildVerifyUrl({ trackingNumber: 'UTOH-2026-M1-000001', module: '1', qty: 1, type: 'HCFC-22' }), null);
+});
+
+test('mostrarQrComprobante: sin liga oculta la caja, borra la liga y el dibujo anteriores', () => {
+    const html = '<div id="rec_qr_box" class="hidden"><canvas id="receipt-qr-canvas" width="180" height="180"></canvas><a id="rec_qr_link" href="#"></a></div>';
+    const { window, document } = cargarConDom(html, ['js/core/acciones.js', 'js/modals/receipt.js']);
+    const dibujos = [];
+    window.dibujarQr = (canvas, texto) => { dibujos.push(texto); return true; };
+    const limpiezas = [];
+    document.getElementById('receipt-qr-canvas').getContext = () => ({ clearRect: (...a) => limpiezas.push(a) });
+    const caja = document.getElementById('rec_qr_box');
+    const enlace = document.getElementById('rec_qr_link');
+
+    window.mostrarQrComprobante('http://localhost/verificar.html?c=' + CODIGO_URL);
+    assert.ok(!caja.classList.contains('hidden'));
+    assert.strictEqual(enlace.getAttribute('href'), 'http://localhost/verificar.html?c=' + CODIGO_URL);
+    assert.strictEqual(dibujos.length, 1);
+
+    window.mostrarQrComprobante(null);
+    assert.ok(caja.classList.contains('hidden'));
+    assert.strictEqual(enlace.hasAttribute('href'), false);
+    assert.strictEqual(dibujos.length, 1);
+    assert.strictEqual(limpiezas.length, 1);
 });

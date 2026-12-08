@@ -3,6 +3,25 @@
 // =========================================================================
 // 12. COMPROBANTE DIGITAL BANCARIO CON QR Y ENTREGA DUAL (ADMIN + EMPRESA)
 // =========================================================================
+// Muestra el QR de consulta; sin liga (rechazada, anulada o sin código de firma) oculta la caja y borra
+// el dibujo y la liga anteriores para no dejar el QR de otro comprobante.
+window.mostrarQrComprobante = function(verifyUrl) {
+    const caja = document.getElementById('rec_qr_box');
+    const canvas = document.getElementById('receipt-qr-canvas');
+    const enlace = document.getElementById('rec_qr_link');
+    if (caja) caja.classList.toggle('hidden', !verifyUrl);
+    if (verifyUrl) {
+        if (canvas) window.dibujarQr(canvas, verifyUrl, 180);
+        if (enlace) enlace.href = verifyUrl;
+        return;
+    }
+    if (canvas && canvas.getContext) {
+        const ctx = canvas.getContext('2d');
+        if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    if (enlace) enlace.removeAttribute('href');
+};
+
 window.openReceiptById = function(impId, mode = 'both') {
     const imp = window.appState.imports.find(x => x.id === impId);
     if (!imp) return;
@@ -28,7 +47,6 @@ window.openReceiptById = function(impId, mode = 'both') {
     document.getElementById('rec_annulled_banner').classList.toggle('hidden', !annulled);
     document.getElementById('rec_dual_banner').classList.toggle('hidden', rejected || annulled);
     document.getElementById('rec_seal_box').classList.toggle('hidden', rejected);
-    document.getElementById('rec_qr_box').classList.toggle('hidden', rejected || annulled);
     renderResolutionBlock(imp, status);
 
     document.getElementById('rec_tracking_number').innerText = rejected ? (imp.requestFolio || '---') : (imp.trackingNumber || 'UTOH-2026-M1-000000');
@@ -64,11 +82,7 @@ window.openReceiptById = function(impId, mode = 'both') {
     }
 
     // Código QR: liga a verificar.html con los datos del comprobante
-    const qrCanvas = document.getElementById('receipt-qr-canvas');
-    const verifyUrl = rejected || annulled ? '' : buildVerifyUrl(imp);
-    if (verifyUrl && qrCanvas) window.dibujarQr(qrCanvas, verifyUrl, 180);
-    const qrLink = document.getElementById('rec_qr_link');
-    if (qrLink && verifyUrl) qrLink.href = verifyUrl;
+    window.mostrarQrComprobante(rejected || annulled ? '' : buildVerifyUrl(imp));
     // Desde file:// (doble clic) la liga no abre en un celular: solo funciona publicada en un sitio web.
     const qrNote = document.getElementById('rec_qr_note');
     if (qrNote) qrNote.classList.toggle('hidden', /^https?:$/.test(window.location.protocol));
