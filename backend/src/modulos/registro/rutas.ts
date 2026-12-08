@@ -1,7 +1,7 @@
 import { createHmac } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Transaction } from 'kysely';
-import type { Sesion } from '../../auth/sesiones.js';
+import { cerrarSesionesConReintento, type Sesion } from '../../auth/sesiones.js';
 import type { BD } from '../../db/tipos.js';
 import { ErrorNegocio } from '../../http/errores.js';
 import { MENSAJE_SIN_PERMISO, ruta } from '../../http/ruta.js';
@@ -90,7 +90,7 @@ export function registrarRutasRegistro(app: FastifyInstance): void {
       if (s.rol !== 'empresa' && !can({ rol: s.rol }, 'viewRequests', req.query.apartado ?? null)) {
         throw new ErrorNegocio(MENSAJE_SIN_PERMISO, 403);
       }
-      return listarSolicitudes(trx as Transaction<BD>, req.query);
+      return listarSolicitudes(trx as Transaction<BD>, req.query, { rol: s.rol, cifrador, log: req.log });
     },
   });
 
@@ -115,6 +115,17 @@ export function registrarRutasRegistro(app: FastifyInstance): void {
         idPeticion: req.id,
         confirmadoMfaEn: req.confirmadoMfaEn as Date,
       });
+    },
+    // Ya confirmada la base: si se reemplazó la contraseña de un usuario, se cierran sus sesiones.
+    // La huella ya invalida las viejas aunque Redis falle; esto solo libera las claves.
+    despues: async (req, resultado) => {
+      const { usuarioReemplazado, ...visible } = resultado as { usuarioReemplazado: string | null };
+      if (usuarioReemplazado !== null) {
+        await cerrarSesionesConReintento(redis, usuarioReemplazado, () => {
+          req.log.error({ evento: 'purga_fallida', usuarioId: usuarioReemplazado }, 'No se pudieron cerrar las sesiones del usuario de la empresa');
+        });
+      }
+      return visible;
     },
   });
 }

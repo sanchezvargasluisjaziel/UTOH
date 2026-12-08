@@ -79,6 +79,10 @@ Todas bajo `/api/v1`. "Cap." es lo que revisa la ruta antes de entrar al servici
 
 Los dos restablecimientos piden el código del segundo factor de quien los ejecuta: primero se revisa la matriz y se bloquea al usuario objetivo, y solo después se gasta el código, así que un restablecimiento prohibido o a un usuario inexistente nunca lo quema. La contraseña temporal sale una sola vez, con `cache-control: no-store`, y el registro de la API la redacta (`temporal`).
 
+### Registrar de nuevo una empresa `sin_registro`
+
+Si el RTN o el correo de `POST /registro` corresponden a una empresa `sin_registro` que ya existe, la solicitud **no modifica** la empresa ni la contraseña o el correo de su usuario. Lo propuesto (nombre, RTN, correo, representante, teléfono y dirección cifrados con los mismos contextos de la empresa, y el hash Argon2id de la contraseña elegida) se guarda en `utoh.propuestas_registro`, ligado a las solicitudes; `utoh_app` no tiene permiso de lectura sobre su columna `hash_contrasena`. La respuesta no trae el usuario existente: devuelve `usuario: null` y el mensaje "Tu solicitud quedó registrada. Al aprobarse podrás entrar con tu usuario anterior y la contraseña que acabas de elegir.". Al aprobar, en la misma transacción que la resolución firmada, se aplican los datos, el correo y la contraseña (sin obligar a cambiarla) y se cierran las sesiones del usuario; al rechazar, cancelar o vencer la última solicitud pendiente de esa propuesta, se descartan el hash y los datos cifrados. En `GET /registro/solicitudes` cada solicitud lleva `reutiliza` y, solo para el jefe y mientras la propuesta esté abierta, los bloques `anterior` y `propuesta`.
+
 La prueba `test/seguridad-matriz.test.ts` recorre cada ruta registrada con cada rol y falla si aparece una ruta que no esté en su tabla.
 
 ## Cambiar contraseñas

@@ -170,10 +170,15 @@ describe('registro_preparar y registrar_empresa', () => {
       expect(id).toBe(viejo);
       const res = await registrar(trx, { id: viejo, nombre: `Vieja ${SUF}`, rtn: '0801-2099-222222', correo: `vieja.${SUF}@ejemplo.hn`, usuario: `otro.${SUF}`, apartados: ['2'] });
       expect(res).toHaveLength(1);
-      const e = await filas<{ estado: string }>(trx, sql`select estado from utoh.empresas where rtn like '%222222' and id = ${viejo}`);
-      expect(e).toEqual([{ estado: 'pendiente' }]);
+      // La empresa y su usuario no cambian: lo propuesto queda guardado con la solicitud.
+      const e = await filas<{ estado: string; nombre: string }>(trx, sql`select estado, nombre from utoh.empresas where rtn like '%222222' and id = ${viejo}`);
+      expect(e).toEqual([{ estado: 'sin_registro', nombre: `Vieja ${SUF}` }]);
       const u = await filas<{ usuario: string; hash_contrasena: string; activo: boolean }>(trx, sql`select usuario::text as usuario, hash_contrasena, activo from utoh.usuarios where empresa_id = ${viejo}`);
-      expect(u).toEqual([{ usuario: `vieja.${SUF}`, hash_contrasena: 'hash-argon', activo: false }]);
+      expect(u).toEqual([{ usuario: `vieja.${SUF}`, hash_contrasena: 'hash-viejo', activo: false }]);
+      const p = await filas<{ hash_contrasena: string; usuario: string }>(trx, sql`select p.hash_contrasena, p.usuario::text as usuario from utoh.propuestas_registro p where p.empresa_id = ${viejo}`);
+      expect(p).toEqual([{ hash_contrasena: 'hash-argon', usuario: `otro.${SUF}` }]);
+      const r = await filas<{ r: boolean }>(trx, sql`select utoh.registro_reutiliza(${viejo}::uuid) as r`);
+      expect(r).toEqual([{ r: true }]);
     });
   });
 

@@ -16,9 +16,12 @@ export const cuerpoRegistro = z.strictObject({
   apartados: z.array(z.string().max(10)).max(20),
 });
 
+// Al registrar de nuevo una empresa que ya existía no se devuelve su usuario: la respuesta lleva
+// usuario null y un mensaje; la cuenta no cambia hasta que el jefe apruebe.
 export const respuestaRegistro = z.object({
   folios: z.array(z.string()),
-  usuario: z.string(),
+  usuario: z.string().nullable(),
+  mensaje: z.string().optional(),
 });
 
 export const cuerpoApartado = z.strictObject({ apartado: texto(10) });
@@ -38,6 +41,17 @@ export const consultaSolicitudes = z.object({
   desplazamiento: z.coerce.number().int().min(0).default(0),
 });
 
+// Datos de una empresa frente a lo propuesto. Representante, teléfono y dirección solo los descifra
+// el jefe (como en empresas); nunca sale la contraseña propuesta.
+export const bloqueEmpresaRegistro = z.object({
+  nombre: z.string(),
+  correo: z.string().nullable(),
+  rtn: z.string(),
+  representante: z.string().nullable(),
+  telefono: z.string().nullable(),
+  direccion: z.string().nullable(),
+});
+
 export const respuestaSolicitud = z.object({
   id: z.string(),
   folio: z.string(),
@@ -49,6 +63,11 @@ export const respuestaSolicitud = z.object({
   venceEn: z.string(),
   resueltaEn: z.string().nullable(),
   motivo: z.string().nullable(),
+  // true si la solicitud pide registrar de nuevo una empresa que ya existía (sin_registro). Mientras
+  // esté pendiente, el jefe ve lo actual (anterior) y lo propuesto; los demás ven null.
+  reutiliza: z.boolean(),
+  anterior: bloqueEmpresaRegistro.nullable(),
+  propuesta: bloqueEmpresaRegistro.nullable(),
 });
 
 export const respuestaListaSolicitudes = z.array(respuestaSolicitud);

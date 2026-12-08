@@ -9,9 +9,13 @@ import { ErrorNegocio } from '../../http/errores.js';
 import { bitacora, etiquetaApartado, type ActorBitacora } from '../comun.js';
 import type { CuerpoRegistro, RespuestaSolicitud } from './esquemas.js';
 
+type BloqueEmpresa = NonNullable<RespuestaSolicitud['anterior']>;
+
 export const MENSAJE_BAJA = 'Tu empresa está dada de baja. Comunícate con la UTOH.';
 export const MENSAJE_GENERICO = 'No se pudo completar el registro con esos datos.';
 export const MENSAJE_LIMITE_REGISTRO = 'Demasiados registros desde esta conexión. Intenta más tarde.';
+export const MENSAJE_REGISTRO_EXISTENTE =
+  'Tu solicitud quedó registrada. Al aprobarse podrás entrar con tu usuario anterior y la contraseña que acabas de elegir.';
 export const MENSAJE_SIN_SOLICITUD = 'No se encontró la solicitud.';
 export const MENSAJE_SIN_PERMISO_ACCION = 'No tienes permiso para esta acción.';
 const MENSAJE_SIN_APARTADO_DISPONIBLE = 'Elige al menos un apartado disponible.';
@@ -140,15 +144,17 @@ function traducirErrorRegistro(error: unknown, d: DatosEmpresa): unknown {
 /**
  * Registra una empresa y sus solicitudes. registro_preparar decide qué empresa se usa (la sin_registro
  * del mismo RTN o correo, o una nueva); su id solo se usa aquí para cifrar y nunca sale en la
- * respuesta, que es igual en ambos casos. Cada intento va en su propia transacción: si el nombre
- * de usuario ya existe se reintenta con el sufijo .2, .3… (los folios y todo lo demás se revierten).
+ * respuesta. Si la empresa ya existía, la base no la modifica ni toca a su usuario: guarda lo
+ * propuesto con las solicitudes hasta que el jefe apruebe, y la respuesta no trae el usuario
+ * existente sino un mensaje. Cada intento va en su propia transacción: si el nombre de usuario ya
+ * existe se reintenta con el sufijo .2, .3… (los folios y todo lo demás se revierten).
  */
 export async function registrarEmpresa(
   deps: DepsRegistro,
   d: DatosEmpresa,
   idPeticion: string,
   ipHmac: string,
-): Promise<{ folios: string[]; usuario: string }> {
+): Promise<{ folios: string[]; usuario: string | null; mensaje?: string }> {
   const hash = await hashContrasena(d.contrasena);
   const base = usuarioBase(d.nombre);
   for (let n = 1; n <= MAX_INTENTOS_USUARIO; n += 1) {
@@ -163,8 +169,9 @@ export async function registrarEmpresa(
         const { rows: solicitudes } = await sql<{ folio: string; apartado: string }>`select folio, apartado from utoh.registrar_empresa(
           ${id}::uuid, ${d.nombre}, ${d.rtn}, ${d.correo}, ${representante}, ${telefono}, ${direccion},
           ${candidato}, ${hash}, ${d.apartados}::text[], ${idPeticion}, ${ipHmac})`.execute(trx);
-        const { rows: usuario } = await sql<{ usuario: string | null }>`select utoh.registro_usuario(${id}::uuid) as usuario`.execute(trx);
-        return { folios: solicitudes.map((s) => s.folio), usuario: usuario[0]?.usuario ?? candidato };
+        const { rows: reutiliza } = await sql<{ r: boolean }>`select utoh.registro_reutiliza(${id}::uuid) as r`.execute(trx);
+        const folios = solicitudes.map((s) => s.folio);
+        return reutiliza[0]?.r === true ? { folios, usuario: null, mensaje: MENSAJE_REGISTRO_EXISTENTE } : { folios, usuario: candidato };
       });
     } catch (error) {
       const traducido = traducirErrorRegistro(error, d);
@@ -187,15 +194,85 @@ interface FilaSolicitud {
   vence_en: Date;
   resuelta_en: Date | null;
   motivo: string | null;
+  reutiliza: boolean;
+  // Lo siguiente solo viene lleno para el jefe y mientras la propuesta siga abierta.
+  propuesta_abierta: boolean;
+  anterior_nombre: string;
+  anterior_rtn: string;
+  anterior_correo: string | null;
+  anterior_representante_cifrado: string | null;
+  anterior_telefono_cifrado: string | null;
+  anterior_direccion_cifrado: string | null;
+  propuesta_nombre: string | null;
+  propuesta_rtn: string | null;
+  propuesta_correo: string | null;
+  propuesta_representante_cifrado: string | null;
+  propuesta_telefono_cifrado: string | null;
+  propuesta_direccion_cifrado: string | null;
 }
 
 // Una pendiente con el plazo cumplido ya cuenta como vencida, aunque la tarea aún no la barrió.
 const ESTADO_EFECTIVO = sql`(case when s.estado = 'pendiente' and s.vence_en <= now() then 'vencida' else s.estado end)`;
+// La propuesta se une por la izquierda: la seguridad por fila solo se la muestra al jefe. El hash
+// de la contraseña propuesta no se selecciona (utoh_app ni siquiera tiene permiso sobre esa columna).
 const COLUMNAS = sql`s.id, s.folio, s.empresa_id, e.nombre as empresa_nombre, s.apartado, ${ESTADO_EFECTIVO} as estado,
-  s.creada_en, s.vence_en, s.resuelta_en, s.motivo`;
+  s.creada_en, s.vence_en, s.resuelta_en, s.motivo, s.propuesta_id is not null as reutiliza,
+  (p.id is not null and p.cerrada_en is null) as propuesta_abierta,
+  e.nombre as anterior_nombre, e.rtn as anterior_rtn, e.correo::text as anterior_correo,
+  e.representante_cifrado as anterior_representante_cifrado, e.telefono_cifrado as anterior_telefono_cifrado,
+  e.direccion_cifrado as anterior_direccion_cifrado,
+  p.nombre as propuesta_nombre, p.rtn as propuesta_rtn, p.correo::text as propuesta_correo,
+  p.representante_cifrado as propuesta_representante_cifrado, p.telefono_cifrado as propuesta_telefono_cifrado,
+  p.direccion_cifrado as propuesta_direccion_cifrado`;
+const UNIONES = sql`from utoh.solicitudes_registro s
+  join utoh.empresas e on e.id = s.empresa_id
+  left join utoh.propuestas_registro p on p.id = s.propuesta_id`;
 
-function aSalida(f: FilaSolicitud): RespuestaSolicitud {
+interface QuienVe {
+  rol: string;
+  cifrador: Cifrador;
+  log?: { warn: (o: object, m: string) => void };
+}
+
+/** Descifra con el contexto de la empresa; un dato dañado sale null y se avisa sin su valor. */
+function descifrar(q: QuienVe, cifrado: string | null, campo: string, empresaId: string): string | null {
+  if (cifrado === null) return null;
+  try {
+    return q.cifrador.descifrar(cifrado, `empresas.${campo}.${empresaId}`);
+  } catch {
+    q.log?.warn({ evento: 'descifrado_fallido', empresaId, campo }, 'No se pudo descifrar un dato de la solicitud de registro');
+    return null;
+  }
+}
+
+// Solo el jefe ve los bloques, y solo mientras la propuesta esté abierta; sin quien (la respuesta de
+// una acción que cierra la propuesta) salen null.
+function bloques(f: FilaSolicitud, q: QuienVe | undefined): Pick<RespuestaSolicitud, 'anterior' | 'propuesta'> {
+  if (q === undefined || q.rol !== 'jefe' || !f.reutiliza || !f.propuesta_abierta) return { anterior: null, propuesta: null };
+  const d = (c: string | null, campo: string): string | null => descifrar(q, c, campo, f.empresa_id);
+  const anterior: BloqueEmpresa = {
+    nombre: f.anterior_nombre,
+    correo: f.anterior_correo,
+    rtn: f.anterior_rtn,
+    representante: d(f.anterior_representante_cifrado, 'representante'),
+    telefono: d(f.anterior_telefono_cifrado, 'telefono'),
+    direccion: d(f.anterior_direccion_cifrado, 'direccion'),
+  };
+  const propuesta: BloqueEmpresa = {
+    nombre: f.propuesta_nombre as string,
+    correo: f.propuesta_correo,
+    rtn: f.propuesta_rtn as string,
+    representante: d(f.propuesta_representante_cifrado, 'representante'),
+    telefono: d(f.propuesta_telefono_cifrado, 'telefono'),
+    direccion: d(f.propuesta_direccion_cifrado, 'direccion'),
+  };
+  return { anterior, propuesta };
+}
+
+function aSalida(f: FilaSolicitud, q?: QuienVe): RespuestaSolicitud {
   return {
+    ...bloques(f, q),
+    reutiliza: f.reutiliza,
     id: f.id,
     folio: f.folio,
     empresaId: f.empresa_id,
@@ -210,10 +287,11 @@ function aSalida(f: FilaSolicitud): RespuestaSolicitud {
 }
 
 async function solicitudPorId(trx: Transaction<BD>, id: string): Promise<RespuestaSolicitud | null> {
-  const { rows } = await sql<FilaSolicitud>`select ${COLUMNAS} from utoh.solicitudes_registro s
-    join utoh.empresas e on e.id = s.empresa_id where s.id = ${id}::uuid`.execute(trx);
+  const { rows } = await sql<FilaSolicitud>`select ${COLUMNAS} ${UNIONES} where s.id = ${id}::uuid`.execute(trx);
   return rows[0] ? aSalida(rows[0]) : null;
 }
+
+export type { QuienVe };
 
 export interface FiltroSolicitudes {
   apartado?: Apartado | undefined;
@@ -223,14 +301,13 @@ export interface FiltroSolicitudes {
 }
 
 /** Lo que la seguridad por fila deje ver a quien llama, con los filtros pedidos. */
-export async function listarSolicitudes(trx: Transaction<BD>, f: FiltroSolicitudes): Promise<RespuestaSolicitud[]> {
+export async function listarSolicitudes(trx: Transaction<BD>, f: FiltroSolicitudes, quien: QuienVe): Promise<RespuestaSolicitud[]> {
   const porApartado = f.apartado ? sql`and s.apartado = ${f.apartado}` : sql``;
   const porEstado = f.estado ? sql`and ${ESTADO_EFECTIVO} = ${f.estado}` : sql``;
-  const { rows } = await sql<FilaSolicitud>`select ${COLUMNAS} from utoh.solicitudes_registro s
-    join utoh.empresas e on e.id = s.empresa_id
+  const { rows } = await sql<FilaSolicitud>`select ${COLUMNAS} ${UNIONES}
     where true ${porApartado} ${porEstado}
     order by s.creada_en desc, s.id limit ${f.limite} offset ${f.desplazamiento}`.execute(trx);
-  return rows.map(aSalida);
+  return rows.map((r) => aSalida(r, quien));
 }
 
 /** Apartado adicional desde el portal de la empresa en sesión (requestAdditionalModule). */
@@ -277,6 +354,8 @@ export async function cancelarSolicitud(
   const { rows: cambiadas } = await sql`update utoh.solicitudes_registro set estado = 'cancelada'
     where id = ${id}::uuid and estado = 'pendiente' returning id`.execute(trx);
   if (cambiadas.length === 0) throw new ErrorNegocio('Solo se puede cancelar una solicitud pendiente.', 409);
+  // Si era la última pendiente de una propuesta de registro, esta se descarta con su contraseña.
+  await sql`select utoh.propuesta_cerrar(${id}::uuid)`.execute(trx);
   // No se recalcula el estado de la empresa: quien tiene sesión ya tiene un apartado aprobado.
   await bitacora(trx, actor, 'cancelacion', s.empresa_id, s.apartado,
     `Canceló la solicitud de registro [${s.folio}] en "${etiquetaApartado(s.apartado)}"`, { folio: s.folio, apartado: s.apartado }, idPeticion);
@@ -337,7 +416,7 @@ export async function resolverSolicitud(
   trx: Transaction<BD>,
   firmador: Firmador,
   d: DatosResolver,
-): Promise<RespuestaSolicitud & { codigoCorto: string }> {
+): Promise<RespuestaSolicitud & { codigoCorto: string; usuarioReemplazado: string | null }> {
   const decision = d.decision === 'aprobada' ? 'aprobada' : 'rechazada';
   const motivo = d.motivo.trim();
   const actual = await solicitudPorId(trx, d.id);
@@ -357,11 +436,22 @@ export async function resolverSolicitud(
   });
   await sql`update utoh.solicitudes_registro set estado = ${decision}, resuelta_por = ${d.usuarioId}::uuid, motivo = ${motivo}
     where id = ${d.id}::uuid and estado = 'pendiente'`.execute(trx);
+  // Una solicitud con propuesta: al aprobar, sus datos y su contraseña reemplazan los de la empresa
+  // y su usuario en esta misma transacción (el cambio de hash invalida las sesiones viejas); al
+  // rechazar, se descartan. Va antes de recalcularEmpresa: solicitud, propuesta, empresa.
+  let usuarioReemplazado: string | null = null;
+  if (decision === 'aprobada') {
+    const { rows } = await sql<{ u: string | null }>`select utoh.propuesta_aplicar(${d.id}::uuid) as u`.execute(trx);
+    usuarioReemplazado = rows[0]?.u ?? null;
+  } else {
+    await sql`select utoh.propuesta_cerrar(${d.id}::uuid)`.execute(trx);
+  }
   await recalcularEmpresa(trx, actual.empresaId);
+  const reemplazo = usuarioReemplazado === null ? '' : ' Se reemplazaron los datos de la empresa y la contraseña de su usuario por los de la solicitud.';
   // La bitácora va al final: su cadena es el candado más concurrido.
   await bitacora(trx, { usuarioId: d.usuarioId, empresaId: null }, 'resolucion', actual.empresaId, actual.apartado,
-    `${decision === 'aprobada' ? 'Aprobó' : 'Rechazó'} la solicitud de registro [${actual.folio}] de "${actual.empresaNombre}" en "${etiquetaApartado(actual.apartado)}". Motivo: ${motivo}. Firma ${firma.codigoCorto}`,
-    { folio: actual.folio, apartado: actual.apartado, decision }, d.idPeticion);
+    `${decision === 'aprobada' ? 'Aprobó' : 'Rechazó'} la solicitud de registro [${actual.folio}] de "${actual.empresaNombre}" en "${etiquetaApartado(actual.apartado)}". Motivo: ${motivo}.${reemplazo} Firma ${firma.codigoCorto}`,
+    { folio: actual.folio, apartado: actual.apartado, decision, ...(usuarioReemplazado === null ? {} : { datosReemplazados: 'si' }) }, d.idPeticion);
   const resuelta = (await solicitudPorId(trx, d.id)) as RespuestaSolicitud;
-  return { ...resuelta, codigoCorto: firma.codigoCorto };
+  return { ...resuelta, codigoCorto: firma.codigoCorto, usuarioReemplazado };
 }
