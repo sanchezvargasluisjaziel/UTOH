@@ -6,7 +6,7 @@
     "css:compilar": "tailwindcss -c tailwind.config.js -i css/tailwind.src.css -o css/app.css --minify",
     "vendor:copiar": "node scripts/vendor-copiar.mjs",
     "clases:revisar": "node scripts/revisar-clases.mjs",
-    "test": "node --test"
+    "test": "node --test tests/*.test.js"
   },
   "repository": {
     "type": "git",
@@ -21,7 +21,7 @@
   },
   "dependencies": {
     "@fontsource/inter": "5.3.1",
-    "qrious": "4.0.2",
+    "qrcode-generator": "2.0.4",
     "sweetalert2": "11.26.26",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },

@@ -66,14 +66,7 @@ window.openReceiptById = function(impId, mode = 'both') {
     // Código QR: liga a verificar.html con los datos del comprobante
     const qrCanvas = document.getElementById('receipt-qr-canvas');
     const verifyUrl = rejected || annulled ? '' : buildVerifyUrl(imp);
-    if (verifyUrl && qrCanvas && window.QRious) {
-        new QRious({
-            element: qrCanvas,
-            value: verifyUrl,
-            size: 180,
-            level: 'L'
-        });
-    }
+    if (verifyUrl && qrCanvas) window.dibujarQr(qrCanvas, verifyUrl, 180);
     const qrLink = document.getElementById('rec_qr_link');
     if (qrLink && verifyUrl) qrLink.href = verifyUrl;
     // Desde file:// (doble clic) la liga no abre en un celular: solo funciona publicada en un sitio web.

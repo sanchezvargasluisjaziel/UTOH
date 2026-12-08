@@ -54,3 +54,24 @@ test('ninguna clase usada falta en css/app.css', async () => {
     const { clasesFaltantes } = await import('../scripts/revisar-clases.mjs');
     assert.deepEqual(clasesFaltantes(), []);
 });
+
+test('dibujarQr pinta el QR en un canvas con qrcode-generator', () => {
+    const vm = require('node:vm');
+    const ctx = { module: undefined };
+    ctx.window = ctx;
+    vm.createContext(ctx);
+    for (const f of ['vendor/qrcode-generator/qrcode.js', 'js/core/qr.js']) {
+        vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), ctx, { filename: f });
+    }
+    const rects = [];
+    const canvas = { width: 0, height: 0, getContext: () => ({ fillRect: (...a) => rects.push(a), set fillStyle(v) {} }) };
+    assert.equal(ctx.dibujarQr(canvas, 'https://ejemplo.test/verificar.html?c=ABC', 180), true);
+    assert.ok(canvas.width > 0 && canvas.width <= 180 && canvas.width === canvas.height);
+    assert.ok(rects.length > 50);
+    assert.equal(ctx.dibujarQr(null, 'x', 180), false);
+});
+
+test('no queda rastro de qrious ni de otra licencia copyleft en vendor', () => {
+    assert.ok(!fs.existsSync(path.join(ROOT, 'vendor', 'qrious')));
+    assert.ok(fs.existsSync(path.join(ROOT, 'vendor', 'qrcode-generator', 'qrcode.js')));
+});
