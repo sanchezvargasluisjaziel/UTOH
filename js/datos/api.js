@@ -268,11 +268,122 @@
     const resolveImportRequest = (impId, decision, reason) => firmarImportacion(impId, 'resolver', { decision, motivo: reason });
     const annulImport = (impId, reason) => firmarImportacion(impId, 'anular', { motivo: reason });
 
+    // ---- Cuotas, asignaciones, catálogo y años fiscales ----
+    // Recarga si la escritura salió bien o hubo conflicto (409); con red, 400, 403 o 500 no se toca nada.
+    async function recargarTras(colecciones, r) {
+        if (r.ok || r.estado === 409) await recargar(colecciones);
+        return r;
+    }
+
+    // Un número que no es finito se manda como texto para que la API responda su mensaje de validación.
+    const numeroOTexto = v => (typeof v === 'number' && !isFinite(v) ? String(v) : v);
+
+    function avisarFallo(titulo, r) {
+        window.customAlert(titulo, r.error);
+        return false;
+    }
+
+    async function saveQuotaToDB(company, substance, limit, year, limitCO2 = null) {
+        const titulo = 'No se pudo guardar la cuota';
+        if (!window.can(window.currentUser(), 'editQuotas', '1')) {
+            window.customAlert('Sin permiso', 'Tu rol no puede asignar cuotas.', 'warning');
+            return false;
+        }
+        const s = window.appState;
+        const empresa = s.companies.find(c => c.name === company);
+        const sustancia = s.substances.find(x => x.name === substance && String(x.module) === '1');
+        if (!empresa) return avisarFallo(titulo, { error: 'Seleccione una empresa registrada.' });
+        if (!sustancia) return avisarFallo(titulo, { error: 'Seleccione una sustancia regulada sujeta a cuota.' });
+        const existente = s.quotas.find(q => q.company === company && q.substance === substance && Number(q.year) === Number(year));
+        if (existente && !window.isActive(existente)) {
+            return avisarFallo(titulo, { error: 'Ya existe una cuota dada de baja para esa empresa, sustancia y año. Reactívela en lugar de crear otra.' });
+        }
+        const limites = { limiteTm: numeroOTexto(limit), limiteTco2: limitCO2 === undefined ? undefined : numeroOTexto(limitCO2) };
+        const r = existente
+            ? await window.clienteApi.pedir('PATCH', `/cuotas/${encodeURIComponent(existente.id)}`, limites)
+            : await window.clienteApi.pedir('POST', '/cuotas', Object.assign({ empresaId: empresa.id, sustanciaId: sustancia.id, anio: Number(year) }, limites));
+        await recargarTras(COLECCIONES_POR_OPERACION.cuotas, r);
+        if (!r.ok) return avisarFallo(titulo, r);
+        window.showToast(`Cuota guardada para ${company}`);
+        window.renderAll();
+        return true;
+    }
+
+    async function editQuota(quotaId, limit, limitCO2) {
+        const q = window.appState.quotas.find(x => x.id === quotaId);
+        if (!q) return { ok: true, sinCambio: true };
+        const r = await window.clienteApi.pedir('PATCH', `/cuotas/${encodeURIComponent(quotaId)}`,
+            { limiteTm: numeroOTexto(limit), limiteTco2: limitCO2 === undefined ? undefined : numeroOTexto(limitCO2) });
+        await recargarTras(COLECCIONES_POR_OPERACION.cuotas, r);
+        return r.ok ? { ok: true } : { ok: false, error: r.error };
+    }
+
+    async function saveAssignmentToDB(company, module, substance) {
+        const titulo = 'No se pudo asignar';
+        if (!window.can(window.currentUser(), 'editQuotas', String(module))) {
+            window.customAlert('Sin permiso', 'Tu rol no puede asignar en ese apartado.', 'warning');
+            return false;
+        }
+        const s = window.appState;
+        const empresa = s.companies.find(c => c.name === company);
+        const sustancia = s.substances.find(x => x.name === substance && String(x.module) === String(module));
+        if (!empresa) return avisarFallo(titulo, { error: 'Seleccione una empresa registrada.' });
+        if (!sustancia) return avisarFallo(titulo, { error: 'Seleccione una sustancia o equipo del catálogo.' });
+        const r = await window.clienteApi.pedir('POST', '/asignaciones', { empresaId: empresa.id, apartado: String(module), sustanciaId: sustancia.id });
+        await recargarTras(COLECCIONES_POR_OPERACION.asignaciones, r);
+        if (!r.ok) return avisarFallo(titulo, r);
+        window.showToast(`${company} asignada a "${window.moduleName(module)}"`);
+        window.renderAll();
+        return true;
+    }
+
+    // Lo que cambia una sustancia (nombre, apartado, factor) toca también cuotas, asignaciones e importaciones.
+    const COLECCIONES_EDICION_SUSTANCIA = ['sustancias', 'cuotas', 'asignaciones', 'importaciones', 'bitacora'];
+
+    async function addSubstance(campos) {
+        const c = campos || {};
+        const r = await window.clienteApi.pedir('POST', '/sustancias', {
+            nombre: c.name, fraccion: c.tariff, apartado: c.module, pcg: numeroOTexto(c.gwp), refrigerante: c.refrigerant
+        });
+        await recargarTras(COLECCIONES_EDICION_SUSTANCIA, r);
+        return r.ok ? { ok: true } : { ok: false, error: r.error };
+    }
+
+    async function editSubstance(subId, campos) {
+        const s = window.appState.substances.find(x => x.id === subId);
+        if (!s) return { ok: true, sinCambio: true };
+        const c = campos || {};
+        const cuerpo = {};
+        const gwpNuevo = String(c.module) === '3' || c.gwp === undefined ? null : c.gwp;
+        const gwpActual = s.gwp === undefined || s.gwp === '' ? null : s.gwp;
+        if (c.name !== s.name) cuerpo.nombre = c.name;
+        if (c.tariff !== s.tariff) cuerpo.fraccion = c.tariff;
+        if (String(c.module) !== String(s.module)) cuerpo.apartado = String(c.module);
+        if ((c.refrigerant || '') !== (s.refrigerant || '')) cuerpo.refrigerante = c.refrigerant || '';
+        if (gwpNuevo !== gwpActual && !(typeof gwpNuevo === 'number' && gwpNuevo === Number(gwpActual))) cuerpo.pcg = numeroOTexto(gwpNuevo);
+        if (Object.keys(cuerpo).length === 0) return { ok: true, sinCambio: true };
+        const r = await window.clienteApi.pedir('PATCH', `/sustancias/${encodeURIComponent(subId)}`, cuerpo);
+        await recargarTras(COLECCIONES_EDICION_SUSTANCIA, r);
+        return r.ok ? { ok: true } : { ok: false, error: r.error };
+    }
+
+    async function addFiscalYear(year) {
+        const r = await window.clienteApi.pedir('POST', '/anios', { anio: typeof year === 'number' && !isFinite(year) ? String(year) : year });
+        await recargarTras(COLECCIONES_POR_OPERACION.anios, r);
+        return r.ok ? { ok: true } : { ok: false, error: r.error };
+    }
+
+    // La API no tiene ruta para editar un año: se agrega el correcto.
+    async function editFiscalYear() {
+        return { ok: false, error: 'Los años fiscales no se editan. Agrega el año correcto.' };
+    }
+
     window.datosApi = {
         iniciar, cargarTodo, recargar, vaciar, COLECCIONES_POR_OPERACION,
         login, enviarCodigoTotp, inscribirTotp, activarTotp, cambiarContrasena, logout, estadoPendiente,
         submitRegistration, requestAdditionalModule, cancelRegistrationRequest, resolveRegistration, expireRegistrationRequests,
-        submitImportRequest, cancelImportRequest, resolveImportRequest, annulImport
+        submitImportRequest, cancelImportRequest, resolveImportRequest, annulImport,
+        saveQuotaToDB, editQuota, saveAssignmentToDB, addSubstance, editSubstance, addFiscalYear, editFiscalYear
     };
 
     // Por omisión solo borra los datos; js/views/sesion.js la reemplaza con la pantalla de entrar y el aviso.

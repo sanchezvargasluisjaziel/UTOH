@@ -371,3 +371,155 @@ test('importaciones: 400 y 403 al resolver o anular no cambian appState', async 
         assert.ok(!rutas(fetch).includes(`GET ${A}/importaciones`));
     }
 });
+
+// ---- catálogo y cuotas ----
+const EMP = '66666666-6666-4666-8666-666666666666';
+const CUO = '77777777-7777-4777-8777-777777777777';
+const saldoApi = { usadoTm: 0, pendienteTm: 0, disponibleTm: 10, usadoTco2: null, pendienteTco2: null, disponibleTco2: null };
+const cuotaApi = (extra = {}) => ({ id: CUO, empresaId: EMP, empresaNombre: 'Empresa Uno', sustanciaId: SUS1, sustanciaNombre: 'HFC-134a', anio: 2026, limiteTm: 10, limiteTco2: null, activo: true, saldo: saldoApi, ...extra });
+const asignacionApi = { id: ID, empresaId: EMP, empresaNombre: 'Empresa Uno', apartado: '3', sustanciaId: SUS3, sustanciaNombre: 'Aire acondicionado', activo: true };
+
+function cargarCat(rutas = {}, rol = 'admin1') {
+    const { ctx, fetch } = cargarImp(Object.assign({
+        [`GET ${A}/anios`]: { estado: 200, cuerpo: [{ anio: 2026 }] },
+        [`GET ${A}/asignaciones`]: lista
+    }, rutas), rol);
+    ctx.appState.companies = [ctx.traduccion.empresa({ id: EMP, nombre: 'Empresa Uno', rtn: '1', activo: true, estado: 'activa' })];
+    ctx.appState.quotas = [];
+    ctx.renderAll = () => {};
+    return { ctx, fetch };
+}
+const avisos = ctx => ctx.__swalCalls.filter(c => c.method === 'fire' && c.args[0] && c.args[0].titleText).map(c => c.args[0]);
+
+test('cuotas: sin cuota previa saveQuotaToDB hace POST con el cuerpo exacto y recarga cuotas y bitácora', async () => {
+    const { ctx, fetch } = cargarCat({ [`POST ${A}/cuotas`]: { estado: 201, cuerpo: cuotaApi() } });
+    const ok = await ctx.datosApi.saveQuotaToDB('Empresa Uno', 'HFC-134a', 10, 2026, 5000);
+    assert.strictEqual(ok, true);
+    const l = fetch.llamadas.find(x => x.metodo === 'POST' && x.url === `${A}/cuotas`);
+    assert.deepStrictEqual(json(l.cuerpo), { empresaId: EMP, sustanciaId: SUS1, anio: 2026, limiteTm: 10, limiteTco2: 5000 });
+    assert.ok(rutas(fetch).includes(`GET ${A}/cuotas`));
+    assert.ok(rutas(fetch).includes(`GET ${A}/bitacora`));
+});
+
+test('cuotas: con cuota activa existente saveQuotaToDB hace PATCH', async () => {
+    const { ctx, fetch } = cargarCat({ [`PATCH ${A}/cuotas/${CUO}`]: { estado: 200, cuerpo: cuotaApi({ limiteTm: 12 }) } });
+    ctx.appState.quotas = [ctx.traduccion.cuota(cuotaApi())];
+    const ok = await ctx.datosApi.saveQuotaToDB('Empresa Uno', 'HFC-134a', 12, 2026, null);
+    assert.strictEqual(ok, true);
+    assert.ok(!rutas(fetch).includes(`POST ${A}/cuotas`));
+    const l = fetch.llamadas.find(x => x.metodo === 'PATCH');
+    assert.deepStrictEqual(json(l.cuerpo), { limiteTm: 12, limiteTco2: null });
+});
+
+test('cuotas: un 400 de la API llega tal cual al aviso y devuelve false sin recargar', async () => {
+    const { ctx, fetch } = cargarCat({ [`POST ${A}/cuotas`]: { estado: 400, cuerpo: { error: 'Capture un año válido.' } } });
+    const ok = await ctx.datosApi.saveQuotaToDB('Empresa Uno', 'HFC-134a', 10, 2026, null);
+    assert.strictEqual(ok, false);
+    assert.ok(avisos(ctx).some(a => a.text === 'Capture un año válido.'));
+    assert.ok(!rutas(fetch).includes(`GET ${A}/cuotas`));
+});
+
+test('cuotas: editQuota hace PATCH con limiteTm y limiteTco2 y devuelve { ok: true }', async () => {
+    const { ctx, fetch } = cargarCat({ [`PATCH ${A}/cuotas/${CUO}`]: { estado: 200, cuerpo: cuotaApi({ limiteTm: 8 }) } });
+    ctx.appState.quotas = [ctx.traduccion.cuota(cuotaApi())];
+    const r = await ctx.datosApi.editQuota(CUO, 8, 4000);
+    assert.deepStrictEqual(json(r), { ok: true });
+    const l = fetch.llamadas.find(x => x.metodo === 'PATCH');
+    assert.deepStrictEqual(json(l.cuerpo), { limiteTm: 8, limiteTco2: 4000 });
+    assert.ok(rutas(fetch).includes(`GET ${A}/cuotas`));
+});
+
+test('cuotas: editQuota con un 409 devuelve el error y recarga; con red no toca nada', async () => {
+    const a = cargarCat({ [`PATCH ${A}/cuotas/${CUO}`]: { estado: 409, cuerpo: { error: 'Hay otra operación en curso. Intenta de nuevo.' } } });
+    a.ctx.appState.quotas = [a.ctx.traduccion.cuota(cuotaApi())];
+    const r = await a.ctx.datosApi.editQuota(CUO, 8, null);
+    assert.deepStrictEqual(json(r), { ok: false, error: 'Hay otra operación en curso. Intenta de nuevo.' });
+    assert.ok(rutas(a.fetch).includes(`GET ${A}/cuotas`));
+    const b = cargarCat({ [`PATCH ${A}/cuotas/${CUO}`]: { red: true } });
+    b.ctx.appState.quotas = [b.ctx.traduccion.cuota(cuotaApi())];
+    const antes = JSON.stringify(b.ctx.appState);
+    const r2 = await b.ctx.datosApi.editQuota(CUO, 8, null);
+    assert.strictEqual(r2.ok, false);
+    assert.strictEqual(JSON.stringify(b.ctx.appState), antes);
+});
+
+test('asignaciones: saveAssignmentToDB hace POST con el cuerpo exacto y recarga asignaciones', async () => {
+    const { ctx, fetch } = cargarCat({ [`POST ${A}/asignaciones`]: { estado: 201, cuerpo: asignacionApi } }, 'admin3');
+    const ok = await ctx.datosApi.saveAssignmentToDB('Empresa Uno', '3', 'Aire acondicionado');
+    assert.strictEqual(ok, true);
+    const l = fetch.llamadas.find(x => x.metodo === 'POST' && x.url === `${A}/asignaciones`);
+    assert.deepStrictEqual(json(l.cuerpo), { empresaId: EMP, apartado: '3', sustanciaId: SUS3 });
+    assert.ok(rutas(fetch).includes(`GET ${A}/asignaciones`));
+});
+
+test('asignaciones: un 409 llega al aviso y devuelve false', async () => {
+    const { ctx } = cargarCat({ [`POST ${A}/asignaciones`]: { estado: 409, cuerpo: { error: 'Ya está asignada.' } } }, 'admin3');
+    const ok = await ctx.datosApi.saveAssignmentToDB('Empresa Uno', '3', 'Aire acondicionado');
+    assert.strictEqual(ok, false);
+    assert.ok(avisos(ctx).some(a => a.text === 'Ya está asignada.'));
+});
+
+test('sustancias: addSubstance hace POST con el cuerpo exacto y recarga el catálogo y las cuotas', async () => {
+    const { ctx, fetch } = cargarCat({ [`POST ${A}/sustancias`]: { estado: 201, cuerpo: sustancias[0] } });
+    const r = await ctx.datosApi.addSubstance({ name: 'R-32', tariff: '2903.39', module: '1', refrigerant: 'R-32', gwp: 675 });
+    assert.deepStrictEqual(json(r), { ok: true });
+    const l = fetch.llamadas.find(x => x.metodo === 'POST' && x.url === `${A}/sustancias`);
+    assert.deepStrictEqual(json(l.cuerpo), { nombre: 'R-32', fraccion: '2903.39', apartado: '1', pcg: 675, refrigerante: 'R-32' });
+    assert.ok(rutas(fetch).includes(`GET ${A}/sustancias`));
+    assert.ok(rutas(fetch).includes(`GET ${A}/cuotas`));
+});
+
+test('sustancias: addSubstance devuelve el error de la API', async () => {
+    const { ctx } = cargarCat({ [`POST ${A}/sustancias`]: { estado: 400, cuerpo: { error: 'Capture el nombre.' } } });
+    const r = await ctx.datosApi.addSubstance({ name: '', tariff: '1', module: '1', refrigerant: '', gwp: null });
+    assert.deepStrictEqual(json(r), { ok: false, error: 'Capture el nombre.' });
+});
+
+test('sustancias: editSubstance manda solo los campos cambiados', async () => {
+    const { ctx, fetch } = cargarCat({ [`PATCH ${A}/sustancias/${SUS1}`]: { estado: 200, cuerpo: { ...sustancias[0], pcg: 1500 } } });
+    ctx.appState.substances[0].refrigerant = null;
+    const r = await ctx.datosApi.editSubstance(SUS1, { name: 'HFC-134a', module: '1', tariff: '2903.39', refrigerant: '', gwp: 1500, confirmed: false });
+    assert.deepStrictEqual(json(r), { ok: true });
+    const l = fetch.llamadas.find(x => x.metodo === 'PATCH');
+    assert.deepStrictEqual(json(l.cuerpo), { pcg: 1500 });
+    for (const c of ['sustancias', 'cuotas', 'asignaciones', 'importaciones']) assert.ok(rutas(fetch).includes(`GET ${A}/${c}`), c);
+});
+
+test('sustancias: editSubstance sin cambios no llama a la API', async () => {
+    const { ctx, fetch } = cargarCat();
+    const r = await ctx.datosApi.editSubstance(SUS1, { name: 'HFC-134a', module: '1', tariff: '2903.39', refrigerant: ctx.appState.substances[0].refrigerant, gwp: 1430, confirmed: false });
+    assert.deepStrictEqual(json(r), { ok: true, sinCambio: true });
+    assert.strictEqual(fetch.llamadas.length, 0);
+});
+
+test('anios: addFiscalYear hace POST { anio } y recarga años y bitácora', async () => {
+    const { ctx, fetch } = cargarCat({ [`POST ${A}/anios`]: { estado: 201, cuerpo: { anio: 2031 } } });
+    const r = await ctx.datosApi.addFiscalYear(2031);
+    assert.deepStrictEqual(json(r), { ok: true });
+    assert.deepStrictEqual(json(fetch.llamadas.find(x => x.metodo === 'POST').cuerpo), { anio: 2031 });
+    assert.ok(rutas(fetch).includes(`GET ${A}/anios`));
+});
+
+test('anios: un 400 llega tal cual y NaN no se manda como número', async () => {
+    const { ctx, fetch } = cargarCat({ [`POST ${A}/anios`]: { estado: 400, cuerpo: { error: 'Capture un año válido.' } } });
+    const r = await ctx.datosApi.addFiscalYear(NaN);
+    assert.deepStrictEqual(json(r), { ok: false, error: 'Capture un año válido.' });
+    assert.strictEqual(typeof fetch.llamadas.find(x => x.metodo === 'POST').cuerpo.anio, 'string');
+});
+
+test('anios: editFiscalYear no llama a fetch', async () => {
+    const { ctx, fetch } = cargarCat();
+    const r = await ctx.datosApi.editFiscalYear('fy_2026', 2027);
+    assert.deepStrictEqual(json(r), { ok: false, error: 'Los años fiscales no se editan. Agrega el año correcto.' });
+    assert.strictEqual(fetch.llamadas.length, 0);
+});
+
+test('anios: en modo API la vista no muestra "Editar" en los años', () => {
+    const ctx = loadApp([...DEFAULT_FILES, 'js/views/years.js'], { modo: 'api', fetch: crearFetchFalso({}) });
+    ctx.appState.fiscalYears = [ctx.traduccion.anio({ anio: 2026 })];
+    ctx.appState.usuarioSesion = ctx.traduccion.usuarioSesion({ id: 'u1', usuario: 'jefe', rol: 'jefe', empresaId: null });
+    const html = ctx.renderYears();
+    assert.ok(html.includes('AF 2026'));
+    assert.ok(html.includes('handleAddYear'));
+    assert.ok(!html.includes('openEditYearModal'));
+});

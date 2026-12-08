@@ -96,6 +96,8 @@ window.toggleEditRefrigerantField = function() {
 };
 
 window.openEditYearModal = function(yearId) {
+    // La API no tiene ruta para editar un año fiscal.
+    if (window.esModoApi()) return;
     hideEditExtras();
     const y = window.appState.fiscalYears.find(x => x.id === yearId);
     if (!y) return;
