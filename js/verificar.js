@@ -1,5 +1,10 @@
-/* Pantalla pública de verificación de un comprobante (verificar.html): lee el QR y lo compara con los registros locales. */
+/* Pantalla pública de verificación de un comprobante (verificar.html).
+   Con ?c=<código corto> consulta la API y comprueba la firma en el navegador (js/core/verificacion.js).
+   Con ?d=<datos> (QR de la demo) lee el QR y lo compara con los registros locales. */
 (function renderVerification() {
+    const CODIGO_CORTO = /^FD(-[0-9A-F]{4}){4}$/;
+    const MENSAJE_NO_CONSULTADO = 'No se pudo consultar el comprobante.';
+
     const STYLES = {
         ok:    'bg-emerald-50 border-emerald-200 text-emerald-900',
         info:  'bg-amber-50 border-amber-200 text-amber-900',
@@ -18,7 +23,7 @@
         box.append(t, p);
     }
 
-    function addField(label, value) {
+    function addField(label, value, listId = 'fields') {
         const row = document.createElement('div');
         row.className = 'flex justify-between gap-4 py-2';
         const dt = document.createElement('dt');
@@ -28,12 +33,17 @@
         dd.className = 'font-semibold text-gray-900 text-right break-words';
         dd.textContent = value;
         row.append(dt, dd);
-        document.getElementById('fields').append(row);
+        document.getElementById(listId).append(row);
     }
 
     const stLabel = s => Object.prototype.hasOwnProperty.call(STATUS_LABELS, s) ? STATUS_LABELS[s] : String(s);
 
-    const param = new URLSearchParams(window.location.search).get('d');
+    const consulta = new URLSearchParams(window.location.search);
+    if (consulta.has('c')) {
+        window.verificacionLista = verificarConApi(consulta.get('c'));
+        return;
+    }
+    const param = consulta.get('d');
     const rec = decodeReceiptPayload(param);
     if (!rec) {
         setStatus('error', 'QR no válido', 'El código escaneado está incompleto o no corresponde a un comprobante del sistema UTOH.');
@@ -88,6 +98,123 @@
         } else {
             setStatus('error', '✕ No coincide con los registros de este equipo',
                 'El folio existe aquí, pero sus datos son distintos a los del QR. El comprobante pudo haberse modificado después de emitirse o el QR fue alterado.');
+        }
+    }
+    async function leerJson(res) {
+        try { return await res.json(); } catch (err) { return null; }
+    }
+
+    function mensajeDe(cuerpo, porDefecto) {
+        return cuerpo && typeof cuerpo.error === 'string' && cuerpo.error ? cuerpo.error : porDefecto;
+    }
+
+    // Cada cadena de la API se muestra con textContent (addField); nada se inserta como HTML.
+    function mostrarFirmado(resp) {
+        const f = resp.firmado;
+        if (!f) return;
+        addField('Folio', f.folio === null || f.folio === undefined ? 'Sin folio' : String(f.folio), 'fields-firmado');
+        addField('Decisión', String(f.decision), 'fields-firmado');
+        addField('Motivo', String(f.motivo), 'fields-firmado');
+        addField('Firmó', String(f.usuario), 'fields-firmado');
+        addField('Fecha de la firma', String(f.fecha), 'fields-firmado');
+        addField('Objeto firmado', String(f.objeto), 'fields-firmado');
+        if (f.tipo_objeto) addField('Tipo de objeto', String(f.tipo_objeto), 'fields-firmado');
+        addField('Código de la firma', String(resp.codigoCorto), 'fields-firmado');
+        if (resp.idLlave) addField('Llave', String(resp.idLlave), 'fields-firmado');
+        document.getElementById('firmado').classList.remove('hidden');
+    }
+
+    // Datos vivos: no los cubre la firma, solo se comprobó que no contradigan folio y decisión.
+    function mostrarVigente(resp) {
+        const c = resp.comprobante;
+        const folio = (c && c.folio) || (resp.firmado && resp.firmado.folio) || '';
+        if (!c && !folio) return;
+        document.getElementById('folio').textContent = folio || 'Sin folio';
+        if (c) {
+            const unidades = c.apartado === '3';
+            document.getElementById('titulo-actual').classList.remove('hidden');
+            addField('Empresa importadora', c.empresa === null ? 'No disponible' : String(c.empresa));
+            addField('Apartado', moduleName(c.apartado));
+            addField(unidades ? 'Equipo / aparato' : 'Sustancia', String(c.sustancia));
+            if (c.descripcion) addField('Descripción', String(c.descripcion));
+            addField('Fracción arancelaria', c.fraccion || 'S/N');
+            addField(unidades ? 'Cantidad (Unidades)' : 'Cantidad (TM)', unidades ? fmtNum(c.cantidad, 0) : fmtNum(c.cantidad));
+            if (!unidades && c.tco2 !== null) addField('Equivalente (TCO₂eq)', fmtCO2Num(c.tco2));
+            addField('Fecha de orden', String(c.fechaOrden));
+            addField('Año fiscal', String(c.anioFiscal));
+            addField('Estado actual', stLabel(c.estadoActual));
+        }
+        if (resp.fechaOriginal) addField('Fecha original de la resolución', String(resp.fechaOriginal));
+        document.getElementById('details').classList.remove('hidden');
+    }
+
+    async function verificarConApi(codigo) {
+        if (!CODIGO_CORTO.test(String(codigo))) {
+            setStatus('error', 'QR no válido', 'El código escaneado está incompleto o no corresponde a un comprobante del sistema UTOH.');
+            return;
+        }
+        setStatus('info', 'Consultando…', 'Se está comprobando la firma de este comprobante.');
+        let resResolucion;
+        let resLlave;
+        try {
+            const opciones = { method: 'GET', credentials: 'same-origin', headers: { accept: 'application/json' } };
+            [resResolucion, resLlave] = await Promise.all([
+                fetch('/api/v1/verificar/' + codigo, opciones),
+                fetch('/api/v1/llave-publica', opciones)
+            ]);
+        } catch (err) {
+            setStatus('error', MENSAJE_NO_CONSULTADO, 'Revisa tu conexión e intenta de nuevo.');
+            return;
+        }
+        const cuerpo = await leerJson(resResolucion);
+        if (resResolucion.status === 404) {
+            setStatus('error', 'No se encontró el comprobante.', 'El código no corresponde a ninguna resolución del sistema.');
+            return;
+        }
+        if (!resResolucion.ok || !cuerpo) {
+            setStatus('error', MENSAJE_NO_CONSULTADO, mensajeDe(cuerpo, 'Intenta de nuevo más tarde.'));
+            return;
+        }
+        const resp = cuerpo;
+        if (resp.importada) {
+            setStatus('info', 'Comprobante histórico', 'Comprobante histórico importado, sin firma verificable.');
+            mostrarVigente(resp);
+            return;
+        }
+        const cuerpoLlave = await leerJson(resLlave);
+        if (!resLlave.ok || !cuerpoLlave || typeof cuerpoLlave.pem !== 'string' || typeof cuerpoLlave.idLlave !== 'string') {
+            setStatus('error', MENSAJE_NO_CONSULTADO, mensajeDe(cuerpoLlave, 'No se pudo obtener la llave pública.'));
+            return;
+        }
+        const llave = { pem: cuerpoLlave.pem, idLlave: cuerpoLlave.idLlave };
+        mostrarFirmado(resp);
+        mostrarVigente(resp);
+        if (resp.comprobante && resp.comprobante.estadoActual !== resp.comprobante.decision) {
+            const warn = document.getElementById('status-warning');
+            warn.textContent = 'El estado cambió después de emitirse. Estado al firmar: ' + stLabel(resp.comprobante.decision) +
+                '. Estado actual: ' + stLabel(resp.comprobante.estadoActual) + '.';
+            warn.classList.remove('hidden');
+        }
+        if (resp.codigoCorto !== codigo) {
+            setStatus('error', 'Firma no válida', 'El código de la dirección no coincide con el de la resolución recibida.');
+            return;
+        }
+        if (window.requiereOtraLlave(resp, llave)) {
+            setStatus('info', 'No se puede verificar con la llave actual',
+                'Esta resolución se firmó con una llave anterior (' + resp.idLlave + ') y no se puede verificar en el navegador con la llave actual (' + llave.idLlave + ').');
+            return;
+        }
+        let veredicto;
+        try {
+            veredicto = await window.verificarComprobante(resp, llave);
+        } catch (err) {
+            setStatus('error', MENSAJE_NO_CONSULTADO, 'Este navegador no pudo comprobar la firma.');
+            return;
+        }
+        if (veredicto === 'valida') {
+            setStatus('ok', 'Firma válida', 'La firma de la resolución es auténtica y lo firmado no se alteró. Solo cubre lo que aparece en "Lo que cubre la firma"; los datos actuales del comprobante son los vigentes del sistema.');
+        } else {
+            setStatus('error', 'Firma no válida', 'La firma no corresponde a lo que se muestra. No se debe confiar en este comprobante.');
         }
     }
 })();

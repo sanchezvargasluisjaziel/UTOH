@@ -25,19 +25,29 @@
         <!-- Datos del comprobante (se llenan con JS usando textContent) -->
         <section id="status-warning" class="hidden mx-5 mt-3 p-3 rounded-xl border bg-red-50 border-red-200 text-red-800 text-xs font-bold"></section>
 
+        <!-- Lo que cubre la firma (solo con ?c=): se llena con JS usando textContent -->
+        <section id="firmado" class="hidden px-5 pt-4 pb-2">
+            <h2 class="text-[10px] uppercase tracking-widest text-gray-500 font-bold mb-1">Lo que cubre la firma</h2>
+            <dl id="fields-firmado" class="text-sm divide-y divide-gray-100"></dl>
+        </section>
+
         <section id="details" class="hidden px-5 pt-4 pb-2">
             <div class="bg-slate-900 text-white rounded-xl p-4 mb-4">
                 <span class="text-[10px] uppercase tracking-widest text-indigo-300 font-bold block">Folio</span>
                 <span id="folio" class="text-lg font-mono font-extrabold tracking-wider text-emerald-400 break-all"></span>
             </div>
+            <h2 id="titulo-actual" class="hidden text-[10px] uppercase tracking-widest text-gray-500 font-bold mb-1">Datos actuales del comprobante (no los cubre la firma)</h2>
             <dl id="fields" class="text-sm divide-y divide-gray-100"></dl>
         </section>
 
         <p id="status-notice" class="hidden mx-5 mb-2 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2.5">Una anulación posterior solo se ve en el sistema.</p>
 
         <footer class="px-5 py-4 mt-2 bg-gray-50 border-t border-gray-200 text-[11px] text-gray-500 leading-relaxed">
-            Esta página muestra los datos guardados en el código QR. La validación oficial contra la base de datos
-            estará disponible cuando el sistema cuente con servidor.
+            Con el sistema conectado, esta página descarga la resolución y la llave pública y comprueba la firma digital
+            en este navegador (ECDSA P-256 con SHA-256). La firma cubre el folio, la decisión, el motivo, quién firmó, la
+            fecha, el objeto, la empresa, el apartado y la llave; las cantidades y el estado actual son datos vigentes del
+            sistema y no forman parte de lo firmado. Sin servidor, solo se muestran los datos guardados en el código QR y
+            todavía no es una validación oficial.
         </footer>
     </main>
 
@@ -46,6 +56,8 @@
     <script src="js/core/helpers.js?v=20261129"></script>
     <script src="js/core/tco2.js?v=20261129"></script>
     <script src="js/core/receipt-link.js?v=20261129"></script>
+    <script src="js/core/canonico.js?v=20261129"></script>
+    <script src="js/core/verificacion.js?v=20261129"></script>
     <script src="js/verificar.js?v=20261129"></script>
 </body>
 </html>
