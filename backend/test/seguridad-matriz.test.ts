@@ -30,6 +30,7 @@ const codigoFalso = { codigoTotp: '000000' };
 // importaciones se revisan dentro de manejar o bloquear; decide y annul son solo del jefe.
 const ESPERADAS: Record<string, Esperada> = {
   'GET /salud': { cap: '"publica"', pasan: TODOS, publica: true, peticion: () => ({ url: '/salud' }) },
+  'GET /config/cliente': { cap: '"publica"', pasan: TODOS, publica: true, peticion: () => ({ url: '/config/cliente' }) },
   'GET /openapi.json': { cap: '"publica"', pasan: TODOS, publica: true, peticion: () => ({ url: '/openapi.json' }) },
   'POST /auth/entrar': { cap: '"publica"', pasan: TODOS, publica: true, peticion: () => ({ url: '/auth/entrar', cuerpo: { usuario: `x-${id()}`, contrasena: 'no-importa-nada' } }) },
   'POST /auth/totp': { cap: '["falta_totp"]', pasan: [], peticion: () => ({ url: '/auth/totp', cuerpo: codigoFalso }) },

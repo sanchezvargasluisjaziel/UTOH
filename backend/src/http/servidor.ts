@@ -19,6 +19,7 @@ import { registrarRutasEmpresas } from '../modulos/empresas/rutas.js';
 import { registrarRutasHerramientas } from '../modulos/herramientas/rutas.js';
 import { registrarRutasImportaciones } from '../modulos/importaciones/rutas.js';
 import { registrarRutasRegistro } from '../modulos/registro/rutas.js';
+import { registrarFrontend } from './frontend.js';
 import { ErrorNegocio, mapearErrorPg, MENSAJE_DATOS_INVALIDOS, MENSAJE_INTERNO } from './errores.js';
 import { construirOpenApi } from './openapi.js';
 import { crearRevisionOrigen } from './origen.js';
@@ -141,5 +142,6 @@ export async function crearServidor(deps: DepsServidor): Promise<FastifyInstance
   registrarRutasConsultas(app);
   registrarRutasHerramientas(app);
   deps.registrarRutasExtra?.(app);
+  await registrarFrontend(app);
   return app;
 }
