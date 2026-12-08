@@ -177,15 +177,17 @@ interface FilaCuotaBloqueada {
   sustancia_id: string;
   anio: number;
   activo: boolean;
+  limite_tco2: number | null;
 }
 
 /**
  * Bloquea la fila de la cuota (select … for update) antes de validar: una aprobación concurrente
  * espera aquí y, como el cambio ve lo ya confirmado, nunca baja el límite de lo aprobado.
- * 404 si no existe o la seguridad por fila no la deja ver.
+ * 404 si no existe o la seguridad por fila no la deja ver. Si el cuerpo omite limiteTco2 se conserva el
+ * guardado; con null explícito se borra.
  */
 export async function cambiarCuota(trx: Transaction<BD>, actor: ActorBitacora, id: string, c: CuerpoCambioCuota, idPeticion: string): Promise<RespuestaCuota> {
-  const { rows: filas } = await sql<FilaCuotaBloqueada>`select empresa_id, sustancia_id, anio, activo from utoh.cuotas
+  const { rows: filas } = await sql<FilaCuotaBloqueada>`select empresa_id, sustancia_id, anio, activo, limite_tco2::float8 as limite_tco2 from utoh.cuotas
     where id = ${id}::uuid for update`.execute(trx);
   const cuota = filas[0];
   if (!cuota) throw new ErrorNegocio(MENSAJE_SIN_CUOTA, 404);
@@ -194,7 +196,9 @@ export async function cambiarCuota(trx: Transaction<BD>, actor: ActorBitacora, i
     from utoh.empresas e, utoh.sustancias s where e.id = ${cuota.empresa_id}::uuid and s.id = ${cuota.sustancia_id}::uuid`.execute(trx);
   const n = nombres[0] as { empresa: string; empresa_activa: boolean; sustancia: string; sustancia_activa: boolean };
   const datos: Nombres = { empresa: n.empresa, empresaActiva: n.empresa_activa, sustancia: n.sustancia, sustanciaActiva: n.sustancia_activa };
-  const limites = await validarLimites(trx, { empresaId: cuota.empresa_id, sustanciaId: cuota.sustancia_id, anio: cuota.anio, limiteTm: c.limiteTm, limiteTco2: c.limiteTco2 });
+  const limites = await validarLimites(trx, { empresaId: cuota.empresa_id, sustanciaId: cuota.sustancia_id, anio: cuota.anio, limiteTm: c.limiteTm,
+    // Omitido conserva el límite guardado; null explícito lo borra.
+    limiteTco2: c.limiteTco2 === undefined ? cuota.limite_tco2 : c.limiteTco2 });
   if (!datos.empresaActiva || !datos.sustanciaActiva) throw conflicto(MENSAJE_BAJA_EMPRESA_O_SUSTANCIA);
   if (!cuota.activo) throw conflicto(MENSAJE_CUOTA_EN_BAJA);
   await sql`update utoh.cuotas set limite_tm = ${limites.tm}, limite_tco2 = ${limites.tco2} where id = ${id}::uuid`.execute(trx);

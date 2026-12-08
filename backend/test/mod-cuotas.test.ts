@@ -203,6 +203,21 @@ describe('PATCH /cuotas/:id', () => {
     expect(bit[0]).toMatchObject({ apartado: '1', accion: `Actualizó cuota de ${e.nombre} (${s.nombre}) a 20 Ton en AF ${AF}` });
   });
 
+  it('omitir limiteTco2 conserva el guardado y null explícito lo borra', async () => {
+    const e = await emp();
+    const s = await env.sustancia('1', 10);
+    const id = await env.cuota(e.empresaId, s.id, AF, 100, 500);
+    const admin1 = await personal('admin1');
+    const tco2 = async (): Promise<string | null> =>
+      (await env.consulta<{ t: string | null }>(sql`select limite_tco2 as t from utoh.cuotas where id = ${id}::uuid`))[0]!.t;
+    const omitido = await patch(`/cuotas/${id}`, { limiteTm: 120 }, admin1);
+    expect(omitido.statusCode, omitido.body).toBe(200);
+    expect(await tco2()).toBe('500.00');
+    const nulo = await patch(`/cuotas/${id}`, { limiteTm: 120, limiteTco2: null }, admin1);
+    expect(nulo.statusCode, nulo.body).toBe(200);
+    expect(await tco2()).toBeNull();
+  });
+
   it('bajar la cuota por debajo de lo aprobado más lo pendiente se rechaza y no cambia nada', async () => {
     const { e, s, id, admin1 } = await conCuota(20);
     await env.sembrar({ empresaId: e.empresaId, sustanciaId: s.id, cantidad: 5, anio: AF, estado: 'aprobada' });
