@@ -72,7 +72,7 @@ test('loginNotices: jefe pending count and empresa resolutions since last login'
     const res = await ctx.resolveImportRequest(imp.id, 'rechazada', 'Datos incompletos');
     assert.strictEqual(res.ok, true);
     const emp = user(ctx, 'friomax.sa');
-    const since = new Date(Date.now() - 1000).toISOString();
+    const since = new Date(ctx.Date.now() - 1000).toISOString();
     const notices = ctx.loginNotices(emp, since);
     const mine = notices.find(x => x.msg.includes(imp.requestFolio));
     assert.ok(mine && mine.icon === 'error' && /rechazada/.test(mine.msg));
