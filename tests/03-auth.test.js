@@ -24,7 +24,7 @@ test('login ok, bad password, inactive user', async () => {
     assert.strictEqual((await ctx.login('nadie', 'Demo2026!')).reason, 'credenciales');
     find(ctx, 'ing').active = false;
     assert.strictEqual((await ctx.login('ing.sistemas', 'Demo2026!')).reason, 'inactivo');
-    ctx.logout();
+    await ctx.logout();
     assert.strictEqual(ctx.currentUser(), null);
 });
 

@@ -33,65 +33,7 @@ window.currentUserLabel = function() {
     return (labels[u.role] || u.role) + ' (' + u.username + ')';
 };
 
-window.logout = function() {
-    try { sessionStorage.removeItem(window.SESSION_KEY); } catch (e) { /* sin acceso */ }
-};
-
-function persistQuiet() {
-    try { if (typeof window.savePersistedState === 'function') window.savePersistedState(); } catch (e) { /* sin acceso */ }
-}
-
-// Estado de una empresa según su registro; null si puede entrar.
-function companyBlockedReason(company, user) {
-    const reqs = (window.appState.registrationRequests || []).filter(r => r.companyId === user.companyId);
-    if (company && company.status === 'baja') return { ok: false, reason: 'empresa_baja' };
-    if (reqs.some(r => r.status === 'aprobada') && company && company.status === 'activa') {
-        return user.active === false ? { ok: false, reason: 'inactivo' } : null;
-    }
-    const last = reqs.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))[0];
-    if (last && last.status === 'pendiente') return { ok: false, reason: 'empresa_pendiente', detail: { expiresAt: last.expiresAt } };
-    if (last && last.status === 'rechazada') return { ok: false, reason: 'empresa_rechazada', detail: { reason: (last.resolution && last.resolution.reason) || '' } };
-    return { ok: false, reason: 'empresa_vencida' };
-}
-
-window.login = async function(identifier, password) {
-    if (!window.hasSecureCrypto()) return { ok: false, reason: 'sin_crypto' };
-    const id = String(identifier === undefined || identifier === null ? '' : identifier).trim().toLowerCase();
-    const user = id ? (window.appState.users || []).find(u => String(u.username).toLowerCase() === id || String(u.email).toLowerCase() === id) : null;
-    if (!user) return { ok: false, reason: 'credenciales' };
-    const hash = await window.hashPassword(password, user.salt);
-    if (hash !== user.passwordHash) return { ok: false, reason: 'credenciales' };
-
-    if (user.role === 'empresa') {
-        const company = window.appState.companies.find(c => c.id === user.companyId);
-        const blocked = companyBlockedReason(company, user);
-        if (blocked) return blocked;
-    } else if (user.active === false) {
-        return { ok: false, reason: 'inactivo' };
-    }
-
-    // En memoria a propósito: solo sirve para los avisos de esta pestaña
-    window.previousLoginAt = window.previousLoginAt || {};
-    delete window.appState.inboxFilter; // el filtro de la bandeja no pasa de un usuario a otro
-    window.previousLoginAt[user.id] = user.lastLoginAt || null;
-    user.lastLoginAt = new Date().toISOString();
-    window.setSession(user.id);
-    if (user.role === 'empresa') window.logAudit('Inició sesión', 'Empresas', { companyId: user.companyId, kind: 'sesion' });
-    persistQuiet();
-    return { ok: true, user };
-};
-
-// Cambio rápido de usuario de la demo (sin contraseña)
-window.switchDemoUser = function(userId) {
-    const user = (window.appState.users || []).find(u => u.id === userId && u.active !== false);
-    if (!user) return false;
-    // En memoria a propósito: solo sirve para los avisos de esta pestaña
-    window.previousLoginAt = window.previousLoginAt || {};
-    delete window.appState.inboxFilter; // el filtro de la bandeja no pasa de un usuario a otro
-    window.previousLoginAt[user.id] = user.lastLoginAt || null;
-    user.lastLoginAt = new Date().toISOString();
-    window.setSession(user.id);
-    window.logAudit('Cambio de usuario (demo)', 'Sistema', user.role === 'empresa' ? { companyId: user.companyId, kind: 'sesion' } : {});
-    persistQuiet();
-    return true;
-};
+// Delegadores: la lógica vive en la capa de datos del modo elegido (js/datos/).
+window.login = (...a) => window.datos.login(...a);
+window.switchDemoUser = (...a) => window.datos.switchDemoUser(...a);
+window.logout = (...a) => window.datos.logout(...a);

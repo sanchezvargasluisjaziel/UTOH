@@ -81,14 +81,14 @@ function fakeXLSX(log) {
     };
 }
 
-test('exportToExcel writes file, logs audit; alerts without XLSX; blocks empresa', () => {
+test('exportToExcel writes file, logs audit; alerts without XLSX; blocks empresa', async () => {
     const ctx = load();
     ctx.setSession('u_jefe');
-    ctx.exportToExcel();
+    await ctx.exportToExcel();
     assert.ok(ctx.__swalCalls.find(c => c.method === 'fire' && c.args[0].titleText === 'No se pudo exportar'));
     const log = [];
     ctx.XLSX = fakeXLSX(log);
-    ctx.exportToExcel();
+    await ctx.exportToExcel();
     assert.equal(log.length, 1);
     assert.match(log[0].name, /^UTOH_respaldo_\d{4}-\d{2}-\d{2}\.xlsx$/);
     assert.deepEqual(log[0].wb.sheets, ORDER);
@@ -97,14 +97,14 @@ test('exportToExcel writes file, logs audit; alerts without XLSX; blocks empresa
     assert.equal(JSON.parse(ctx.localStorage.getItem('utoh_state_v2')).auditLogs[0].action, 'Exportó respaldo a Excel');
     const emp = ctx.appState.users.find(u => u.role === 'empresa');
     ctx.setSession(emp.id);
-    ctx.exportToExcel();
+    await ctx.exportToExcel();
     assert.equal(log.length, 1);
 });
 
-test('resetToDemoData and renderTools are for ing only', () => {
+test('resetToDemoData and renderTools are for ing only', async () => {
     const ctx = load();
     ctx.setSession('u_jefe');
-    ctx.resetToDemoData();
+    await ctx.resetToDemoData();
     assert.ok(ctx.__swalCalls.some(c => c.method === 'fire' && c.args[0].titleText === 'Sin permiso'));
     assert.match(ctx.renderTools(), /solo para Ing/);
     ctx.setSession('u_ing_sistemas');
@@ -149,7 +149,7 @@ test('verifySignatureChainUI explains missing crypto', async () => {
     assert.equal(ctx.__swalCalls.filter(c => c.method === 'fire').pop().args[0].titleText, 'No se puede verificar');
 });
 
-test('backup: v2 roundtrip, v1 migrates, bad shape rejected, rtn not rejected', () => {
+test('backup: v2 roundtrip, v1 migrates, bad shape rejected, rtn not rejected', async () => {
     const ctx = load();
     ctx.setSession('u_ing_sistemas');
     const v2 = JSON.parse(JSON.stringify(ctx.appState));
@@ -160,7 +160,7 @@ test('backup: v2 roundtrip, v1 migrates, bad shape rejected, rtn not rejected', 
     assert.equal(r.version, 2);
     assert.equal(r.state.companies[0].rtnInvalid, true);
     ctx.renderAll = () => {};
-    ctx.applyBackupState(r.state, 2);
+    await ctx.applyBackupState(r.state, 2);
     assert.equal(ctx.appState.auditLogs[0].kind, 'respaldo');
     const m = ctx.buildStateFromBackup({ companies: JSON.parse(JSON.stringify(ctx.DEMO_COMPANIES)), quotas: [], imports: [] });
     assert.equal(m.version, 1);
@@ -168,7 +168,7 @@ test('backup: v2 roundtrip, v1 migrates, bad shape rejected, rtn not rejected', 
     assert.ok(ctx.buildStateFromBackup({ foo: 1 }).error);
 });
 
-test('backup rejects partial v1, v2 without users, and non-ing guards', () => {
+test('backup rejects partial v1, v2 without users, and non-ing guards', async () => {
     const ctx = load();
     ctx.setSession('u_ing_sistemas');
     assert.match(ctx.buildStateFromBackup({ companies: [] }).error, /incompleto/);
@@ -181,7 +181,7 @@ test('backup rejects partial v1, v2 without users, and non-ing guards', () => {
     ctx.setSession('u_jefe');
     const before = ctx.appState.substances.length;
     ctx.appState.substances.pop();
-    ctx.restoreUTOHCatalog();
+    await ctx.restoreUTOHCatalog();
     assert.equal(ctx.appState.substances.length, before - 1);
     assert.equal(ctx.__swalCalls.filter(c => c.method === 'fire' && c.args[0].titleText === 'Sin permiso').length, 1);
     ctx.processRealDatabaseUpload();
@@ -244,7 +244,7 @@ test('restoreUTOHCatalog cancelled changes nothing', async () => {
     assert.equal(ctx.appState.substances.length, before - 1);
 });
 
-test('applyBackupState replaces state, keeps before-restore copy, logs out missing user', () => {
+test('applyBackupState replaces state, keeps before-restore copy, logs out missing user', async () => {
     const ctx = load();
     ctx.setSession('u_ing_sistemas');
     ctx.renderAll = () => {};
@@ -256,7 +256,7 @@ test('applyBackupState replaces state, keeps before-restore copy, logs out missi
     const built = ctx.buildStateFromBackup(v2);
     assert.equal(built.error, undefined);
     const oldCount = ctx.appState.companies.length;
-    ctx.applyBackupState(built.state, 2);
+    await ctx.applyBackupState(built.state, 2);
     assert.equal(ctx.appState.companies.length, 1);
     const copy = JSON.parse(ctx.localStorage.getItem('utoh_state_v2_before_restore'));
     assert.equal(copy.companies.length, oldCount);

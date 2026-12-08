@@ -30,7 +30,9 @@
             return;
         }
         try {
-            fn(elemento, evento);
+            const resultado = fn(elemento, evento);
+            // Una acción asíncrona que falla no debe quedar como promesa rechazada sin atender
+            if (resultado && typeof resultado.catch === 'function') resultado.catch(err => console.error(err));
         } catch (err) {
             console.error(err);
         }

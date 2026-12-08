@@ -15,9 +15,9 @@ function setup() {
 }
 const bal = ctx => ctx.getQuotaBalance('FrioMax S.A.', 'R-134a', 2026);
 
-test('pending does not reduce usedTM but reduces availTM', () => {
+test('pending does not reduce usedTM but reduces availTM', async () => {
     const ctx = setup();
-    assert.strictEqual(ctx.submitImportRequest(req({ qty: 100 })).ok, true);
+    assert.strictEqual((await ctx.submitImportRequest(req({ qty: 100 }))).ok, true);
     const b = bal(ctx);
     assert.strictEqual(b.usedTM, 0);
     assert.strictEqual(b.pendingTM, 100);
@@ -25,9 +25,9 @@ test('pending does not reduce usedTM but reduces availTM', () => {
     assert.strictEqual(b.availTM, 350);
 });
 
-test('rejected, canceled and annulled count nowhere; excludeImportId excludes', () => {
+test('rejected, canceled and annulled count nowhere; excludeImportId excludes', async () => {
     const ctx = setup();
-    const imp = ctx.submitImportRequest(req({ qty: 100 })).imp;
+    const imp = (await ctx.submitImportRequest(req({ qty: 100 }))).imp;
     assert.strictEqual(ctx.getQuotaBalance('FrioMax S.A.', 'R-134a', 2026, imp.id).pendingTM, 0);
     imp.status = 'rechazada';
     let b = bal(ctx);
@@ -42,14 +42,14 @@ test('rejected, canceled and annulled count nowhere; excludeImportId excludes', 
     assert.deepStrictEqual([b.usedTM, b.pendingTM], [0, 0]);
 });
 
-test('pending counts against quota', () => {
+test('pending counts against quota', async () => {
     const ctx = setup();
     ctx.appState.quotas.find(q => q.substance === 'R-134a').limit = 500;
-    assert.strictEqual(ctx.submitImportRequest(req({ qty: 400 })).ok, true);
-    const bad = ctx.submitImportRequest(req({ qty: 200 }));
+    assert.strictEqual((await ctx.submitImportRequest(req({ qty: 400 }))).ok, true);
+    const bad = await ctx.submitImportRequest(req({ qty: 200 }));
     assert.strictEqual(bad.ok, false);
     assert.ok(/supera la cuota/.test(bad.error));
-    assert.strictEqual(ctx.submitImportRequest(req({ qty: 100 })).ok, true);
+    assert.strictEqual((await ctx.submitImportRequest(req({ qty: 100 }))).ok, true);
     // la cuota no baja de lo comprometido
     assert.ok(ctx.validateQuotaData({ company: 'FrioMax S.A.', substance: 'R-134a', year: 2026, limit: 450 }));
     assert.strictEqual(ctx.validateQuotaData({ company: 'FrioMax S.A.', substance: 'R-134a', year: 2026, limit: 500 }), null);
@@ -58,10 +58,10 @@ test('pending counts against quota', () => {
 test('approve revalidates against approved only; reject creates no tracking', async () => {
     const ctx = setup();
     ctx.appState.quotas.find(q => q.substance === 'R-134a').limit = 500;
-    const a = ctx.submitImportRequest(req({ qty: 300 })).imp;
-    const b = ctx.submitImportRequest(req({ qty: 200 })).imp;
+    const a = (await ctx.submitImportRequest(req({ qty: 300 }))).imp;
+    const b = (await ctx.submitImportRequest(req({ qty: 200 }))).imp;
     ctx.setSession('u_jefe');
-    assert.strictEqual((await ctx.resolveImportRequest(a.id, 'aprobada', 'Cumple')).ok, true);
+    assert.strictEqual(((await ctx.resolveImportRequest(a.id, 'aprobada', 'Cumple'))).ok, true);
     assert.ok(/^UTOH-2026-M1-\d{6}$/.test(a.trackingNumber));
     assert.ok(a.authCode);
     assert.strictEqual(a.validUntil, '2026-07-30');
@@ -84,10 +84,10 @@ test('approve revalidates against approved only; reject creates no tracking', as
 
 test('resolve twice is rejected and needs reason and permission', async () => {
     const ctx = setup();
-    const imp = ctx.submitImportRequest(req({ qty: 10 })).imp;
-    assert.strictEqual((await ctx.resolveImportRequest(imp.id, 'aprobada', 'x')).ok, false); // empresa
+    const imp = (await ctx.submitImportRequest(req({ qty: 10 }))).imp;
+    assert.strictEqual(((await ctx.resolveImportRequest(imp.id, 'aprobada', 'x'))).ok, false); // empresa
     ctx.setSession('u_jefe');
-    assert.strictEqual((await ctx.resolveImportRequest(imp.id, 'aprobada', '  ')).ok, false);
+    assert.strictEqual(((await ctx.resolveImportRequest(imp.id, 'aprobada', '  '))).ok, false);
     const [r1, r2] = await Promise.all([
         ctx.resolveImportRequest(imp.id, 'aprobada', 'Ok'),
         ctx.resolveImportRequest(imp.id, 'aprobada', 'Ok')
@@ -104,17 +104,17 @@ test('authorizationValidity', () => {
     assert.strictEqual(ctx.authorizationValidity({ module: '2', fiscalYear: 2026, orderDate: '2026-12-01' }), '2026-12-31');
 });
 
-test('company without module 2 approved cannot request there', () => {
+test('company without module 2 approved cannot request there', async () => {
     const ctx = setup();
-    const r = ctx.submitImportRequest(req({ module: '2', substance: 'R-600a (Isobutano)' }));
+    const r = await ctx.submitImportRequest(req({ module: '2', substance: 'R-600a (Isobutano)' }));
     assert.strictEqual(r.ok, false);
     ctx.setSession('u_jefe');
-    assert.strictEqual(ctx.submitImportRequest(req()).ok, false);
+    assert.strictEqual((await ctx.submitImportRequest(req())).ok, false);
 });
 
-test('submit shape and folio', () => {
+test('submit shape and folio', async () => {
     const ctx = setup();
-    const i = ctx.submitImportRequest(req()).imp;
+    const i = (await ctx.submitImportRequest(req())).imp;
     assert.strictEqual(i.status, 'pendiente');
     assert.strictEqual(i.companyId, 'c1');
     assert.strictEqual(i.company, 'FrioMax S.A.');
@@ -127,18 +127,18 @@ test('submit shape and folio', () => {
 
 test('cancel only pending; annul only approved with reason', async () => {
     const ctx = setup();
-    const i = ctx.submitImportRequest(req({ qty: 10 })).imp;
-    const j = ctx.submitImportRequest(req({ qty: 10 })).imp;
-    assert.strictEqual(ctx.cancelImportRequest(i.id).ok, true);
+    const i = (await ctx.submitImportRequest(req({ qty: 10 }))).imp;
+    const j = (await ctx.submitImportRequest(req({ qty: 10 }))).imp;
+    assert.strictEqual((await ctx.cancelImportRequest(i.id)).ok, true);
     assert.strictEqual(i.status, 'cancelada');
-    assert.strictEqual(ctx.cancelImportRequest(i.id).ok, false);
+    assert.strictEqual((await ctx.cancelImportRequest(i.id)).ok, false);
     ctx.setSession('u_jefe');
     await ctx.resolveImportRequest(j.id, 'aprobada', 'Ok');
     ctx.setSession('u_c1');
-    assert.strictEqual(ctx.cancelImportRequest(j.id).ok, false);
+    assert.strictEqual((await ctx.cancelImportRequest(j.id)).ok, false);
     ctx.setSession('u_jefe');
-    assert.strictEqual((await ctx.annulImport(j.id, '  ')).ok, false);
-    assert.strictEqual((await ctx.annulImport(i.id, 'x')).ok, false);
+    assert.strictEqual(((await ctx.annulImport(j.id, '  '))).ok, false);
+    assert.strictEqual(((await ctx.annulImport(i.id, 'x'))).ok, false);
     const a = await ctx.annulImport(j.id, 'Error de captura');
     assert.strictEqual(a.ok, true);
     assert.strictEqual(j.status, 'anulada');

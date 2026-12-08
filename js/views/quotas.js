@@ -228,7 +228,7 @@ function onAssignModuleChange() {
     document.getElementById('quota_form_hint').classList.toggle('hidden', isQuota);
 }
 
-function handleQuotaSubmit(e) {
+async function handleQuotaSubmit(e) {
     e.preventDefault();
     const company = document.getElementById('quota_company').value;
     const mod = document.getElementById('quota_module').value;
@@ -238,14 +238,14 @@ function handleQuotaSubmit(e) {
         return;
     }
     if (mod !== '1') {
-        window.saveAssignmentToDB(company, mod, substance);
+        await window.saveAssignmentToDB(company, mod, substance);
         return;
     }
     const limit = parseFloat(document.getElementById('quota_limit').value);
     const co2Raw = document.getElementById('quota_limit_co2').value;
     const limitCO2 = co2Raw === '' ? null : parseFloat(co2Raw);
     const year = getActiveFiscalYear();
-    window.saveQuotaToDB(company, substance, limit, year, limitCO2);
+    await window.saveQuotaToDB(company, substance, limit, year, limitCO2);
 }
 
 // Acciones de las plantillas de este archivo (también las usa el apartado 1).

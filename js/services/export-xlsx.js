@@ -120,25 +120,9 @@ window.buildExportSheets = function(user) {
     return out;
 };
 
-window.exportToExcel = function() {
-    const user = window.currentUser();
-    if (!window.can(user, 'export')) return;
-    if (typeof XLSX === 'undefined') {
-        window.customAlert('No se pudo exportar', 'No se cargó la librería de Excel. Revisa tu conexión e intenta de nuevo.', 'error');
-        return;
-    }
-    const sheets = window.buildExportSheets(user);
-    const wb = XLSX.utils.book_new();
-    Object.keys(sheets).forEach(name => {
-        const rows = sheets[name];
-        XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows, { header: rows.headers }), name);
-    });
-    const d = new Date();
-    const p = n => String(n).padStart(2, '0');
-    XLSX.writeFile(wb, `UTOH_respaldo_${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.xlsx`);
-    window.logAudit('Exportó respaldo a Excel', 'Sistema', { kind: 'exportacion' });
-    window.savePersistedState();
-};
 
 // Acción de index.html y de Herramientas.
 window.registrarAccionesSimples(['exportToExcel']);
+
+// Delegadores: la lógica vive en la capa de datos del modo elegido (js/datos/).
+window.exportToExcel = (...a) => window.datos.exportToExcel(...a);

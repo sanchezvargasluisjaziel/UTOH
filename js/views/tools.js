@@ -32,47 +32,13 @@ function hasLegacyV1() {
     try { return !!localStorage.getItem(window.LEGACY_STORAGE_KEY); } catch (e) { return false; }
 }
 
-// Vuelve a migrar la v1 (que nunca se toca) y la guarda como v2, con copia previa del estado actual.
-window.retryLegacyMigration = async function() {
-    if (!window.can(window.currentUser(), 'techTools')) return;
-    const legacy = window.loadLegacyV1State();
-    if (!legacy) {
-        await window.customAlert('Sin datos anteriores', 'No hay datos válidos de la versión anterior en este navegador.', 'info');
-        return;
-    }
-    const ok = await window.customConfirm('Reintentar migración', 'Los datos actuales se reemplazarán por los de la versión anterior convertidos al formato nuevo. Se guardará una copia de los datos actuales en este navegador. ¿Continuar?', null, { danger: true, confirmText: 'Migrar' });
-    if (!ok || !window.can(window.currentUser(), 'techTools')) return;
-    let migrated;
-    try {
-        migrated = window.migrateV1toV2(legacy, {});
-    } catch (err) {
-        console.warn('No se pudo migrar el estado v1:', err);
-        await window.customAlert('No se pudo migrar', 'La migración volvió a fallar. Los datos de la versión anterior siguen intactos y no se guardó nada.', 'error');
-        return;
-    }
-    try {
-        const prev = {};
-        window.PERSISTED_KEYS.forEach(k => { prev[k] = window.appState[k]; });
-        localStorage.setItem('utoh_state_v2_before_restore', JSON.stringify(prev));
-    } catch (e) { /* sin acceso a localStorage */ }
-    window.PERSISTED_KEYS.forEach(k => { window.appState[k] = migrated[k]; });
-    window.applyOfficialPcg(window.appState.substances);
-    window._migrationFailed = false;
-    window.logAudit('Reintentó la migración desde la versión anterior', 'Sistema', { kind: 'respaldo' });
-    window.savePersistedState();
-    if (!window.currentUser() && typeof window.logout === 'function') window.logout();
-    if (typeof window.renderAll === 'function') window.renderAll();
-    if (typeof window.showToast === 'function') window.showToast('Datos de la versión anterior migrados');
-};
 
 window.verifySignatureChainUI = async function() {
     if (!window.can(window.currentUser(), 'techTools')) return;
     const state = window.appState;
-    const records = window.collectSignedRecords(state);
-    const signed = records.filter(r => r && !r.migrated && r.signature);
     let res;
     try {
-        res = await window.verifyChain(records);
+        res = await window.verifySignatureChain();
     } catch (e) {
         if (e && e.message === 'sin_crypto') {
             await window.customAlert('No se puede verificar', 'Este navegador no ofrece las funciones de cifrado (crypto.subtle). Abre la página desde localhost, HTTPS o un archivo local.', 'warning');
@@ -81,6 +47,8 @@ window.verifySignatureChainUI = async function() {
         await window.customAlert('No se pudo verificar', 'Ocurrió un error al verificar la cadena de firmas.', 'error');
         return;
     }
+    const records = res.registros;
+    const signed = records.filter(r => r && !r.migrated && r.signature);
     if (!res.ok) {
         await window.customAlert('Cadena de firmas rota', `La cadena se rompe en el folio ${res.brokenAt}. Algún registro firmado fue alterado.`, 'error');
         return;
@@ -101,3 +69,7 @@ window.verifySignatureChainUI = async function() {
 
 // Acciones de las plantillas de este archivo.
 window.registrarAccionesSimples(['openImportDBModal', 'verifySignatureChainUI', 'retryLegacyMigration']);
+
+// Delegadores: la lógica vive en la capa de datos del modo elegido (js/datos/).
+window.retryLegacyMigration = (...a) => window.datos.retryLegacyMigration(...a);
+window.verifySignatureChain = (...a) => window.datos.verifySignatureChain(...a);

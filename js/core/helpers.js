@@ -117,6 +117,7 @@ window.generateAuthHash = function() {
 
 // meta: { kind, companyId, module, user } — meta.user reemplaza la etiqueta del usuario en sesión (p. ej. 'Sistema').
 window.logAudit = function(actionText, moduleName = 'Sistema', meta = {}) {
+    if (window.esModoApi && window.esModoApi()) return; // en modo API la bitácora la escribe la API
     meta = meta || {};
     const user = meta.user ? String(meta.user) : (typeof window.currentUserLabel === 'function' ? window.currentUserLabel() : 'Sistema');
     const now = new Date();

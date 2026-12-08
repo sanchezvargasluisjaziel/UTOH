@@ -42,17 +42,15 @@ function renderYears() {
     `;
 }
 
-function handleAddYear(e) {
+async function handleAddYear(e) {
     e.preventDefault();
     if (!window.can(window.currentUser(), 'editYears')) return;
     const yr = parseInt(document.getElementById('new_fy_input').value, 10);
-    const error = validateYear(yr);
-    if (error) {
-        customAlert('No se pudo agregar el año fiscal', error);
+    const r = await window.addFiscalYear(yr);
+    if (!r.ok) {
+        customAlert(r.titulo || 'No se pudo agregar el año fiscal', r.error);
         return;
     }
-    window.appState.fiscalYears.push({ id: 'fy_' + Date.now(), year: yr });
-    logAudit(`Agregó Año Fiscal ${yr}`, 'Años Fiscales');
     showToast(`Año Fiscal ${yr} agregado`);
     document.getElementById('global-fiscal-year').value = yr;
     window.renderAll();

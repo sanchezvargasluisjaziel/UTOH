@@ -51,13 +51,13 @@ test('portalModuleState reflects the latest registration request', () => {
     assert.strictEqual(ctx.portalModuleState('cX', '3').state, 'sin_solicitud');
 });
 
-test('quota assignment and migrated records appear in companyHistory', () => {
+test('quota assignment and migrated records appear in companyHistory', async () => {
     const ctx = loadApp(DEFAULT_FILES, { now: Date.parse('2026-12-01T12:00:00.000Z') });
     ctx.setSession(ctx.appState.users.find(u => u.username === 'jefe').id);
     const c = ctx.appState.companies.find(x => x.name === 'EcoGas Honduras');
     const sub = ctx.appState.substances.find(s => String(s.module) === '1' && ctx.isActive(s));
     ctx.renderAll = () => {};
-    assert.ok(ctx.saveQuotaToDB(c.name, sub.name, 50, 2027));
+    assert.ok(await ctx.saveQuotaToDB(c.name, sub.name, 50, 2027));
     assert.ok(ctx.companyHistory(c.id, { kind: 'cuota' }).length >= 1);
     assert.ok(ctx.companyHistory(c.id, { kind: 'registro' }).some(a => /migrado/i.test(a.action)));
 });

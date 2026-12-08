@@ -23,7 +23,7 @@ test('substance baja needs reason, keeps the row, reactivation archives the baja
     const ctx = setup();
     const sub = ctx.appState.substances.find(s => String(s.module) === '2');
     const before = lens(ctx);
-    assert.strictEqual((await ctx.deactivateEntity('substance', sub.id, '  ')).ok, false);
+    assert.strictEqual(((await ctx.deactivateEntity('substance', sub.id, '  '))).ok, false);
     assert.notStrictEqual(sub.active, false);
     const r = await ctx.deactivateEntity('substance', sub.id, 'Ya no se regula');
     assert.strictEqual(r.ok, true, r.error);
@@ -31,9 +31,9 @@ test('substance baja needs reason, keeps the row, reactivation archives the baja
     assert.strictEqual(sub.baja.reason, 'Ya no se regula');
     assert.strictEqual(sub.baja.by, 'jefe');
     assert.deepStrictEqual(lens(ctx), before);
-    assert.strictEqual((await ctx.deactivateEntity('substance', sub.id, 'otra vez')).ok, false);
-    assert.strictEqual((await ctx.reactivateEntity('substance', sub.id, '')).ok, false);
-    assert.strictEqual((await ctx.reactivateEntity('substance', sub.id, 'Vuelve a regularse')).ok, true);
+    assert.strictEqual(((await ctx.deactivateEntity('substance', sub.id, 'otra vez'))).ok, false);
+    assert.strictEqual(((await ctx.reactivateEntity('substance', sub.id, ''))).ok, false);
+    assert.strictEqual(((await ctx.reactivateEntity('substance', sub.id, 'Vuelve a regularse'))).ok, true);
     assert.strictEqual(sub.active, true);
     assert.strictEqual(sub.baja, undefined);
     assert.strictEqual(sub.bajaHistory.length, 1);
@@ -54,13 +54,13 @@ test('substance with pending imports is not dado de baja', async () => {
 test('quota with approved or pending imports is not dado de baja', async () => {
     const ctx = setup();
     const q = ctx.appState.quotas.find(x => x.substance === 'R-22');
-    assert.strictEqual((await ctx.deactivateEntity('quota', q.id, 'x')).ok, false);
+    assert.strictEqual(((await ctx.deactivateEntity('quota', q.id, 'x'))).ok, false);
     const q3 = ctx.appState.quotas.find(x => x.substance === 'R-134a');
     ctx.appState.imports.push({ id: 'ip', module: '1', company: q3.company, type: 'R-134a', qty: 5, fiscalYear: q3.year, status: 'pendiente' });
-    assert.strictEqual((await ctx.deactivateEntity('quota', q3.id, 'x')).ok, false);
+    assert.strictEqual(((await ctx.deactivateEntity('quota', q3.id, 'x'))).ok, false);
     ctx.appState.imports = ctx.appState.imports.filter(i => i.id !== 'ip');
     const n = ctx.appState.quotas.length;
-    assert.strictEqual((await ctx.deactivateEntity('quota', q3.id, 'Error de captura')).ok, true);
+    assert.strictEqual(((await ctx.deactivateEntity('quota', q3.id, 'Error de captura'))).ok, true);
     assert.strictEqual(q3.active, false);
     assert.strictEqual(ctx.appState.quotas.length, n);
 });
@@ -75,7 +75,7 @@ test('assignment baja is logical', async () => {
     assert.strictEqual(a.active, false);
     assert.strictEqual(a.baja.reason, 'Cambio de giro');
     assert.ok(c.assignments.includes(a));
-    assert.strictEqual((await ctx.reactivateEntity('assignment', id, 'Retoma')).ok, true);
+    assert.strictEqual(((await ctx.reactivateEntity('assignment', id, 'Retoma'))).ok, true);
     assert.strictEqual(a.active, true);
 });
 
@@ -89,9 +89,9 @@ test('company baja: signed, user inactive, pending cancelled, login blocked; rea
     const quotas = JSON.stringify(ctx.appState.quotas);
     const approvedBefore = ctx.appState.imports.filter(i => i.status === undefined || i.status === 'aprobada').length;
 
-    assert.strictEqual((await ctx.deactivateEntity('company', 'c1', '')).ok, false);
+    assert.strictEqual(((await ctx.deactivateEntity('company', 'c1', ''))).ok, false);
     ctx.setSession('u_admin_cuota');
-    assert.strictEqual((await ctx.deactivateEntity('company', 'c1', 'x')).ok, false);
+    assert.strictEqual(((await ctx.deactivateEntity('company', 'c1', 'x'))).ok, false);
     ctx.setSession('u_jefe');
     const r = await ctx.deactivateEntity('company', 'c1', 'Suspensión 6 meses (Art. 79 d)');
     assert.strictEqual(r.ok, true, r.error);
@@ -112,11 +112,11 @@ test('company baja: signed, user inactive, pending cancelled, login blocked; rea
     assert.strictEqual(ctx.appState.imports.filter(i => i.status === undefined || i.status === 'aprobada').length, approvedBefore);
     assert.deepStrictEqual(lens(ctx), before);
     assert.strictEqual((await ctx.login(emp.username, 'Demo2026!')).reason, 'empresa_baja');
-    assert.strictEqual((await ctx.verifyChain(ctx.collectSignedRecords(ctx.appState))).ok, true);
+    assert.strictEqual(((await ctx.verifyChain(ctx.collectSignedRecords(ctx.appState)))).ok, true);
 
     // reactivar
     ctx.setSession('u_jefe');
-    assert.strictEqual((await ctx.reactivateEntity('company', 'c1', ' ')).ok, false);
+    assert.strictEqual(((await ctx.reactivateEntity('company', 'c1', ' '))).ok, false);
     const re = await ctx.reactivateEntity('company', 'c1', 'Cumplió la suspensión');
     assert.strictEqual(re.ok, true, re.error);
     assert.strictEqual(company.status, 'activa');
@@ -124,9 +124,9 @@ test('company baja: signed, user inactive, pending cancelled, login blocked; rea
     assert.strictEqual(company.bajaHistory.length, 2);
     assert.strictEqual(company.bajaHistory[1].decision, 'reactivacion');
     assert.strictEqual(emp.active, true);
-    assert.strictEqual((await ctx.login(emp.username, 'Demo2026!')).ok, true);
+    assert.strictEqual(((await ctx.login(emp.username, 'Demo2026!'))).ok, true);
     ctx.setSession('u_jefe');
-    assert.strictEqual((await ctx.verifyChain(ctx.collectSignedRecords(ctx.appState))).ok, true);
+    assert.strictEqual(((await ctx.verifyChain(ctx.collectSignedRecords(ctx.appState)))).ok, true);
 });
 
 test('company baja cancels its own pending registration request', async () => {
@@ -139,7 +139,7 @@ test('company baja cancels its own pending registration request', async () => {
     const reqs = ctx.appState.registrationRequests.filter(x => x.companyId === c.id);
     assert.ok(reqs.length && reqs.every(x => x.status === 'cancelada' && x.cancelacion.reason === 'Empresa dada de baja'));
     // reactivar: sin solicitudes aprobadas queda sin_registro
-    assert.strictEqual((await ctx.reactivateEntity('company', c.id, 'Reabre')).ok, true);
+    assert.strictEqual(((await ctx.reactivateEntity('company', c.id, 'Reabre'))).ok, true);
     assert.strictEqual(c.status, 'sin_registro');
 });
 
@@ -150,15 +150,15 @@ test('double click on company baja signs once', async () => {
     assert.strictEqual(ctx.appState.companies.find(c => c.id === 'c3').bajaHistory.length, 1);
 });
 
-test('updateCompany: jefe only, renames cascade, rtnInvalid cleared', () => {
+test('updateCompany: jefe only, renames cascade, rtnInvalid cleared', async () => {
     const ctx = setup();
     const c = ctx.appState.companies.find(x => x.id === 'c1');
     c.rtnInvalid = true;
     ctx.setSession('u_admin_cuota');
-    assert.strictEqual(ctx.updateCompany('c1', { name: 'X S.A.' }).ok, false);
+    assert.strictEqual((await ctx.updateCompany('c1', { name: 'X S.A.' })).ok, false);
     ctx.setSession('u_jefe');
-    assert.strictEqual(ctx.updateCompany('c1', { name: 'FrioMax Nueva', rtn: '123' }).ok, false);
-    const r = ctx.updateCompany('c1', { name: 'FrioMax Nueva', rtn: '08011990100001', legalRep: 'Rep', email: 'nuevo@friomax.demo', phone: '9', address: 'Dir' });
+    assert.strictEqual((await ctx.updateCompany('c1', { name: 'FrioMax Nueva', rtn: '123' })).ok, false);
+    const r = await ctx.updateCompany('c1', { name: 'FrioMax Nueva', rtn: '08011990100001', legalRep: 'Rep', email: 'nuevo@friomax.demo', phone: '9', address: 'Dir' });
     assert.strictEqual(r.ok, true, r.error);
     assert.strictEqual(c.rtn, '0801-1990-100001');
     assert.strictEqual(c.rtnInvalid, undefined);

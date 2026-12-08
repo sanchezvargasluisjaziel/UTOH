@@ -120,15 +120,15 @@ function populateDemoUserSwitch(user) {
     sel.value = user.id;
 }
 
-window.onDemoUserChange = function(userId) {
-    if (!window.switchDemoUser(userId)) return;
+window.onDemoUserChange = async function(userId) {
+    if (!await window.switchDemoUser(userId)) return;
     window.appState.activeTab = window.landingTab(window.currentUser());
     window.renderAll();
     if (typeof window.notifyOnLogin === 'function') window.notifyOnLogin(window.currentUser());
 };
 
-window.doLogout = function() {
-    window.logout();
+window.doLogout = async function() {
+    await window.logout();
     window.appState.activeTab = 'quotas';
     window.renderAll();
 };
@@ -222,12 +222,16 @@ function renderActiveTab() {
 }
 
 // Inicializar al cargar la ventana
-window.addEventListener('DOMContentLoaded', () => {
-    if (typeof window.expireRegistrationRequests === 'function') window.expireRegistrationRequests();
+// Primero se elige el modo (demo o conectado a la API) y se inicia su capa de datos; recién entonces se dibuja.
+window.addEventListener('DOMContentLoaded', async () => {
+    window.elegirDatos(await window.detectarModo());
+    if (!window.datos) throw new Error('Modo API no disponible');
+    await window.datos.iniciar();
+    if (typeof window.expireRegistrationRequests === 'function') await window.expireRegistrationRequests();
     window.renderAll();
     // Revisa vencimientos cada minuto; vuelve a dibujar solo si venció algo
-    setInterval(() => {
-        if (typeof window.expireRegistrationRequests === 'function' && window.expireRegistrationRequests() > 0) window.renderAll();
+    setInterval(async () => {
+        if (typeof window.expireRegistrationRequests === 'function' && await window.expireRegistrationRequests() > 0) window.renderAll();
     }, 60000);
 });
 

@@ -89,7 +89,7 @@ function renderSubstances() {
     return html;
 }
 
-function handleAddSubstance(e) {
+async function handleAddSubstance(e) {
     e.preventDefault();
     if (!window.can(window.currentUser(), 'editCatalog', document.getElementById('sub_module').value)) {
         customAlert('Sin permiso', 'Tu rol no puede agregar elementos en esa clasificación.', 'info');
@@ -101,20 +101,11 @@ function handleAddSubstance(e) {
     const refrigerant = document.getElementById('sub_refrigerant')?.value.trim() || '';
     const gwpRaw = document.getElementById('sub_gwp')?.value || '';
     const gwp = (module === '3' || gwpRaw === '') ? null : parseFloat(gwpRaw);
-    const error = validateSubstanceData({ name, tariff, module, gwp, refrigerant });
-    if (error) {
-        customAlert('No se pudo agregar al catálogo', error);
+    const r = await window.addSubstance({ name, tariff, module, refrigerant, gwp });
+    if (!r.ok) {
+        customAlert(r.titulo || 'No se pudo agregar al catálogo', r.error);
         return;
     }
-    window.appState.substances.unshift({
-        id: 'sub_' + Date.now(),
-        name,
-        tariff,
-        module,
-        refrigerant,
-        gwp
-    });
-    logAudit(`Agregó sustancia/equipo ${name} (${tariff}) en "${moduleName(module)}"`, 'Catálogo');
     showToast(`Sustancia agregada a "${moduleName(module)}"`);
     window.renderAll();
 }

@@ -11,7 +11,7 @@ async function setup() {
     const ctx = loadApp(DEFAULT_FILES, { now: NOW });
     await ctx.submitRegistration({ name: 'Frio Nuevo S.A.', rtn: '08011999123456', legalRep: 'Ana', email: 'a@x.com', phone: '1', address: 'TGU', password: 'Clave1234', modules: ['1', '3'] });
     ctx.setSession('u_c1');
-    assert.strictEqual(ctx.submitImportRequest(imp1()).ok, true);
+    assert.strictEqual((await ctx.submitImportRequest(imp1())).ok, true);
     return ctx;
 }
 const user = (ctx, name) => ctx.appState.users.find(u => u.username === name);
@@ -103,7 +103,7 @@ test('inbox filter is reset on login and demo switch', async () => {
     await ctx.login('admin.cuota', 'Demo2026!');
     assert.strictEqual(ctx.appState.inboxFilter, undefined);
     ctx.appState.inboxFilter = { module: '3', status: 'todas' };
-    assert.strictEqual(ctx.switchDemoUser(user(ctx, 'jefe').id), true);
+    assert.strictEqual(await ctx.switchDemoUser(user(ctx, 'jefe').id), true);
     assert.strictEqual(ctx.appState.inboxFilter, undefined);
     assert.strictEqual(ctx.listInboxItems(ctx.appState.users.find(u => u.username === 'admin.cuota'), { module: '3' }).length, 0);
 });

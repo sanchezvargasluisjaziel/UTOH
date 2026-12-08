@@ -170,7 +170,7 @@ window.updateQtyCO2Preview = function() {
         : `Equivale a ${fmtCO2(co2)}`;
 };
 
-window.handleImportSubmit = function(e) {
+window.handleImportSubmit = async function(e) {
     e.preventDefault();
     const mod = document.getElementById('modal_current_module').value;
     const orderDate = document.getElementById('modal_order_date').value;
@@ -195,7 +195,7 @@ window.handleImportSubmit = function(e) {
         data.gasLabel = gasId === 'otro' ? document.getElementById('modal_gas_other').value : (gasOpt ? gasOpt.label.replace(' · sujeta a cuota', '') : '');
         data.gasChargeKg = document.getElementById('modal_gas_charge').value;
     }
-    const res = window.submitImportRequest(data);
+    const res = await window.submitImportRequest(data);
     if (!res.ok) {
         customAlert('No se pudo enviar la solicitud', res.error, 'error');
         return;

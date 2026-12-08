@@ -22,16 +22,16 @@ const PORTAL_STATE_BADGE = {
     sin_solicitud: ['No solicitado', 'bg-gray-100 text-gray-600']
 };
 
-window.portalRequestModule = function(companyId, mod) {
-    const res = window.requestAdditionalModule(companyId, mod);
+window.portalRequestModule = async function(companyId, mod) {
+    const res = await window.requestAdditionalModule(companyId, mod);
     if (res.ok) showToast('Solicitud enviada. La Jefatura la revisará en un plazo de 5 días.');
     else customAlert('No se pudo solicitar', res.error, 'error');
     window.renderAll();
 };
 
 window.portalCancelRegistration = function(requestId) {
-    customConfirm('Cancelar solicitud', '¿Desea cancelar esta solicitud de apartado?', () => {
-        const res = window.cancelRegistrationRequest(requestId);
+    customConfirm('Cancelar solicitud', '¿Desea cancelar esta solicitud de apartado?', async () => {
+        const res = await window.cancelRegistrationRequest(requestId);
         if (res.ok) showToast('Solicitud cancelada.', 'info');
         else customAlert('No se pudo cancelar', res.error, 'error');
         window.renderAll();
@@ -39,8 +39,8 @@ window.portalCancelRegistration = function(requestId) {
 };
 
 window.portalCancelImport = function(impId) {
-    customConfirm('Cancelar solicitud de importación', '¿Desea cancelar esta solicitud pendiente?', () => {
-        const res = window.cancelImportRequest(impId);
+    customConfirm('Cancelar solicitud de importación', '¿Desea cancelar esta solicitud pendiente?', async () => {
+        const res = await window.cancelImportRequest(impId);
         if (res.ok) showToast('Solicitud cancelada.', 'info');
         else customAlert('No se pudo cancelar', res.error, 'error');
         window.renderAll();

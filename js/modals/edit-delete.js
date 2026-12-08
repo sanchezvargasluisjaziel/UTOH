@@ -133,7 +133,7 @@ window.canSaveEdit = function(type, id, newModule) {
     return false;
 };
 
-window.saveEdit = function() {
+window.saveEdit = async function() {
     const id = document.getElementById('edit-modal-id').value;
     const type = document.getElementById('edit-modal-type').value;
 
@@ -145,24 +145,17 @@ window.saveEdit = function() {
     }
 
     if (type === 'quota') {
-        const q = window.appState.quotas.find(x => x.id === id);
-        if (q) {
-            const limit = parseFloat(document.getElementById('edit-modal-limit').value);
-            const co2Raw = document.getElementById('edit-modal-limitco2').value;
-            const limitCO2 = co2Raw === '' ? null : parseFloat(co2Raw);
-            const error = validateQuotaData({ company: q.company, substance: q.substance, year: q.year, limit, limitCO2 });
-            if (error) {
-                customAlert('No se pudo guardar la cuota', error);
-                return;
-            }
-            q.limit = limit;
-            q.limitCO2 = limitCO2;
-            const qComp = window.appState.companies.find(c => c.name === q.company);
-            logAudit(`Modificó cuota de ${q.company} (${q.substance}) a ${q.limit} Ton`, 'Asignación de Cuota', { companyId: qComp ? qComp.id : undefined, module: '1', kind: 'cuota' });
-            showToast('Cuota actualizada correctamente');
+        const limit = parseFloat(document.getElementById('edit-modal-limit').value);
+        const co2Raw = document.getElementById('edit-modal-limitco2').value;
+        const limitCO2 = co2Raw === '' ? null : parseFloat(co2Raw);
+        const r = await window.editQuota(id, limit, limitCO2);
+        if (!r.ok) {
+            customAlert(r.titulo || 'No se pudo guardar la cuota', r.error);
+            return;
         }
+        if (!r.sinCambio) showToast('Cuota actualizada correctamente');
     } else if (type === 'company') {
-        const r = window.updateCompany(id, {
+        const r = await window.updateCompany(id, {
             name: document.getElementById('edit-modal-input').value,
             rtn: document.getElementById('edit-modal-rtn').value,
             legalRep: document.getElementById('edit-modal-legalrep').value,
@@ -176,82 +169,33 @@ window.saveEdit = function() {
         }
         showToast('Empresa actualizada');
     } else if (type === 'substance') {
-        const s = window.appState.substances.find(x => x.id === id);
-        if (s) {
-            const oldName = s.name;
-            const newName = document.getElementById('edit-modal-input').value.trim();
-            const newModule = document.getElementById('edit-modal-module').value;
-            const newTariff = document.getElementById('edit-modal-tariff').value.trim();
-            const newRefrigerant = document.getElementById('edit-modal-refrigerant').value.trim();
-            const gwpRaw = document.getElementById('edit-modal-gwp').value;
-            const newGwp = (newModule === '3' || gwpRaw === '') ? null : parseFloat(gwpRaw);
-            const error = validateSubstanceData({ name: newName, tariff: newTariff, module: newModule, gwp: newGwp, refrigerant: newRefrigerant, excludeId: s.id });
-            if (error) {
-                customAlert('No se pudo guardar la sustancia', error);
-                return;
-            }
-            const usedBy = countSubstanceUsage(oldName, s.module);
-            if (newModule !== String(s.module) && (usedBy.quotas > 0 || usedBy.imports > 0 || usedBy.assignments > 0)) {
-                customAlert('No se puede cambiar la clasificación', `"${oldName}" ya tiene ${usedBy.quotas} cuota(s), ${usedBy.assignments} asignación(es) y ${usedBy.imports} importación(es) registradas.`);
-                return;
-            }
-            // Si cambia el nombre, se actualiza en cuotas, importaciones y empresas para no perder la relación
-            if (newName !== oldName) {
-                window.appState.quotas.forEach(q => { if (q.substance === oldName && String(s.module) === '1') q.substance = newName; });
-                window.appState.imports.forEach(i => { if (i.type === oldName && String(i.module) === String(s.module)) i.type = newName; });
-                window.appState.companies.forEach(c => (c.assignments || []).forEach(a => {
-                    if (a.substance === oldName && a.module === String(s.module)) a.substance = newName;
-                }));
-            }
-            // Capturar a mano un factor distinto confirma el PCG (quita la marca "por confirmar")
-            const oldGwp = (s.gwp === null || s.gwp === undefined || s.gwp === '') ? null : Number(s.gwp);
-            const confirmedNow = document.getElementById('edit-modal-gwp-confirmed').checked;
-            if (newGwp !== oldGwp || (confirmedNow && newGwp !== null)) {
-                s.gwpConfirmed = true;
-                s.gwpPending = false;
-                s.gwpNote = '';
-            }
-            s.name = newName;
-            s.module = newModule;
-            s.tariff = newTariff;
-            s.refrigerant = newRefrigerant;
-            s.gwp = newGwp;
-            const pcgText = s.gwpConfirmed && newGwp !== null ? ` (PCG ${newGwp} confirmado)` : '';
-            logAudit(`Editó sustancia/equipo "${s.name}"${pcgText}`, 'Catálogo', { kind: 'edicion' });
-            showToast('Sustancia actualizada');
+        const newName = document.getElementById('edit-modal-input').value.trim();
+        const gwpRaw = document.getElementById('edit-modal-gwp').value;
+        const r = await window.editSubstance(id, {
+            name: newName,
+            module: newModule,
+            tariff: document.getElementById('edit-modal-tariff').value.trim(),
+            refrigerant: document.getElementById('edit-modal-refrigerant').value.trim(),
+            gwp: (newModule === '3' || gwpRaw === '') ? null : parseFloat(gwpRaw),
+            confirmed: document.getElementById('edit-modal-gwp-confirmed').checked
+        });
+        if (!r.ok) {
+            customAlert(r.titulo || 'No se pudo guardar la sustancia', r.error);
+            return;
         }
+        if (!r.sinCambio) showToast('Sustancia actualizada');
     } else if (type === 'year') {
-        const y = window.appState.fiscalYears.find(x => x.id === id);
-        if (y) {
-            const newYear = parseInt(document.getElementById('edit-modal-input').value, 10);
-            const error = validateYear(newYear, y.id);
-            if (error) {
-                customAlert('No se pudo guardar el año fiscal', error);
-                return;
-            }
-            const inUse = window.appState.quotas.some(q => Number(q.year) === Number(y.year)) ||
-                          window.appState.imports.some(i => Number(i.fiscalYear) === Number(y.year));
-            if (inUse && newYear !== Number(y.year)) {
-                customAlert('No se puede cambiar el año', `El AF ${y.year} ya tiene cuotas o importaciones registradas.`);
-                return;
-            }
-            y.year = newYear;
-            logAudit(`Editó Año Fiscal a ${newYear}`, 'Años Fiscales', { kind: 'edicion' });
-            showToast('Año fiscal actualizado');
+        const newYear = parseInt(document.getElementById('edit-modal-input').value, 10);
+        const r = await window.editFiscalYear(id, newYear);
+        if (!r.ok) {
+            customAlert(r.titulo || 'No se pudo guardar el año fiscal', r.error);
+            return;
         }
+        if (!r.sinCambio) showToast('Año fiscal actualizado');
     }
 
     closeEditModal();
     window.renderAll();
-};
-
-// Cuántas cuotas e importaciones usan una sustancia o equipo.
-window.countSubstanceUsage = function(name, module) {
-    return {
-        quotas: String(module) === '1' ? window.appState.quotas.filter(q => q.substance === name).length : 0,
-        imports: window.appState.imports.filter(i => i.type === name && String(i.module) === String(module)).length,
-        assignments: window.appState.companies.reduce((n, c) => n + (c.assignments || []).filter(a => a.substance === name && a.module === String(module)).length, 0)
-    };
 };
 
 // ---- Bajas lógicas (spec §6.6): solo piden el motivo; la lógica vive en services/db.js ----

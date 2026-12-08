@@ -163,14 +163,14 @@ test('migrate tolerates non-array assignments and duplicate names', () => {
     assert.equal(v2.registrationRequests[0].resolution.reason, 'Migrado de la versión anterior');
 });
 
-test('reset with v1 present gives demo v2 and marker clears on first save', () => {
+test('reset with v1 present gives demo v2 and marker clears on first save', async () => {
     const probe = load();
     const v1 = JSON.stringify(demoV1(probe));
     const first = load({ localStorage: { utoh_state_v1: v1 } });
     first.customConfirm = (t, m, cb) => cb();
     first.location = { reload() {} };
     first.setSession('u_ing_sistemas');
-    first.resetToDemoData();
+    await first.resetToDemoData();
     assert.equal(first.localStorage.getItem('utoh_state_v2'), null);
     assert.equal(first.localStorage.getItem('utoh_demo_reset'), '1');
     const store = {
