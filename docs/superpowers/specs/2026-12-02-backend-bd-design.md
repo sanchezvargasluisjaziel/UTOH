@@ -117,7 +117,7 @@ Como al solicitar ya se descuenta lo pendiente, y una cuota no puede bajar de lo
 
 - `bitacora`, `resoluciones` y `bajas` tienen disparadores que **rechazan `UPDATE`, `DELETE` y `TRUNCATE`** (el `TRUNCATE` necesita su propio disparador de sentencia; un disparador por fila no lo atrapa).
 - El usuario de base de la aplicación solo tiene `INSERT` y `SELECT` sobre ellas, y **no es dueño** de las tablas (el dueño puede desactivar disparadores).
-- Cada fila guarda el hash SHA-256 de su contenido en forma canónica más el hash de la fila anterior. Insertar toma un candado (`pg_advisory_xact_lock`) para que el orden sea único. Una función `verificar_cadena()` recorre la tabla y dice dónde se rompió.
+- Cada fila guarda el hash SHA-256 de su contenido en forma canónica más el hash de la fila anterior. El orden lo fija un candado sobre la fila de la cabeza de cada cadena, que solo alcanzan funciones internas. Una función `verificar_cadena()` recorre la tabla y dice dónde se rompió.
 - En AWS, el último hash se copiará cada día a un bucket S3 con bloqueo de objetos (WORM), fuera del alcance de quien administre la base. *Pendiente de la etapa de despliegue.*
 - Se dice "**a prueba de alteraciones no detectadas**", no "inalterable": un superusuario puede alterar, pero la cadena lo delata.
 

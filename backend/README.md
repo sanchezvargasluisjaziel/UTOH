@@ -22,6 +22,65 @@ npm test
 
 Postgres y Redis solo se publican en `127.0.0.1` y siempre piden contraseña.
 
+## Arrancar la API
+
+La API y el script `usuario:crear` **no cargan `.env`**: leen las variables del entorno del proceso y se niegan a arrancar si falta alguna. En desarrollo, pásale el archivo a Node:
+
+```bash
+node --env-file=.env --import tsx src/servidor.ts      # equivale a npm run iniciar con las variables ya exportadas
+```
+
+o exporta antes las variables (`ENTORNO`, `DATABASE_URL_APP`, `REDIS_URL`, `LLAVE_DATOS_ARCHIVO`, `LLAVE_FIRMA_ARCHIVO`, `HMAC_IP_SECRETO`, `ORIGENES_PERMITIDOS`) y corre `npm run iniciar`. Antes hacen falta las llaves (`npm run llaves:generar`), las migraciones y las semillas del catálogo. El documento OpenAPI sale en `GET /api/v1/openapi.json`.
+
+## Crear el primer jefe
+
+Solo lo hace quien tiene acceso al servidor y a la base: el script se conecta como `utoh_sistema` (necesita `ENTORNO`, `DATABASE_URL_SISTEMA` y `REDIS_URL`). Imprime una contraseña temporal una sola vez.
+
+```bash
+node --env-file=.env --import tsx scripts/usuario-crear.ts --rol jefe --usuario <usuario> [--correo <correo>]
+node --env-file=.env --import tsx scripts/usuario-crear.ts --recuperar <usuario>
+```
+
+(`npm run usuario:crear -- --rol jefe --usuario <usuario>` sirve si las variables ya están exportadas.) Al entrar por primera vez, el jefe cambia la contraseña e inscribe su segundo factor.
+
+## Rutas
+
+Todas bajo `/api/v1`. "Cap." es lo que revisa la ruta antes de entrar al servicio: `pública`, `sesión` (sesión completa; el permiso fino lo aplica el servicio o la seguridad por fila de la base), una capacidad de `can()` o los estados de sesión admitidos en `/auth`. "TOTP" indica que la ruta pide el segundo factor al firmar: se manda `codigoTotp` en el cuerpo o se sirve la ventana de 5 minutos que abre `POST /auth/confirmar`.
+
+| Método y ruta | Cap. | TOTP |
+|---|---|---|
+| `GET /salud`, `GET /openapi.json` | pública | |
+| `POST /auth/entrar` | pública (límite de intentos) | |
+| `POST /auth/totp` | sesión `falta_totp` | |
+| `POST /auth/totp/inscribir`, `POST /auth/totp/activar` | sesión `inscribir_totp` o completa | |
+| `POST /auth/contrasena` | sesión `cambiar_contrasena` o completa | |
+| `POST /auth/confirmar` | sesión completa | abre la ventana |
+| `POST /auth/salir`, `GET /auth/yo` | cualquier sesión | |
+| `POST /registro` | pública (5 por IP por hora) | |
+| `POST /registro/apartados`, `POST /registro/solicitudes/:id/cancelar` | sesión (empresa) | |
+| `GET /registro/solicitudes` | sesión (`viewRequests` para el personal; empresa: las suyas) | |
+| `POST /registro/solicitudes/:id/resolver` | `decide` (jefe) | sí |
+| `GET /importaciones` | sesión (`viewModule` o `viewRequests` para el personal; empresa: las suyas) | |
+| `POST /importaciones` | `requestImport` | |
+| `POST /importaciones/:id/cancelar` | sesión (empresa dueña) | |
+| `POST /importaciones/:id/resolver` | `decide` (jefe) | sí |
+| `POST /importaciones/:id/anular` | `annul` (jefe) | sí |
+| `GET /cuotas`, `GET /asignaciones`, `GET /sustancias`, `GET /anios`, `GET /empresas` | sesión (la seguridad por fila filtra) | |
+| `POST /cuotas`, `PATCH /cuotas/:id`, `POST /asignaciones` | `editQuotas` | |
+| `POST /sustancias`, `PATCH /sustancias/:id` | `editCatalog` | |
+| `POST /anios` | `editYears` | |
+| `PATCH /empresas/:id` | `editCompanies` | |
+| `POST /bajas`, `POST /reactivaciones` | sesión; el servicio revisa según el tipo | solo para empresas |
+| `GET /historial/empresas/:id` | sesión (personal con `viewModule`/`viewRequests` o la empresa dueña) | |
+| `GET /bitacora` | `viewAudit` | |
+| `GET /exportar/:tipo` | `export` (Excel) | |
+| `POST /herramientas/cadenas/verificar` | `techTools` | |
+| `POST /herramientas/usuarios/:id/restablecer-contrasena`, `POST /herramientas/usuarios/:id/restablecer-totp` | sesión; el servicio aplica la matriz del spec §7 (ing y jefe) | sí |
+
+Los dos restablecimientos piden el código del segundo factor de quien los ejecuta: primero se revisa la matriz y se bloquea al usuario objetivo, y solo después se gasta el código, así que un restablecimiento prohibido o a un usuario inexistente nunca lo quema. La contraseña temporal sale una sola vez, con `cache-control: no-store`, y el registro de la API la redacta (`temporal`).
+
+La prueba `test/seguridad-matriz.test.ts` recorre cada ruta registrada con cada rol y falla si aparece una ruta que no esté en su tabla.
+
 ## Cambiar contraseñas
 
 Los scripts de `docker/postgres` (`/docker-entrypoint-initdb.d`) solo corren cuando el volumen está vacío. Si cambias contraseñas en `.env` después del primer arranque, ejecuta `docker compose down -v` y vuelve a levantar. Esto borra los datos locales de Postgres.
@@ -37,6 +96,11 @@ Nunca se sube `.env` ni la carpeta `secretos/` al repositorio, que es público. 
 - **Cadena de hash:** cada fila de esas tablas guarda el hash de la anterior, y una función revisa que la cadena siga completa (ver más abajo). El orden lo fija un candado sobre la fila de la cabeza de cada cadena, que solo alcanzan funciones internas: nadie de fuera puede frenar las inserciones.
 - **Cuota en la base:** aunque la API se equivoque, la base rechaza solicitar más de lo disponible (aprobado más pendiente), aprobar por encima del límite y bajar una cuota de lo ya aprobado más lo pendiente.
 - **Cifrado por columna:** los datos sensibles de las empresas se guardan cifrados, ligados a su tabla, columna y fila, y la llave vive fuera de la base.
+- **Sesiones:** token aleatorio de 256 bits en la cookie `__Host-utoh_sesion` (`HttpOnly`, `Secure`, `SameSite=Strict`); en Redis solo vive su SHA-256, con inactividad de 30 minutos y máximo de 8 horas. La sesión guarda una huella de la credencial: un cambio o restablecimiento de contraseña, o la baja del usuario, la invalida aunque Redis no se purgue.
+- **CSRF:** `SameSite=Strict` más la revisión del encabezado `Origin` contra `ORIGENES_PERMITIDOS` en toda petición que no sea `GET` o `HEAD`.
+- **Contraseñas y segundo factor:** Argon2id (19456 KiB, t = 2, p = 1), límite de intentos por cuenta e IP y TOTP (RFC 6238) obligatorio para el personal; firmar pide además el código, con ventana de 5 minutos.
+- **Entradas y salidas:** todo cuerpo, consulta y parámetro pasa por un esquema Zod estricto (400 si sobra algo, 413 sobre 100 KB, 415 si no es JSON) y toda respuesta pasa por su esquema, que quita lo no declarado. Nunca salen hashes ni columnas cifradas (`test/seguridad-respuestas.test.ts`). Los errores internos dicen "Ocurrió un error. Intenta de nuevo." con el id de petición, nunca la traza.
+- **Bitácora y firmas:** cada resolución se firma y encadena; los registros de la API redactan contraseñas, códigos, cookies y tokens.
 - **Roles de base:** `utoh_dueno` crea el esquema, `utoh_app` (la API) nunca es dueño y no puede borrar, `utoh_lectura` solo consulta y `utoh_sistema` es la conexión de los scripts de línea de comandos (mismos permisos que `utoh_app`, sin borrar, nunca dueño).
 - **Configuración que falla cerrado:** si falta una variable o un valor no es válido, el proceso termina; `ENTORNO` es obligatoria y nada relaja la seguridad por defecto.
 
@@ -46,7 +110,7 @@ Los ajustes `utoh.*` que fijan el contexto los puede fijar cualquier conexión. 
 
 `DATABASE_URL_SISTEMA` y `DATABASE_URL_DUENO` nunca van en el entorno de la API, y la configuración de la API (`cargarConfigApi`) no las lee aunque estén.
 
-El registro público de empresas (sin sesión) necesitará en la Etapa 2 un contexto acotado propio (por ejemplo `registro`); hoy esas altas solo las hace `sistema`.
+El registro público de empresas (sin sesión) pasa por funciones `security definer` acotadas, no por el contexto `sistema`.
 
 ## Verificar la cadena de hash
 
