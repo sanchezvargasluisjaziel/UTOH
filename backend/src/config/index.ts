@@ -14,6 +14,8 @@ export interface ConfigApi {
   llaveFirmaArchivo: string;
   hmacIpSecreto: Buffer;
   origenesPermitidos: string[];
+  /** La API corre detrás de un proxy inverso de confianza: req.ip sale de X-Forwarded-For. Apagado salvo CONFIANZA_PROXY=si. */
+  confiarProxy: boolean;
 }
 
 /** Configuración del migrador y de las semillas del catálogo: solo el dueño. */
@@ -113,6 +115,7 @@ function validadores(esProduccion: boolean) {
     LLAVE_FIRMA_ARCHIVO: texto,
     HMAC_IP_SECRETO: texto.refine((v) => decodificarHmac(v) !== null),
     ORIGENES_PERMITIDOS: origenes,
+    CONFIANZA_PROXY: z.enum(['si', 'no']).optional(),
   };
 }
 
@@ -142,7 +145,7 @@ function validar<K extends Variable>(env: Record<string, string | undefined>, va
  */
 export function cargarConfigApi(env: Record<string, string | undefined>): ConfigApi {
   const v = validar(env, ['ENTORNO', 'DATABASE_URL_APP', 'REDIS_URL', 'LLAVE_DATOS_ARCHIVO', 'LLAVE_FIRMA_ARCHIVO',
-    'HMAC_IP_SECRETO', 'ORIGENES_PERMITIDOS'] as const);
+    'HMAC_IP_SECRETO', 'ORIGENES_PERMITIDOS', 'CONFIANZA_PROXY'] as const);
   return {
     entorno: v.ENTORNO,
     db: { urlApp: v.DATABASE_URL_APP },
@@ -151,6 +154,7 @@ export function cargarConfigApi(env: Record<string, string | undefined>): Config
     llaveFirmaArchivo: v.LLAVE_FIRMA_ARCHIVO,
     hmacIpSecreto: decodificarHmac(v.HMAC_IP_SECRETO) as Buffer,
     origenesPermitidos: v.ORIGENES_PERMITIDOS.split(',').map((o) => o.trim()),
+    confiarProxy: v.CONFIANZA_PROXY === 'si',
   };
 }
 

@@ -6,8 +6,10 @@ import { conContexto } from '../src/db/contexto.js';
 import { codigoCorto, verificarFirma } from '../src/firma/firmador.js';
 import { contenidoFirmado, contenidoFirmadoV1, contenidoFirmadoV2 } from '../src/firma/contrato.js';
 import { idDeLlave, registrarResolucion } from '../src/firma/resoluciones.js';
-import { montarEntorno, SISTEMA, type Entorno } from './ayuda-importaciones.js';
+import { hex, montarEntorno, SISTEMA, type Entorno } from './ayuda-importaciones.js';
 
+// Texto exacto de jsonb::text de la rama v1: si alguien la edita, esta prueba falla.
+const LITERAL_V1 = String.raw`{"v": 1, "id": "00000000-0000-4000-8000-0000000000a1", "firma": "\\x0102ff", "folio": "SOL-IMP-2026-M1-000003", "motivo": "Cumple «requisitos»", "apartado": "1", "decision": "aprobada", "id_llave": "0123456789abcdef", "creada_en": "2026-12-08T15:00:00+00:00", "objeto_id": "00000000-0000-4000-8000-0000000000a2", "empresa_id": "00000000-0000-4000-8000-0000000000a4", "usuario_id": "00000000-0000-4000-8000-0000000000a3", "tipo_objeto": "importacion", "codigo_corto": "FD-0123-4567-89AB-CDEF", "confirmado_mfa_en": "2026-12-08T14:59:00+00:00"}`;
 let env: Entorno;
 
 beforeAll(async () => {
@@ -136,39 +138,41 @@ describe('contrato de firma', () => {
     })).sort());
   });
 
-  it('verificar_cadena no reporta problemas con filas de versión canónica 1 y 2 mezcladas', async () => {
+  // Fila de versión canónica 1 armada a mano (la tabla es de solo agregar y encadenar() fija la versión: no se inserta).
+  const FILA_V1 = {
+    id: '00000000-0000-4000-8000-0000000000a1', n: 7, tipo_objeto: 'importacion', objeto_id: '00000000-0000-4000-8000-0000000000a2',
+    folio: 'SOL-IMP-2026-M1-000003', decision: 'aprobada', motivo: 'Cumple «requisitos»', usuario_id: '00000000-0000-4000-8000-0000000000a3',
+    empresa_id: '00000000-0000-4000-8000-0000000000a4', apartado: '1', creada_en: '2026-12-08T15:00:00Z', firma: '\\x0102ff',
+    id_llave: '0123456789abcdef', codigo_corto: 'FD-0123-4567-89AB-CDEF', confirmado_mfa_en: '2026-12-08T14:59:00Z', version_canonica: 1,
+  };
+
+  it('contenido_canonico versión 1 de resoluciones sigue dando exactamente el texto de siempre', async () => {
+    const [r] = await env.consulta<{ c: string }>(sql`select utoh.contenido_canonico('resoluciones',
+      jsonb_populate_record(null::utoh.resoluciones, ${JSON.stringify(FILA_V1)}::jsonb))::text as c`);
+    expect(r?.c).toBe(LITERAL_V1);
+  });
+
+  it('verificar_cadena no reporta problemas con filas v2 reales y una importada', async () => {
     const jefe = await env.crearUsuario('jefe');
-    // Una fila como las de antes de 0011: versión canónica 1, escrita sin el disparador (solo el dueño puede apagarlo).
-    await env.dueno.transaction().execute(async (trx) => {
-      await sql`select set_config('utoh.rol', 'sistema', true)`.execute(trx);
-      await sql`alter table utoh.resoluciones disable trigger zz_resoluciones_encadenar`.execute(trx);
-      const { rows: cab } = await sql<{ n: string; hash: Buffer }>`select n::text as n, hash from utoh.cadena_cabeza where tabla = 'resoluciones' for update`.execute(trx);
-      const cabeza = cab[0] as { n: string; hash: Buffer };
-      const id = randomUUID();
-      const n = String(BigInt(cabeza.n) + 1n);
-      const fila = {
-        id, n, tipo_objeto: 'registro', objeto_id: randomUUID(), folio: `SOL-REG-2013-${randomBytes(3).toString('hex')}`, decision: 'aprobada',
-        motivo: 'Antigua', usuario_id: jefe.id, empresa_id: null, apartado: null, creada_en: new Date().toISOString(),
-        firma: `\\x${randomBytes(64).toString('hex')}`, id_llave: 'llave-vieja', codigo_corto: `FD-${randomBytes(2).toString('hex')}-${randomBytes(2).toString('hex')}-${randomBytes(2).toString('hex')}-${randomBytes(2).toString('hex')}`.toUpperCase(),
-        confirmado_mfa_en: new Date().toISOString(), version_canonica: 1,
-      };
-      const { rows } = await sql<{ c: string }>`select utoh.contenido_canonico('resoluciones', jsonb_populate_record(null::utoh.resoluciones, ${JSON.stringify(fila)}::jsonb))::text as c`.execute(trx);
-      const hash = createHash('sha256').update(Buffer.concat([cabeza.hash, Buffer.from((rows[0] as { c: string }).c, 'utf8')])).digest();
-      await sql`insert into utoh.resoluciones
-        (id, n, tipo_objeto, objeto_id, folio, decision, motivo, usuario_id, creada_en, firma, id_llave, codigo_corto, confirmado_mfa_en, hash_anterior, hash, version_canonica)
-        overriding system value
-        values (${id}::uuid, ${n}::bigint, 'registro', ${fila.objeto_id}::uuid, ${fila.folio}, 'aprobada', 'Antigua', ${jefe.id}::uuid, ${fila.creada_en}::timestamptz,
-          ${Buffer.from(fila.firma.slice(2), 'hex')}, 'llave-vieja', ${fila.codigo_corto}, ${fila.confirmado_mfa_en}::timestamptz, ${cabeza.hash}, ${hash}, 1)`.execute(trx);
-      await sql`update utoh.cadena_cabeza set n = ${n}::bigint, hash = ${hash} where tabla = 'resoluciones'`.execute(trx);
-      await sql`alter table utoh.resoluciones enable trigger zz_resoluciones_encadenar`.execute(trx);
-    });
-    // Una de versión 2 detrás de la de versión 1.
     await conContexto(env.dueno, SISTEMA, (trx) => registrarResolucion(trx, env.firmador, {
       tipoObjeto: 'registro', objetoId: randomUUID(), folio: null, decision: 'rechazada', motivo: 'Nueva', usuarioId: jefe.id, usuarioNombre: jefe.usuario,
       empresaId: null, apartado: null, confirmadoMfaEn: new Date(),
     }));
-    const versiones = await env.consulta<{ v: number }>(sql`select distinct version_canonica as v from utoh.resoluciones order by 1`);
-    expect(versiones.map((x) => x.v)).toEqual([1, 2]);
+    // Importada: sin firma, llave, confirmación ni usuario.
+    await env.consulta(sql`insert into utoh.resoluciones
+      (tipo_objeto, objeto_id, folio, decision, motivo, importada, fecha_original, usuario_nombre, contrato_firma, codigo_corto)
+      values ('registro', ${randomUUID()}::uuid, null, 'aprobada', 'Histórica', true, '2025-03-04T10:00:00Z', 'ing.antiguo', 2,
+        ${`FD-${hex(2)}-${hex(2)}-${hex(2)}-${hex(2)}`.toUpperCase()})`);
+    await conContexto(env.dueno, SISTEMA, (trx) => registrarResolucion(trx, env.firmador, {
+      tipoObjeto: 'registro', objetoId: randomUUID(), folio: null, decision: 'aprobada', motivo: 'Otra', usuarioId: jefe.id, usuarioNombre: jefe.usuario,
+      empresaId: null, apartado: null, confirmadoMfaEn: new Date(),
+    }));
     expect(await cadenaRota()).toEqual([]);
+  });
+
+  it('el contrato 2 exige el nombre de quien firmó', async () => {
+    await expect(env.consulta(sql`insert into utoh.resoluciones (tipo_objeto, objeto_id, decision, motivo, contrato_firma, importada, codigo_corto, firma, id_llave, confirmado_mfa_en, usuario_id)
+      values ('registro', ${randomUUID()}::uuid, 'aprobada', 'x', 2, false, 'FD-AAAA-BBBB-CCCC-DDDD', ${randomBytes(8)}, 'k', now(), ${(await env.crearUsuario('jefe')).id}::uuid)`))
+      .rejects.toMatchObject({ constraint: 'resoluciones_contrato_2_con_nombre' });
   });
 });

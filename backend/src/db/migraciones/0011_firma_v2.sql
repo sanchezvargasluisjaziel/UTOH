@@ -19,7 +19,12 @@ alter table utoh.resoluciones
   add constraint resoluciones_firmada_o_importada check (importada
     or (firma is not null and id_llave is not null and confirmado_mfa_en is not null and usuario_id is not null)),
   add constraint resoluciones_importada_completa check (not importada
-    or (firma is null and fecha_original is not null and usuario_nombre is not null));
+    or (firma is null and fecha_original is not null and usuario_nombre is not null)),
+  -- El contrato 2 siempre guarda quién firmó; solo el contrato 1 lo toma de usuarios.
+  add constraint resoluciones_contrato_2_con_nombre check (contrato_firma = 1 or usuario_nombre is not null);
+
+-- La lectura de la última resolución de cada objeto (listas de importaciones y solicitudes).
+create index resoluciones_objeto_n on utoh.resoluciones (tipo_objeto, objeto_id, n desc);
 
 -- Contenido canónico: se repiten las ramas existentes sin cambios y se agrega la versión 2 de
 -- resoluciones (la 1 más usuario_nombre, contrato_firma, importada y fecha_original).

@@ -80,6 +80,7 @@ export async function crearServidor(deps: DepsServidor): Promise<FastifyInstance
     bodyLimit: LIMITE_CUERPO,
     genReqId: () => randomUUID(),
     requestIdHeader: false,
+    trustProxy: deps.config.confiarProxy,
     logger: opcionesLog(deps),
   });
   app.decorate('deps', deps);

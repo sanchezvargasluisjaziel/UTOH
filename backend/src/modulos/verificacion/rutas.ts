@@ -17,7 +17,9 @@ export function registrarRutasVerificacion(app: FastifyInstance): void {
     capacidad: 'publica',
     params: paramsVerificacion,
     respuesta: respuestaVerificacion,
-    manejar: async (req) => {
+    manejar: async (req, _trx, reply) => {
+      // Se fija antes de cualquier error posible: también el 404 y el 429 salen sin caché.
+      reply.header('cache-control', 'no-store');
       await contarVerificacionPorIp(redis, hmac(req.ip));
       return verificarComprobante(db, req.params.codigo);
     },

@@ -3,6 +3,8 @@ import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { canonico } from '../src/cripto/canonico.js';
 import { verificarFirma } from '../src/firma/firmador.js';
+import { crearServidor } from '../src/http/servidor.js';
+import { dbComo } from './ayuda.js';
 import { COOKIE, hex, montarEntorno, ORIGEN, type Entorno, type Usuario } from './ayuda-importaciones.js';
 
 const AF = 2013;
@@ -146,6 +148,46 @@ describe('GET /verificar/:codigo', () => {
     const r = await verificar(codigo, ipNueva());
     expect(r.statusCode, r.body).toBe(200);
     expect(r.json()).toMatchObject({ contrato: 2, importada: true, firmado: null, firma: null, idLlave: null, fechaOriginal: '2025-03-04T10:00:00.000Z', comprobante: null });
+  });
+});
+
+describe('encabezados y proxy', () => {
+  it('200, 404 y 429 salen con Cache-Control: no-store', async () => {
+    const a = await importacionAprobada();
+    const ip = ipNueva();
+    expect((await verificar(a.codigo, ip)).headers['cache-control']).toBe('no-store');
+    expect((await verificar('FD-0000-0000-0000-0000', ip)).headers['cache-control']).toBe('no-store');
+    for (let i = 0; i < 30; i += 1) await verificar('FD-0000-0000-0000-0000', ip);
+    const limite = await verificar('FD-0000-0000-0000-0000', ip);
+    expect(limite.statusCode).toBe(429);
+    expect(limite.headers['cache-control']).toBe('no-store');
+  });
+
+  const conXff = (app: typeof env.app, xff: string) => app.inject({
+    method: 'GET', url: '/api/v1/verificar/FD-0000-0000-0000-0000', headers: { origin: ORIGEN, 'x-forwarded-for': xff }, remoteAddress: '10.9.8.7',
+  });
+  const xffNueva = (): string => `${ipNueva()}`;
+
+  it('sin CONFIANZA_PROXY se ignora X-Forwarded-For: todos comparten el límite de la conexión', async () => {
+    expect(env.config.confiarProxy).toBe(false);
+    const ip = ipNueva();
+    const base = { method: 'GET' as const, url: '/api/v1/verificar/FD-0000-0000-0000-0000', headers: { origin: ORIGEN }, remoteAddress: ip };
+    for (let i = 0; i < 30; i += 1) await env.app.inject({ ...base, headers: { ...base.headers, 'x-forwarded-for': xffNueva() } });
+    const r = await env.app.inject({ ...base, headers: { ...base.headers, 'x-forwarded-for': xffNueva() } });
+    expect(r.statusCode).toBe(429);
+  });
+
+  it('con CONFIANZA_PROXY el límite es por la IP de X-Forwarded-For', async () => {
+    const app = await crearServidor({ config: { ...env.config, confiarProxy: true }, db: dbComo('app'), redis: env.redis, cifrador: env.cifrador, firmador: env.firmador });
+    try {
+      const visitante = xffNueva();
+      for (let i = 0; i < 30; i += 1) expect((await conXff(app, visitante)).statusCode).toBe(404);
+      expect((await conXff(app, visitante)).statusCode).toBe(429);
+      // Otro visitante detrás del mismo proxy no se ve afectado.
+      expect((await conXff(app, xffNueva())).statusCode).toBe(404);
+    } finally {
+      await app.close();
+    }
   });
 });
 

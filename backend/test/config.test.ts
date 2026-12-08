@@ -45,6 +45,13 @@ describe('cargarConfigApi', () => {
     expect(faltantesDe({})).toHaveLength(7);
   });
 
+  it('CONFIANZA_PROXY es opcional, apagado por omisión y solo acepta si o no', () => {
+    expect(cargarConfigApi(desarrollo).confiarProxy).toBe(false);
+    expect(cargarConfigApi({ ...desarrollo, CONFIANZA_PROXY: 'no' }).confiarProxy).toBe(false);
+    expect(cargarConfigApi({ ...desarrollo, CONFIANZA_PROXY: 'si' }).confiarProxy).toBe(true);
+    expect(faltantesDe({ ...desarrollo, CONFIANZA_PROXY: 'quizá' })).toEqual(['CONFIANZA_PROXY']);
+  });
+
   it('rechaza ENTORNO desconocido', () => {
     expect(faltantesDe({ ...desarrollo, ENTORNO: 'production' })).toEqual(['ENTORNO']);
   });
