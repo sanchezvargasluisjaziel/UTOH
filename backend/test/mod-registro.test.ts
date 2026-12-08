@@ -367,7 +367,7 @@ describe('GET /registro/solicitudes', () => {
     expect(lista.length).toBeGreaterThan(0);
     expect(lista.every((s) => s.empresaId === e1.empresaId)).toBe(true);
     expect(lista[0]).toMatchObject({ empresaNombre: e1.nombre, estado: 'aprobada', apartado: '1', resueltaEn: expect.any(String) as string, motivo: null });
-    expect(Object.keys(lista[0]!).sort()).toEqual(['anterior', 'apartado', 'creadaEn', 'empresaId', 'empresaNombre', 'estado', 'folio', 'id', 'motivo', 'propuesta', 'resueltaEn', 'reutiliza', 'venceEn']);
+    expect(Object.keys(lista[0]!).sort()).toEqual(['anterior', 'apartado', 'creadaEn', 'empresaId', 'empresaNombre', 'estado', 'folio', 'id', 'motivo', 'propuesta', 'resolucion', 'resueltaEn', 'reutiliza', 'venceEn']);
     expect(lista[0]).toMatchObject({ reutiliza: false, anterior: null, propuesta: null });
     expect((await solicitudesDe(e2.empresaId)).length).toBe(1);
 
@@ -793,7 +793,7 @@ describe('registro de una empresa sin_registro existente: la propuesta espera al
     const jefe = await jefeConCodigo();
     const r = await resolver(solicitudId, 'aprobada', jefe);
     expect(r.statusCode).toBe(200);
-    expect(Object.keys(r.json()).sort()).toEqual(['anterior', 'apartado', 'codigoCorto', 'creadaEn', 'empresaId', 'empresaNombre', 'estado', 'folio', 'id', 'motivo', 'propuesta', 'resueltaEn', 'reutiliza', 'venceEn']);
+    expect(Object.keys(r.json()).sort()).toEqual(['anterior', 'apartado', 'codigoCorto', 'creadaEn', 'empresaId', 'empresaNombre', 'estado', 'folio', 'id', 'motivo', 'propuesta', 'resolucion', 'resueltaEn', 'reutiliza', 'venceEn']);
     expect(JSON.stringify(r.json())).not.toContain('usuarioReemplazado');
 
     const [emp] = await consulta<{ nombre: string; rtn: string; correo: string; estado: string; representante_cifrado: string; telefono_cifrado: string; direccion_cifrado: string }>(

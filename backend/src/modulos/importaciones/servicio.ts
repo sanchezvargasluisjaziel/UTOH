@@ -2,6 +2,7 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { sql, type Transaction } from 'kysely';
 import type { Apartado, BD } from '../../db/tipos.js';
 import type { Firmador } from '../../firma/firmador.js';
+import { anulacionDe, COLUMNAS_RESOLUCION, resolucionDe, unionResoluciones, type FilaResolucion } from '../../firma/lectura.js';
 import { registrarResolucion } from '../../firma/resoluciones.js';
 import { ErrorNegocio } from '../../http/errores.js';
 import { bitacora, etiquetaApartado, type ActorBitacora } from '../comun.js';
@@ -32,7 +33,7 @@ const MAX_INTENTOS_FOLIO = 5;
 
 // ─── Lectura ────────────────────────────────────────────────────────────────────────────────
 
-interface FilaImportacion {
+interface FilaImportacion extends FilaResolucion {
   id: string;
   folio_solicitud: string;
   folio_utoh: string | null;
@@ -74,8 +75,9 @@ const COLUMNAS = sql`i.id, i.folio_solicitud, i.folio_utoh, i.codigo_autorizacio
   i.estado_equipo, i.tipo_articulo, i.marca, i.origen, i.gas_sustancia_id, i.gas_texto,
   i.carga_gas_kg::float8 as carga_gas_kg, i.pcg_aplicado::float8 as pcg_aplicado, i.tco2::float8 as tco2,
   i.vigencia::text as vigencia, i.estado, i.creada_en, i.resuelta_en, i.resuelta_por, i.anulada_en, i.anulada_por,
-  i.motivo_anulacion`;
-const DESDE = sql`utoh.importaciones i join utoh.empresas e on e.id = i.empresa_id join utoh.sustancias s on s.id = i.sustancia_id`;
+  i.motivo_anulacion, ${COLUMNAS_RESOLUCION}`;
+const DESDE_BASE = sql`utoh.importaciones i join utoh.empresas e on e.id = i.empresa_id join utoh.sustancias s on s.id = i.sustancia_id`;
+const DESDE = sql`${DESDE_BASE} ${unionResoluciones('importacion', sql`i.id`)}`;
 
 const iso = (f: Date | null): string | null => (f === null ? null : f.toISOString());
 
@@ -113,6 +115,8 @@ function aSalida(f: FilaImportacion): RespuestaImportacion {
     anuladaEn: iso(f.anulada_en),
     anuladaPor: f.anulada_por,
     motivoAnulacion: f.motivo_anulacion,
+    resolucion: resolucionDe(f),
+    anulacion: anulacionDe(f),
   };
 }
 
@@ -329,7 +333,7 @@ interface FilaBloqueada {
 async function bloquearImportacion(trx: Transaction<BD>, id: string, mensajeSin: string): Promise<FilaBloqueada> {
   const { rows } = await sql<FilaBloqueada>`select i.estado, i.apartado, i.empresa_id, i.sustancia_id, i.anio_fiscal, i.cantidad::float8 as cantidad,
     e.nombre as empresa_nombre, s.nombre as sustancia_nombre, s.pcg::float8 as pcg
-    from ${DESDE} where i.id = ${id}::uuid for update of i`.execute(trx);
+    from ${DESDE_BASE} where i.id = ${id}::uuid for update of i`.execute(trx);
   const f = rows[0];
   if (!f) throw new ErrorNegocio(mensajeSin, 404);
   return f;

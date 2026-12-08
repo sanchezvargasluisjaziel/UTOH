@@ -4,6 +4,7 @@ import { hashContrasena, validarContrasenaNueva } from '../../auth/contrasenas.j
 import type { Cifrador } from '../../cripto/cifrado.js';
 import type { Apartado, BD } from '../../db/tipos.js';
 import type { Firmador } from '../../firma/firmador.js';
+import { COLUMNAS_RESOLUCION, resolucionDe, unionResoluciones, type FilaResolucion } from '../../firma/lectura.js';
 import { registrarResolucion } from '../../firma/resoluciones.js';
 import { ErrorNegocio } from '../../http/errores.js';
 import { bitacora, etiquetaApartado, type ActorBitacora } from '../comun.js';
@@ -97,7 +98,7 @@ export function validarRegistro(cuerpo: CuerpoRegistro): DatosEmpresa {
 // ─── Límite por IP ──────────────────────────────────────────────────────────────────────────
 
 // Contador de ventana fija: INCR y, si es el primero, EXPIRE, en un solo paso atómico.
-const SCRIPT_CONTAR = `
+export const SCRIPT_CONTAR = `
 local n = redis.call('INCR', KEYS[1])
 if n == 1 then redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1])) end
 return n
@@ -187,7 +188,7 @@ export async function registrarEmpresa(
 
 // ─── Solicitudes ────────────────────────────────────────────────────────────────────────────
 
-interface FilaSolicitud {
+interface FilaSolicitud extends FilaResolucion {
   id: string;
   folio: string;
   empresa_id: string;
@@ -227,10 +228,11 @@ const COLUMNAS = sql`s.id, s.folio, s.empresa_id, e.nombre as empresa_nombre, s.
   e.direccion_cifrado as anterior_direccion_cifrado,
   p.nombre as propuesta_nombre, p.rtn as propuesta_rtn, p.correo::text as propuesta_correo,
   p.representante_cifrado as propuesta_representante_cifrado, p.telefono_cifrado as propuesta_telefono_cifrado,
-  p.direccion_cifrado as propuesta_direccion_cifrado`;
+  p.direccion_cifrado as propuesta_direccion_cifrado, ${COLUMNAS_RESOLUCION}`;
 const UNIONES = sql`from utoh.solicitudes_registro s
   join utoh.empresas e on e.id = s.empresa_id
-  left join utoh.propuestas_registro p on p.id = s.propuesta_id`;
+  left join utoh.propuestas_registro p on p.id = s.propuesta_id
+  ${unionResoluciones('registro', sql`s.id`)}`;
 
 interface QuienVe {
   rol: string;
@@ -287,6 +289,7 @@ function aSalida(f: FilaSolicitud, q?: QuienVe): RespuestaSolicitud {
     venceEn: f.vence_en.toISOString(),
     resueltaEn: f.resuelta_en === null ? null : f.resuelta_en.toISOString(),
     motivo: f.motivo,
+    resolucion: resolucionDe(f),
   };
 }
 

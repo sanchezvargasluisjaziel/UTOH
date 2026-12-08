@@ -9,6 +9,7 @@ import { cerrarSesion, leerSesion } from '../src/auth/sesiones.js';
 import { codigoEn, generarSecreto, guardarSecreto, pasoActual } from '../src/auth/totp.js';
 import { cargarConfigApi, type ConfigApi } from '../src/config/index.js';
 import { canonico } from '../src/cripto/canonico.js';
+import { contenidoFirmado as contenidoDeContrato } from '../src/firma/contrato.js';
 import { LLAVE_DATOS_PRUEBAS } from './llave.js';
 import { crearCifrador, type Cifrador } from '../src/cripto/cifrado.js';
 import { conContexto } from '../src/db/contexto.js';
@@ -99,6 +100,10 @@ async function solicitudPendiente(): Promise<{ id: string; folio: string; empres
 interface FilaResolucion {
   folio: string | null;
   objeto_id: string;
+  tipo_objeto: string;
+  empresa_id: string | null;
+  apartado: string | null;
+  contrato_firma: number;
   decision: string;
   motivo: string;
   usuario_id: string;
@@ -111,21 +116,13 @@ interface FilaResolucion {
 }
 
 async function resolucionesDe(objetoId: string): Promise<FilaResolucion[]> {
-  const { rows } = await sql<FilaResolucion>`select folio, objeto_id, decision, motivo, usuario_id, creada_en, firma, id_llave,
+  const { rows } = await sql<FilaResolucion>`select folio, objeto_id, tipo_objeto, empresa_id, apartado, contrato_firma, decision, motivo, usuario_id, creada_en, firma, id_llave,
     codigo_corto, confirmado_mfa_en, hash_anterior from utoh.resoluciones where objeto_id = ${objetoId}::uuid order by n`.execute(dueno);
   return rows;
 }
 
 function contenidoFirmado(f: FilaResolucion, usuario: string): Buffer {
-  return Buffer.from(canonico({
-    folio: f.folio,
-    objeto: f.objeto_id,
-    decision: f.decision,
-    motivo: f.motivo,
-    usuario,
-    fecha: f.creada_en.toISOString(),
-    hash_anterior: f.hash_anterior.toString('hex'),
-  }));
+  return Buffer.from(canonico(contenidoDeContrato({ ...f, usuario })));
 }
 
 // verificar_cadena exige rol jefe, ing o sistema.

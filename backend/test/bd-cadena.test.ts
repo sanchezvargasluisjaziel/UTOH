@@ -42,8 +42,10 @@ interface Caso {
   tabla: Tabla;
   insertar: (trx: Transaction<BD>, o?: Opciones) => Promise<Fila>;
   alterar: (trx: Transaction<BD>, id: string) => Promise<void>;
-  // Columnas que entran al contenido canónico versión 1 (además de la llave 'v').
+  // Columnas que entran al contenido canónico vigente (además de la llave 'v').
   canonicas: string[];
+  // Versión canónica que fija el disparador hoy: resoluciones pasó a la 2 con la migración 0011.
+  version: number;
 }
 
 // Columnas de la cadena que no entran al contenido: se calculan a partir de él o lo versionan.
@@ -69,6 +71,7 @@ const casos: Caso[] = [
     },
     canonicas: ['id', 'creada_en', 'usuario_id', 'usuario_etiqueta', 'empresa_id', 'apartado', 'tipo', 'accion',
       'detalle', 'id_peticion', 'ip_hmac'],
+    version: 1,
   },
   {
     tabla: 'resoluciones',
@@ -85,7 +88,8 @@ const casos: Caso[] = [
       await sql`update utoh.resoluciones set motivo = 'alterado' where id = ${id}`.execute(trx);
     },
     canonicas: ['id', 'tipo_objeto', 'objeto_id', 'folio', 'decision', 'motivo', 'usuario_id', 'empresa_id', 'apartado',
-      'creada_en', 'firma', 'id_llave', 'codigo_corto', 'confirmado_mfa_en'],
+      'creada_en', 'firma', 'id_llave', 'codigo_corto', 'confirmado_mfa_en', 'usuario_nombre', 'contrato_firma', 'importada', 'fecha_original'],
+    version: 2,
   },
   {
     tabla: 'bajas',
@@ -100,6 +104,7 @@ const casos: Caso[] = [
       await sql`update utoh.bajas set motivo = 'alterado' where id = ${id}`.execute(trx);
     },
     canonicas: ['id', 'tipo_objeto', 'objeto_id', 'accion', 'motivo', 'usuario_id', 'empresa_id', 'apartado', 'creada_en'],
+    version: 1,
   },
 ];
 
@@ -130,7 +135,7 @@ async function ultimoHash(trx: Transaction<BD>, tabla: Tabla): Promise<Buffer> {
   return rows[0]?.h as Buffer;
 }
 
-describe.each(casos)('$tabla', ({ tabla, insertar, alterar, canonicas }) => {
+describe.each(casos)('$tabla', ({ tabla, insertar, alterar, canonicas, version }) => {
   const t = sql.table(`utoh.${tabla}`);
 
   describe('solo se agrega', () => {
@@ -191,7 +196,7 @@ describe.each(casos)('$tabla', ({ tabla, insertar, alterar, canonicas }) => {
         // El contenido es la lista explícita de columnas con su versión, y la hora va en UTC.
         const json = JSON.parse(contenido) as Record<string, unknown>;
         expect(Object.keys(json).sort()).toEqual(['v', ...canonicas].sort());
-        expect(json.v).toBe(1);
+        expect(json.v).toBe(version);
         expect(json.id).toBe(fila.id);
         expect(String(json.creada_en)).toMatch(/\+00:00$/);
       });
@@ -241,8 +246,8 @@ describe.each(casos)('$tabla', ({ tabla, insertar, alterar, canonicas }) => {
       await enTx(async (trx) => {
         const fila = await insertar(trx);
         const { rows } = await sql<{ v: number }>`select version_canonica as v from ${t} where id = ${fila.id}`.execute(trx);
-        expect(rows[0]?.v).toBe(1);
-        await falla(trx, '23514', sql`update ${t} set version_canonica = 2 where id = ${fila.id}`, undefined, 'solo se permite agregar');
+        expect(rows[0]?.v).toBe(version);
+        await falla(trx, '23514', sql`update ${t} set version_canonica = ${version + 1} where id = ${fila.id}`, undefined, 'solo se permite agregar');
       });
     });
 
@@ -340,7 +345,7 @@ describe.each(casos)('$tabla', ({ tabla, insertar, alterar, canonicas }) => {
         const f1 = await insertar(trx);
         await insertar(trx);
         await sql`set local session_replication_role = replica`.execute(trx);
-        await sql`update ${t} set version_canonica = 2 where id = ${f1.id}`.execute(trx);
+        await sql`update ${t} set version_canonica = ${version + 1} where id = ${f1.id}`.execute(trx);
         expect(await verificar(trx, tabla)).toEqual([{ n: f1.n, id: f1.id, problema: 'contenido' }]);
       });
     });

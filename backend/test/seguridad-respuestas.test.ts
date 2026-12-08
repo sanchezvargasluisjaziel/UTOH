@@ -65,7 +65,7 @@ describe('respuestas limpias', () => {
     let conDatos = 0;
     for (const [quien, token] of Object.entries(tokens)) {
       for (const url of urls) {
-        const real = url.replace(':id', empresaId);
+        const real = url.replace(':id', empresaId).replace(':codigo', 'FD-0000-0000-0000-0000');
         const r = await env.get(real, quien === 'empresa' && url === '/openapi.json' ? '' : token);
         if (r.statusCode !== 200) {
           expect([403, 404], `${quien} ${real}: ${r.body}`).toContain(r.statusCode);

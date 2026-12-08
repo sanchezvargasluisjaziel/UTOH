@@ -170,14 +170,19 @@ export interface TablaResoluciones {
   folio: SoloAgregar<string | null, string | null | undefined>;
   decision: SoloAgregar<'aprobada' | 'rechazada' | 'anulada' | 'baja' | 'reactivacion'>;
   motivo: SoloAgregar<string>;
-  usuario_id: SoloAgregar<string>;
+  usuario_id: SoloAgregar<string | null, string | null | undefined>;
   empresa_id: SoloAgregar<string | null, string | null | undefined>;
   apartado: SoloAgregar<Apartado | null, Apartado | null | undefined>;
   creada_en: HoraServidor;
-  firma: SoloAgregar<Buffer>;
-  id_llave: SoloAgregar<string>;
+  firma: SoloAgregar<Buffer | null, Buffer | null | undefined>;
+  id_llave: SoloAgregar<string | null, string | null | undefined>;
   codigo_corto: SoloAgregar<string>;
-  confirmado_mfa_en: SoloAgregar<Date, Date | string>;
+  confirmado_mfa_en: SoloAgregar<Date | null, Date | string | null | undefined>;
+  // Contrato v2 (0011): quién firmó al momento de firmar, contrato vigente y filas importadas sin firma propia.
+  usuario_nombre: SoloAgregar<string | null, string | null | undefined>;
+  contrato_firma: SoloAgregar<1 | 2, 1 | 2 | undefined>;
+  importada: SoloAgregar<boolean, boolean | undefined>;
+  fecha_original: SoloAgregar<Date | null, Date | string | null | undefined>;
   hash_anterior: HashAnterior;
   hash: HashCalculado;
   version_canonica: VersionCanonica;

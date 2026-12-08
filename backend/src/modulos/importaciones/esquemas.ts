@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { cuerpoCodigoOpcional } from '../../auth/esquemas.js';
+import { esquemaAnulacion, esquemaResolucion } from '../../firma/lectura.js';
 
 // Las reglas de contenido (mensajes del frontend) las aplica el servicio; aquí solo se acota el
 // tamaño y el tipo de lo que llega. Un campo de más es 400.
@@ -81,6 +82,9 @@ export const respuestaImportacion = z.object({
   anuladaEn: z.string().nullable(),
   anuladaPor: z.string().nullable(),
   motivoAnulacion: z.string().nullable(),
+  // La firma de aprobar o rechazar y la de anular (null si no hay): quién firmó y con qué código.
+  resolucion: esquemaResolucion.nullable(),
+  anulacion: esquemaAnulacion.nullable(),
 });
 
 export const respuestaListaImportaciones = z.array(respuestaImportacion);
