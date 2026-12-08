@@ -79,7 +79,9 @@ window.buildVerifyUrl = function(imp) {
     url.search = '';
     url.hash = '';
     // Conectado a la API el QR lleva solo el código corto de la firma; verificar.html lo consulta y la comprueba.
-    if (typeof window.esModoApi === 'function' && window.esModoApi() && imp.resolution && imp.resolution.short) {
+    if (typeof window.esModoApi === 'function' && window.esModoApi()) {
+        // Sin código corto no hay nada que consultar: no se genera QR (nunca un QR con datos sueltos).
+        if (!imp.resolution || !imp.resolution.short) return null;
         url.searchParams.set('c', imp.resolution.short);
     } else {
         url.searchParams.set('d', encodeReceiptPayload(imp));

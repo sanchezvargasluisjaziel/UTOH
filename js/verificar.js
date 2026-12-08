@@ -187,7 +187,6 @@
             return;
         }
         const llave = { pem: cuerpoLlave.pem, idLlave: cuerpoLlave.idLlave };
-        mostrarFirmado(resp);
         mostrarVigente(resp);
         if (resp.comprobante && resp.comprobante.estadoActual !== resp.comprobante.decision) {
             const warn = document.getElementById('status-warning');
@@ -199,9 +198,20 @@
             setStatus('error', 'Firma no válida', 'El código de la dirección no coincide con el de la resolución recibida.');
             return;
         }
+        // Antes de hablar de rotación se comprueba que lo recibido sea lo que el código impreso identifica.
+        let codigoRecalculado = null;
+        try {
+            codigoRecalculado = resp.firmado ? await window.codigoDeFirmado(resp.firmado) : null;
+        } catch (err) {
+            codigoRecalculado = null;
+        }
+        if (codigoRecalculado !== codigo) {
+            setStatus('error', 'Firma no válida', 'Lo firmado que se recibió no corresponde al código de la dirección. No se debe confiar en este comprobante.');
+            return;
+        }
         if (window.requiereOtraLlave(resp, llave)) {
             setStatus('info', 'No se puede verificar con la llave actual',
-                'Esta resolución se firmó con una llave anterior (' + resp.idLlave + ') y no se puede verificar en el navegador con la llave actual (' + llave.idLlave + ').');
+                'Esta resolución se firmó con una llave anterior (' + resp.idLlave + ') y no se puede verificar en el navegador con la llave actual (' + llave.idLlave + '). El contenido coincide con el código de la dirección, pero la firma no se pudo comprobar.');
             return;
         }
         let veredicto;
@@ -211,7 +221,10 @@
             setStatus('error', MENSAJE_NO_CONSULTADO, 'Este navegador no pudo comprobar la firma.');
             return;
         }
+        // Con v1 firmado con una llave anterior daría "no válida" (no hay id_llave que detecte la rotación);
+        // en producción no hay filas v1 (los datos reales entran por importación con contrato 2).
         if (veredicto === 'valida') {
+            mostrarFirmado(resp);
             setStatus('ok', 'Firma válida', 'La firma de la resolución es auténtica y lo firmado no se alteró. Solo cubre lo que aparece en "Lo que cubre la firma"; los datos actuales del comprobante son los vigentes del sistema.');
         } else {
             setStatus('error', 'Firma no válida', 'La firma no corresponde a lo que se muestra. No se debe confiar en este comprobante.');

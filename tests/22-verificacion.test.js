@@ -386,3 +386,28 @@ test('verificar.js: con ?d= conserva la verificación de la demo', async () => {
     assert.strictEqual(document.getElementById('folio').textContent, 'UTOH-2026-M1-000001');
     assert.strictEqual(titulo(document), 'Datos del comprobante');
 });
+
+test('verificar.js: llave rotada con lo firmado alterado es Firma no válida; con lo firmado intacto, el estado de rotación', async () => {
+    const llave = llaveNueva();
+    const rotada = { pem: llave.pem, idLlave: 'ffffffffffffffff' };
+    const intacta = respuestaFirmada(llave);
+    const rutasDe = (resp) => ({
+        [`GET ${A}/verificar/${intacta.codigoCorto}`]: { estado: 200, cuerpo: resp },
+        [`GET ${A}/llave-publica`]: { estado: 200, cuerpo: rotada }
+    });
+    const alterada = respuestaFirmada(llave);
+    alterada.firmado.motivo = 'Alterado';
+    const a = await abrir('?c=' + intacta.codigoCorto, rutasDe(alterada));
+    assert.strictEqual(titulo(a.document), 'Firma no válida');
+    assert.ok(a.document.getElementById('firmado').classList.contains('hidden'));
+
+    const b = await abrir('?c=' + intacta.codigoCorto, rutasDe(intacta));
+    assert.strictEqual(titulo(b.document), 'No se puede verificar con la llave actual');
+    assert.ok(b.document.getElementById('firmado').classList.contains('hidden'));
+});
+
+test('buildVerifyUrl: en modo API sin código corto no hay liga', () => {
+    const api = loadApp(DEFAULT_FILES, { modo: 'api' });
+    api.window.location = { href: 'http://localhost:3000/index.html' };
+    assert.strictEqual(api.buildVerifyUrl({ trackingNumber: 'UTOH-2026-M1-000001', module: '1', qty: 1, type: 'HCFC-22' }), null);
+});
