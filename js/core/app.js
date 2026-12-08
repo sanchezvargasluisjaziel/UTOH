@@ -24,6 +24,8 @@ window.landingTab = function(user) {
 };
 
 let authScreenShown = false;
+// Las pantallas de sesión (modo API) dibujan #auth-screen por su cuenta: renderAll no debe borrarlas.
+window.fijarAuthMostrada = function(valor) { authScreenShown = !!valor; };
 
 window.renderAll = function() {
     // En modo API el servidor vence las solicitudes: aquí no se hace ninguna petición por dibujar.
@@ -243,9 +245,14 @@ window.addEventListener('DOMContentLoaded', async () => {
     try {
         window.elegirDatos(await window.detectarModo());
         if (!window.datos) throw new Error('Modo API no disponible');
-        await window.datos.iniciar();
+        if (window.esModoApi() && typeof window.prepararShellApi === 'function') window.prepararShellApi();
+        const inicio = await window.datos.iniciar();
+        if (inicio && inicio.ok === false) throw new Error(inicio.error || 'No se pudo iniciar la sesión');
         if (!window.esModoApi() && typeof window.expireRegistrationRequests === 'function') await window.expireRegistrationRequests();
-        window.renderAll();
+        // Modo API: una sesión a medias (segundo factor o cambio de contraseña) continúa en su pantalla.
+        const pendiente = window.esModoApi() && window.datosApi.estadoPendiente();
+        if (pendiente) await window.renderPantallaSesion(pendiente);
+        else window.renderAll();
     } catch (err) {
         mostrarFalloDeArranque(err);
         return;

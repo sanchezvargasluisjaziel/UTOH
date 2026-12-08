@@ -49,12 +49,17 @@
 
     const CLAVE_ESTADO = { empresas: 'companies', sustancias: 'substances', anios: 'fiscalYears', cuotas: 'quotas', importaciones: 'imports', solicitudes: 'registrationRequests', bitacora: 'auditLogs' };
 
+    // Estado de la API cuando la sesión existe pero aún no está completa
+    // ('falta_totp' | 'inscribir_totp' | 'cambiar_contrasena'); null si no hay sesión o ya es completa.
+    let pendiente = null;
+
     function vaciar() {
         const s = window.appState;
         ['companies', 'substances', 'fiscalYears', 'quotas', 'imports', 'auditLogs', 'registrationRequests', 'users'].forEach(k => { s[k] = []; });
         s.counters = {};
         s.signatureChain = { last: null, count: 0 };
         s.usuarioSesion = null;
+        pendiente = null;
     }
 
     // Pide las colecciones y las reemplaza en appState solo si TODAS las peticiones pasaron.
@@ -90,14 +95,73 @@
         return recargar(COLECCIONES);
     }
 
-    // Esqueleto: todavía sin sesión; arranca con el estado vacío.
-    async function iniciar() {
-        vaciar();
-        return { ok: true };
+    // ---- Sesión ----
+    const fallo = r => ({ ok: false, reason: 'api', error: r.error });
+
+    // Interpreta una respuesta { estado, usuario } de la API. Con 'completa' fija el usuario y carga todo.
+    async function aplicarSesion(r) {
+        if (!r.ok) return fallo(r);
+        const d = r.datos || {};
+        if (d.estado !== 'completa') {
+            pendiente = d.estado;
+            return { ok: true, estado: d.estado };
+        }
+        const habiaSesion = !!window.appState.usuarioSesion;
+        pendiente = null;
+        window.appState.usuarioSesion = T().usuarioSesion(d.usuario);
+        const carga = await cargarTodo();
+        if (!carga.ok && !habiaSesion) {
+            // Sin datos no se entra: se cierra la sesión recién abierta.
+            vaciar();
+            await window.clienteApi.pedir('POST', '/auth/salir', {}, { sinSesion: true });
+            return { ok: false, reason: 'api', error: carga.error };
+        }
+        return { ok: true, estado: 'completa', user: window.appState.usuarioSesion };
     }
 
-    window.datosApi = { iniciar, cargarTodo, recargar, vaciar, COLECCIONES_POR_OPERACION };
+    const sesion = (ruta, cuerpo) => async () => aplicarSesion(await window.clienteApi.pedir('POST', ruta, cuerpo));
 
-    // Task 6 le agrega la pantalla de entrar; por ahora solo borra los datos de negocio.
+    async function login(identificador, contrasena) {
+        return aplicarSesion(await window.clienteApi.pedir('POST', '/auth/entrar', { usuario: identificador, contrasena }, { sinSesion: true }));
+    }
+
+    async function enviarCodigoTotp(codigo) { return sesion('/auth/totp', { codigoTotp: codigo })(); }
+    async function activarTotp(codigo) { return sesion('/auth/totp/activar', { codigoTotp: codigo })(); }
+    async function cambiarContrasena(actual, nueva) {
+        return sesion('/auth/contrasena', { contrasenaActual: actual, contrasenaNueva: nueva })();
+    }
+
+    // El secreto solo viaja hasta quien lo pidió: aquí no se guarda ni se registra.
+    async function inscribirTotp() {
+        const r = await window.clienteApi.pedir('POST', '/auth/totp/inscribir', {});
+        if (!r.ok) return fallo(r);
+        return { ok: true, secreto: r.datos.secreto, uri: r.datos.uri };
+    }
+
+    // Se vacía el estado aunque la petición falle; un 401 aquí no es "sesión terminada" (ya se quería salir).
+    async function logout() {
+        try {
+            await window.clienteApi.pedir('POST', '/auth/salir', {}, { sinSesion: true });
+        } finally {
+            vaciar();
+        }
+    }
+
+    async function iniciar() {
+        vaciar();
+        const r = await window.clienteApi.pedir('GET', '/auth/yo', undefined, { sinSesion: true });
+        if (r.ok) return aplicarSesion(r);
+        if (r.estado === 401) return { ok: true, estado: null };
+        return fallo(r);
+    }
+
+    const estadoPendiente = () => pendiente;
+
+    window.datosApi = {
+        iniciar, cargarTodo, recargar, vaciar, COLECCIONES_POR_OPERACION,
+        login, enviarCodigoTotp, inscribirTotp, activarTotp, cambiarContrasena, logout, estadoPendiente
+    };
+
+    // Por omisión solo borra los datos; js/views/sesion.js la reemplaza con la pantalla de entrar y el aviso.
     window.alTerminarSesion = function() { window.datosApi.vaciar(); };
 })();

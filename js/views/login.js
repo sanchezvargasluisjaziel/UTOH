@@ -26,16 +26,34 @@ function authShell(innerHtml) {
     </div>`;
 }
 
-function renderLoginForm() {
+// Bloque de usuarios de demostración: solo en modo demo.
+function renderDemoUsersBlock() {
     const demoUsers = (window.appState.users || []).filter(u => u.active !== false);
     const rows = demoUsers.map(u => `
         <tr class="border-t border-slate-100">
             <td class="py-1 pr-2 font-mono text-slate-800">${escapeHtml(u.username)}</td>
             <td class="py-1 text-slate-500">${escapeHtml((window.ROLE_LABELS || {})[u.role] || u.role)}</td>
         </tr>`).join('');
+    return `
+        <div class="mt-5 pt-4 border-t border-slate-200">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Usuarios de demostración</div>
+            <div class="max-h-40 overflow-y-auto">
+                <table class="w-full text-[11px]">
+                    <thead><tr class="text-left text-slate-400"><th class="font-semibold pb-1">Usuario</th><th class="font-semibold pb-1">Rol</th></tr></thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            </div>
+            <p class="text-[11px] text-slate-600 mt-2">Contraseña: <code class="font-mono font-bold bg-slate-100 px-1 rounded">${escapeHtml(LOGIN_DEMO_PASSWORD)}</code></p>
+        </div>`;
+}
+
+function renderLoginForm(aviso) {
+    const esApi = !!(window.esModoApi && window.esModoApi());
+    const avisoHtml = aviso ? `<div id="login_aviso" role="alert" class="mb-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900">${escapeHtml(aviso)}</div>` : '';
     return authShell(`
         <h1 class="text-xl font-bold text-slate-900 mb-1">Iniciar sesión</h1>
         <p class="text-xs text-slate-500 mb-5">Ingresa con tu usuario o correo.</p>
+        ${avisoHtml}
         <form data-al-enviar="handleLoginSubmit" class="space-y-4" novalidate>
             <div>
                 <label for="login_identifier" class="block text-xs font-bold text-slate-700 mb-1">Usuario o correo</label>
@@ -51,16 +69,7 @@ function renderLoginForm() {
             <span class="text-slate-500">¿Tu empresa no está registrada?</span>
             <a href="#" data-accion="mostrarRegistro" class="font-bold text-indigo-600 hover:underline">Solicita tu registro</a>
         </div>
-        <div class="mt-5 pt-4 border-t border-slate-200">
-            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Usuarios de demostración</div>
-            <div class="max-h-40 overflow-y-auto">
-                <table class="w-full text-[11px]">
-                    <thead><tr class="text-left text-slate-400"><th class="font-semibold pb-1">Usuario</th><th class="font-semibold pb-1">Rol</th></tr></thead>
-                    <tbody>${rows}</tbody>
-                </table>
-            </div>
-            <p class="text-[11px] text-slate-600 mt-2">Contraseña: <code class="font-mono font-bold bg-slate-100 px-1 rounded">${escapeHtml(LOGIN_DEMO_PASSWORD)}</code></p>
-        </div>`);
+        ${esApi ? '' : renderDemoUsersBlock()}`);
 }
 
 function renderRegisterForm() {
@@ -102,11 +111,11 @@ function renderRegisterForm() {
         </div>`);
 }
 
-window.renderAuthScreen = function(mode = 'login') {
+window.renderAuthScreen = function(mode = 'login', aviso) {
     const el = document.getElementById('auth-screen');
     if (!el) return;
     el.classList.remove('hidden');
-    el.innerHTML = mode === 'register' ? renderRegisterForm() : renderLoginForm();
+    el.innerHTML = mode === 'register' ? renderRegisterForm() : renderLoginForm(aviso);
     const first = el.querySelector('input');
     if (first) first.focus();
 };
@@ -151,10 +160,14 @@ window.handleLoginSubmit = async function(e) {
     try {
         const res = await window.login(identifier, password);
         if (!res.ok) {
-            await explainLoginFailure(res);
+            // Modo API: el texto lo da la API (usuario o contraseña incorrectos, bloqueo por intentos, etc.)
+            if (res.reason === 'api') await customAlert('No se pudo iniciar sesión', res.error, 'error');
+            else await explainLoginFailure(res);
             if (pwEl) { pwEl.value = ''; pwEl.focus(); }
             return;
         }
+        // Modo API: puede faltar el segundo factor o cambiar la contraseña antes de entrar.
+        if (res.estado && res.estado !== 'completa') { await window.renderPantallaSesion(res.estado); return; }
         window.appState.activeTab = window.landingTab(res.user);
         window.renderAll();
         if (typeof window.notifyOnLogin === 'function') window.notifyOnLogin(res.user);
