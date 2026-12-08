@@ -320,10 +320,18 @@ export type ResultadoAccion = RespuestaBaja & {
   usuariosASacar: string[];
 };
 
-/** Cancela lo pendiente de la empresa a nombre del jefe, que es quien la da de baja. */
+/**
+ * Cancela lo pendiente de la empresa a nombre del jefe, que es quien la da de baja, y descarta (con
+ * su contraseña) la propuesta de registro que esas solicitudes llevaran. La propuesta se bloquea
+ * aquí después de la empresa, al revés que al resolver (solicitud, propuesta, empresa), sin riesgo
+ * de interbloqueo: quien quiera la propuesta pasa antes por una de sus solicitudes pendientes, y
+ * esta transacción ya las tiene todas (bloquearSolicitudesPendientes).
+ */
 async function cancelarPendientes(trx: Transaction<BD>, empresaId: string, usuarioId: string): Promise<void> {
-  await sql`update utoh.solicitudes_registro set estado = 'cancelada', resuelta_por = ${usuarioId}::uuid, motivo = 'Empresa dada de baja'
-    where empresa_id = ${empresaId}::uuid and estado = 'pendiente'`.execute(trx);
+  const { rows: canceladas } = await sql<{ id: string }>`update utoh.solicitudes_registro
+    set estado = 'cancelada', resuelta_por = ${usuarioId}::uuid, motivo = 'Empresa dada de baja'
+    where empresa_id = ${empresaId}::uuid and estado = 'pendiente' returning id`.execute(trx);
+  for (const s of canceladas) await sql`select utoh.propuesta_cerrar(${s.id}::uuid)`.execute(trx);
   await sql`update utoh.importaciones set estado = 'cancelada', resuelta_por = ${usuarioId}::uuid
     where empresa_id = ${empresaId}::uuid and estado = 'pendiente'`.execute(trx);
 }

@@ -191,13 +191,19 @@ describe('registro_preparar y registrar_empresa', () => {
     });
   });
 
-  it('no repite un apartado que ya está aprobado o pendiente', async () => {
+  it('no repite un apartado que ya está aprobado; con una solicitud pendiente rechaza el registro (0009)', async () => {
     await enTx(async (trx) => {
       const correo = `ocupado.${SUF}@ejemplo.hn`;
       const id = (await filas<{ id: string }>(trx, sql`insert into utoh.empresas (nombre, rtn, correo, estado)
         values (${`Ocupado ${SUF}`}, '08012099444444', ${correo}, 'sin_registro') returning id`))[0]?.id as string;
-      await sql`insert into utoh.solicitudes_registro (folio, empresa_id, apartado) values (${folioReg()}, ${id}, '1')`.execute(trx);
-      const res = await registrar(trx, { id, nombre: `Ocupado ${SUF}`, rtn: '0801-2099-444444', correo, usuario: `ocupado.${SUF}`, apartados: ['1', '2'] });
+      const sol = (await filas<{ id: string }>(trx, sql`insert into utoh.solicitudes_registro (folio, empresa_id, apartado)
+        values (${folioReg()}, ${id}, '1') returning id`))[0]?.id as string;
+      const datos = { id, nombre: `Ocupado ${SUF}`, rtn: '0801-2099-444444', correo, usuario: `ocupado.${SUF}`, apartados: ['1', '2'] };
+      // Pendiente: ya hay un registro en curso para la empresa.
+      await falla(trx, 'P0001', sql`select * from utoh.registrar_empresa(${id}::uuid, ${datos.nombre}, ${datos.rtn}, ${correo},
+        'r', 't', 'd', ${datos.usuario}, 'h', '{1,2}'::text[], null, null)`, undefined, 'Ya hay una solicitud de registro en curso para esta empresa.');
+      await sql`update utoh.solicitudes_registro set estado = 'aprobada' where id = ${sol}`.execute(trx);
+      const res = await registrar(trx, datos);
       expect(res.map((r) => r.apartado)).toEqual(['2']);
     });
   });
@@ -488,7 +494,9 @@ describe('endurecimiento de registrar_empresa y vencer_solicitudes', () => {
     await enTx(async (trx) => {
       const ocupada = (await filas<{ id: string }>(trx, sql`insert into utoh.empresas (nombre, rtn, correo, estado)
         values (${`Ocupada ${SUF}`}, '08012099161616', ${`oc.${SUF}@ejemplo.hn`}, 'sin_registro') returning id`))[0]?.id as string;
+      // Aprobada (no pendiente: una pendiente ya rechazaría el registro antes de mirar los apartados).
       await sql`insert into utoh.solicitudes_registro (folio, empresa_id, apartado) values (${folioReg()}, ${ocupada}, '1')`.execute(trx);
+      await sql`update utoh.solicitudes_registro set estado = 'aprobada' where empresa_id = ${ocupada}`.execute(trx);
       for (const ap of ['{}', '{9}']) {
         await falla(trx, '22023', sql`select * from utoh.registrar_empresa(gen_random_uuid(), ${`Vacia ${SUF}`}, '0801-2099-171717', ${`v.${SUF}@ejemplo.hn`},
           'r', 't', 'd', ${`vacia.${SUF}`}, 'h', ${ap}::text[], null, null)`, undefined, 'Elige al menos un apartado');

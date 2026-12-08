@@ -16,6 +16,8 @@ export const MENSAJE_GENERICO = 'No se pudo completar el registro con esos datos
 export const MENSAJE_LIMITE_REGISTRO = 'Demasiados registros desde esta conexión. Intenta más tarde.';
 export const MENSAJE_REGISTRO_EXISTENTE =
   'Tu solicitud quedó registrada. Al aprobarse podrás entrar con tu usuario anterior y la contraseña que acabas de elegir.';
+export const MENSAJE_REGISTRO_EN_CURSO = 'Ya hay una solicitud de registro en curso para esta empresa.';
+export const MENSAJE_PROPUESTA_VIEJA = 'La empresa ya tiene un registro aprobado; esta solicitud trae datos distintos.';
 export const MENSAJE_SIN_SOLICITUD = 'No se encontró la solicitud.';
 export const MENSAJE_SIN_PERMISO_ACCION = 'No tienes permiso para esta acción.';
 const MENSAJE_SIN_APARTADO_DISPONIBLE = 'Elige al menos un apartado disponible.';
@@ -126,6 +128,8 @@ const REINTENTAR = Symbol('reintentar');
 function traducirErrorRegistro(error: unknown, d: DatosEmpresa): unknown {
   const { code, constraint, message } = (typeof error === 'object' && error !== null ? error : {}) as ErrorPg;
   if (code === 'P0001' && message === MENSAJE_BAJA) return new ErrorNegocio(MENSAJE_BAJA, 403);
+  // La empresa sin_registro ya tiene un registro esperando al jefe (registrar_empresa, 0009).
+  if (code === 'P0001' && message === MENSAJE_REGISTRO_EN_CURSO) return new ErrorNegocio(MENSAJE_REGISTRO_EN_CURSO, 409);
   if (code === '22023') {
     if (message === MENSAJE_SIN_APARTADO_DISPONIBLE) return new ErrorNegocio(MENSAJE_SIN_APARTADO_DISPONIBLE, 400);
     // El id dejó de corresponder a RTN y correo: alguien más registró lo mismo a la vez.
@@ -441,8 +445,16 @@ export async function resolverSolicitud(
   // rechazar, se descartan. Va antes de recalcularEmpresa: solicitud, propuesta, empresa.
   let usuarioReemplazado: string | null = null;
   if (decision === 'aprobada') {
-    const { rows } = await sql<{ u: string | null }>`select utoh.propuesta_aplicar(${d.id}::uuid) as u`.execute(trx);
-    usuarioReemplazado = rows[0]?.u ?? null;
+    try {
+      const { rows } = await sql<{ u: string | null }>`select utoh.propuesta_aplicar(${d.id}::uuid) as u`.execute(trx);
+      usuarioReemplazado = rows[0]?.u ?? null;
+    } catch (error) {
+      // Propuesta descartada, o abierta sobre una empresa que ya no está sin_registro (0009): no se
+      // aplica ni se aprueba. La transacción se revierte entera; rechazarla sí la descarta.
+      const { code, message } = error as ErrorPg;
+      if (code === 'P0001' && message === MENSAJE_PROPUESTA_VIEJA) throw new ErrorNegocio(MENSAJE_PROPUESTA_VIEJA, 409);
+      throw error;
+    }
   } else {
     await sql`select utoh.propuesta_cerrar(${d.id}::uuid)`.execute(trx);
   }

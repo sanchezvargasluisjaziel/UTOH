@@ -83,6 +83,14 @@ Los dos restablecimientos piden el código del segundo factor de quien los ejecu
 
 Si el RTN o el correo de `POST /registro` corresponden a una empresa `sin_registro` que ya existe, la solicitud **no modifica** la empresa ni la contraseña o el correo de su usuario. Lo propuesto (nombre, RTN, correo, representante, teléfono y dirección cifrados con los mismos contextos de la empresa, y el hash Argon2id de la contraseña elegida) se guarda en `utoh.propuestas_registro`, ligado a las solicitudes; `utoh_app` no tiene permiso de lectura sobre su columna `hash_contrasena`. La respuesta no trae el usuario existente: devuelve `usuario: null` y el mensaje "Tu solicitud quedó registrada. Al aprobarse podrás entrar con tu usuario anterior y la contraseña que acabas de elegir.". Al aprobar, en la misma transacción que la resolución firmada, se aplican los datos, el correo y la contraseña (sin obligar a cambiarla) y se cierran las sesiones del usuario; al rechazar, cancelar o vencer la última solicitud pendiente de esa propuesta, se descartan el hash y los datos cifrados. En `GET /registro/solicitudes` cada solicitud lleva `reutiliza` y, solo para el jefe y mientras la propuesta esté abierta, los bloques `anterior` y `propuesta`.
 
+Reglas que lo protegen (migración `0009`):
+
+- Una empresa `sin_registro` tiene a lo sumo un registro en curso. Mientras haya una propuesta abierta o una solicitud pendiente, otro `POST /registro` con su RTN o correo responde 409 "Ya hay una solicitud de registro en curso para esta empresa.". La base bloquea la empresa antes de comprobarlo, así que dos registros simultáneos no pasan los dos.
+- Una propuesta solo se aplica mientras la empresa siga `sin_registro`. Al aplicarla se descartan las demás propuestas abiertas de la empresa. Aprobar una solicitud cuya propuesta ya se descartó, o cuya empresa ya tiene un registro aprobado, responde 409 "La empresa ya tiene un registro aprobado; esta solicitud trae datos distintos." y no cambia nada; esa solicitud solo puede rechazarse.
+- Al aplicarla se borra el segundo factor del usuario (era del dueño anterior) y `requiere_mfa` queda en `false`, como en toda empresa. Si la empresa no tenía usuario y el nombre propuesto ya existe, se usa el sufijo `.2`, `.3`…, como al registrar.
+- Dar de baja la empresa cancela sus solicitudes pendientes y descarta la propuesta que llevaran.
+- `solicitudes_registro.propuesta_id` no cambia nunca, y solo `registrar_empresa` lo fija al crear la solicitud.
+
 La prueba `test/seguridad-matriz.test.ts` recorre cada ruta registrada con cada rol y falla si aparece una ruta que no esté en su tabla.
 
 ## Cambiar contraseñas

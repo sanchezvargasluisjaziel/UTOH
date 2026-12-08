@@ -863,6 +863,198 @@ describe('registro de una empresa sin_registro existente: la propuesta espera al
     expect((await filaUsuario(e.usuarioId)).hash_contrasena).toBe(e.hashViejo);
     expect((await propuestaDe(e.empresaId)).cerrada_en).toBeNull();
   });
+
+  // ─── Endurecimiento de las propuestas ─────────────────────────────────────────────────────
+
+  const EN_CURSO = 'Ya hay una solicitud de registro en curso para esta empresa.';
+  const PROPUESTA_VIEJA = 'La empresa ya tiene un registro aprobado; esta solicitud trae datos distintos.';
+
+  // Propuesta abierta con su solicitud pendiente, escrita con el dueño: la API ya no deja crear
+  // una segunda, pero así se prueba que la base tampoco la aplicaría.
+  async function propuestaForzada(empresaId: string, apartado: string, rtn: string): Promise<{ propuestaId: string; solicitudId: string }> {
+    const hash = await hashContrasena('clave de alguien ajeno a la empresa');
+    return conContexto(dueno, SISTEMA, async (trx) => {
+      const { rows: p } = await sql<{ id: string }>`insert into utoh.propuestas_registro (empresa_id, nombre, rtn, correo, usuario, hash_contrasena)
+        values (${empresaId}::uuid, ${`Intrusa ${hex(6)}`}, ${rtn}, ${`intrusa.${hex(6)}@ejemplo.hn`}, ${`intrusa.${hex()}`}, ${hash}) returning id`.execute(trx);
+      const propuestaId = p[0]!.id;
+      const { rows: s } = await sql<{ id: string }>`insert into utoh.solicitudes_registro (folio, empresa_id, apartado, propuesta_id)
+        values (${`SOL-REG-2097-${String(randomInt(0, 1_000_000)).padStart(6, '0')}`}, ${empresaId}::uuid, ${apartado}, ${propuestaId}::uuid) returning id`.execute(trx);
+      return { propuestaId, solicitudId: s[0]!.id };
+    });
+  }
+
+  const propuestaPorId = async (id: string) =>
+    (await consulta<{ cerrada_en: Date | null; aplicada: boolean; hash_contrasena: string | null; representante_cifrado: string | null }>(
+      sql`select cerrada_en, aplicada, hash_contrasena, representante_cifrado from utoh.propuestas_registro where id = ${id}::uuid`))[0]!;
+
+  it('un segundo registro de la misma empresa mientras hay uno en curso da 409, aunque pida otro apartado', async () => {
+    const e = await existente();
+    await reRegistrar(e, { apartados: ['2'] });
+    const r = await post('/registro', datos({ rtn: e.rtn, nombre: `Otra ${hex(6)}`, apartados: ['1'] }));
+    expect(r.statusCode).toBe(409);
+    expect(r.json()).toEqual({ error: EN_CURSO });
+    expect(await consulta(sql`select 1 from utoh.propuestas_registro where empresa_id = ${e.empresaId}::uuid`)).toHaveLength(1);
+    expect(await solicitudesDe(e.empresaId)).toHaveLength(1);
+  });
+
+  it('dos registros simultáneos de la misma empresa: solo uno pasa', async () => {
+    const e = await existente();
+    const respuestas = await Promise.all(['1', '2'].map((a) =>
+      post('/registro', datos({ rtn: e.rtn, nombre: `Simultanea ${hex(6)}`, apartados: [a] }))));
+    expect(respuestas.map((r) => r.statusCode).sort()).toEqual([201, 409]);
+    expect(await consulta(sql`select 1 from utoh.propuestas_registro where empresa_id = ${e.empresaId}::uuid`)).toHaveLength(1);
+  });
+
+  it('aplicar una propuesta descarta las demás abiertas y ninguna otra puede reemplazar la credencial activa', async () => {
+    const e = await existente();
+    const { d } = await reRegistrar(e, { apartados: ['1'] });
+    const sB = (await solicitudesDe(e.empresaId))[0]!.id;
+    const intrusa = await propuestaForzada(e.empresaId, '2', e.rtn);
+
+    expect((await resolver(sB, 'aprobada', await jefeConCodigo())).statusCode).toBe(200);
+    const descartada = await propuestaPorId(intrusa.propuestaId);
+    expect(descartada).toMatchObject({ aplicada: false, hash_contrasena: null });
+    expect(descartada.cerrada_en).not.toBeNull();
+
+    const r = await resolver(intrusa.solicitudId, 'aprobada', await jefeConCodigo());
+    expect(r.statusCode).toBe(409);
+    expect(r.json()).toEqual({ error: PROPUESTA_VIEJA });
+    const u = await filaUsuario(e.usuarioId);
+    expect(u.correo).toBe(d.correo);
+    expect(await verificarContrasena(u.hash_contrasena, CLAVE_REGISTRO)).toBe(true);
+    expect((await consulta<{ nombre: string }>(sql`select nombre from utoh.empresas where id = ${e.empresaId}::uuid`))[0]!.nombre).toBe(d.nombre);
+    expect((await consulta<{ estado: string }>(sql`select estado from utoh.solicitudes_registro where id = ${intrusa.solicitudId}::uuid`))[0]!.estado).toBe('pendiente');
+
+    // Una propuesta abierta sobre una empresa que ya está activa tampoco se aplica.
+    const tardia = await propuestaForzada(e.empresaId, '3', e.rtn);
+    const r2 = await resolver(tardia.solicitudId, 'aprobada', await jefeConCodigo());
+    expect(r2.statusCode).toBe(409);
+    expect(r2.json()).toEqual({ error: PROPUESTA_VIEJA });
+    expect(await verificarContrasena((await filaUsuario(e.usuarioId)).hash_contrasena, CLAVE_REGISTRO)).toBe(true);
+    expect((await propuestaPorId(tardia.propuestaId)).cerrada_en).toBeNull();
+    // Rechazarla sí la descarta.
+    expect((await resolver(tardia.solicitudId, 'rechazada', await jefeConCodigo())).statusCode).toBe(200);
+    expect(await propuestaPorId(tardia.propuestaId)).toMatchObject({ hash_contrasena: null, aplicada: false });
+  });
+
+  it('aprobar quita el segundo factor del dueño anterior y deja requiere_mfa como el de una empresa', async () => {
+    const e = await existente();
+    await conContexto(dueno, SISTEMA, async (trx) => {
+      await guardarSecreto(trx, cifrador, e.usuarioId, generarSecreto());
+    });
+    const { solicitudId } = await reRegistrar(e);
+    expect((await resolver(solicitudId, 'aprobada', await jefeConCodigo())).statusCode).toBe(200);
+    expect(await consulta(sql`select 1 from utoh.mfa_totp where usuario_id = ${e.usuarioId}::uuid`)).toHaveLength(0);
+    const [u] = await consulta<{ requiere_mfa: boolean }>(sql`select requiere_mfa from utoh.usuarios where id = ${e.usuarioId}::uuid`);
+    expect(u!.requiere_mfa).toBe(false);
+    const entrada = await post('/auth/entrar', { usuario: e.usuario, contrasena: CLAVE_REGISTRO });
+    expect(entrada.statusCode).toBe(200);
+    expect(entrada.json<{ estado: string }>().estado).toBe('completa');
+  });
+
+  it('empresa sin usuario: al aprobar se crea su usuario y toma sufijo si el nombre ya existe', async () => {
+    const empresaId = randomUUID();
+    const rtn = rtnAleatorio();
+    await consulta(sql`insert into utoh.empresas (id, nombre, rtn, correo, estado)
+      values (${empresaId}::uuid, ${`Sin usuario ${hex(6)}`}, ${rtn}, ${`sinusuario.${hex(6)}@ejemplo.hn`}, 'sin_registro')`);
+    const sufijo = hex(6);
+    const base = `propuesta.${sufijo}`;
+    await consulta(sql`insert into utoh.usuarios (usuario, hash_contrasena, rol, requiere_mfa) values (${base}, 'h', 'admin1', true)`);
+    const d = datos({ rtn, nombre: `Propuesta ${sufijo}` });
+    expect((await post('/registro', d)).statusCode).toBe(201);
+    const solicitudId = (await solicitudesDe(empresaId))[0]!.id;
+    const r = await resolver(solicitudId, 'aprobada', await jefeConCodigo());
+    expect(r.statusCode, r.body).toBe(200);
+    const [u] = await consulta<{ usuario: string; activo: boolean }>(sql`select usuario::text as usuario, activo from utoh.usuarios where empresa_id = ${empresaId}::uuid`);
+    expect(u).toEqual({ usuario: `${base}.2`, activo: true });
+    expect((await post('/auth/entrar', { usuario: `${base}.2`, contrasena: CLAVE_REGISTRO })).statusCode).toBe(200);
+  });
+
+  it('aprobar con un correo que otra empresa tomó entretanto responde 409 y no cambia nada', async () => {
+    const e = await existente();
+    const { d, solicitudId } = await reRegistrar(e);
+    const ocupada = await empresaActiva('1');
+    await consulta(sql`update utoh.empresas set correo = ${d.correo} where id = ${ocupada.empresaId}::uuid`);
+    const r = await resolver(solicitudId, 'aprobada', await jefeConCodigo());
+    expect(r.statusCode).toBe(409);
+    expect(r.json()).toEqual({ error: 'Ese correo ya está registrado en otra empresa.' });
+    expect((await filaUsuario(e.usuarioId)).hash_contrasena).toBe(e.hashViejo);
+    expect((await propuestaDe(e.empresaId)).cerrada_en).toBeNull();
+  });
+
+  it('utoh_app no puede fijar ni cambiar propuesta_id, ni como jefe ni como empresa', async () => {
+    const e = await existente();
+    const { solicitudId } = await reRegistrar(e);
+    const [p] = await consulta<{ id: string }>(sql`select id from utoh.propuestas_registro where empresa_id = ${e.empresaId}::uuid`);
+    const jefe = await crearUsuario('jefe');
+    const ctxJefe = { rol: 'jefe', usuarioId: jefe.id, empresaId: null, apartado: null } as const;
+    await expect(conContexto(dbApp, ctxJefe, async (trx) => {
+      await sql`update utoh.solicitudes_registro set propuesta_id = null, resuelta_por = ${jefe.id}::uuid where id = ${solicitudId}::uuid`.execute(trx);
+    })).rejects.toMatchObject({ code: '23514' });
+    const otra = await existente();
+    const ajena = await reRegistrar(otra);
+    await expect(conContexto(dbApp, ctxJefe, async (trx) => {
+      await sql`update utoh.solicitudes_registro set propuesta_id = ${p!.id}::uuid, resuelta_por = ${jefe.id}::uuid where id = ${ajena.solicitudId}::uuid`.execute(trx);
+    })).rejects.toMatchObject({ code: '23514' });
+
+    const activa = await empresaActiva('1');
+    await expect(conContexto(dbApp, { rol: 'empresa', usuarioId: activa.id, empresaId: activa.empresaId, apartado: null }, async (trx) => {
+      await sql`insert into utoh.solicitudes_registro (folio, empresa_id, apartado, propuesta_id)
+        values (${`SOL-REG-2097-${String(randomInt(0, 1_000_000)).padStart(6, '0')}`}, ${activa.empresaId}::uuid, '2', ${p!.id}::uuid)`.execute(trx);
+    })).rejects.toMatchObject({ code: '42501' });
+    await expect(conContexto(dbApp, ctxJefe, async (trx) => {
+      await sql`insert into utoh.solicitudes_registro (folio, empresa_id, apartado, propuesta_id)
+        values (${`SOL-REG-2097-${String(randomInt(0, 1_000_000)).padStart(6, '0')}`}, ${activa.empresaId}::uuid, '3', ${p!.id}::uuid)`.execute(trx);
+    })).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('dar de baja la empresa descarta su propuesta abierta', async () => {
+    const e = await existente();
+    await reRegistrar(e);
+    const jefe = await jefeConCodigo();
+    desfase = 30_000;
+    let r;
+    try {
+      r = await post('/bajas', { tipo: 'empresa', id: e.empresaId, motivo: 'Cierre', codigoTotp: jefe.c() }, jefe.token);
+    } finally {
+      desfase = 0;
+    }
+    expect(r.statusCode, r.body).toBe(200);
+    expect((await solicitudesDe(e.empresaId))[0]!.estado).toBe('cancelada');
+    const p = await propuestaDe(e.empresaId);
+    expect(p).toMatchObject({ aplicada: false, hash_contrasena: null, representante_cifrado: null });
+    expect(p.cerrada_en).not.toBeNull();
+  });
+
+  it('dos rechazos simultáneos de las solicitudes de una misma propuesta la dejan cerrada', async () => {
+    const e = await existente();
+    await reRegistrar(e, { apartados: ['1', '2'] });
+    const [s1, s2] = await solicitudesDe(e.empresaId);
+    const jefe = await crearUsuario('jefe');
+    const ctx = { rol: 'jefe', usuarioId: jefe.id, empresaId: null, apartado: null } as const;
+    const rechazar = async (trx: Parameters<Parameters<typeof conContexto>[2]>[0], id: string): Promise<void> => {
+      await sql`update utoh.solicitudes_registro set estado = 'rechazada', resuelta_por = ${jefe.id}::uuid, motivo = 'x'
+        where id = ${id}::uuid`.execute(trx);
+      await sql`select utoh.propuesta_cerrar(${id}::uuid)`.execute(trx);
+    };
+    let soltar!: () => void;
+    const espera = new Promise<void>((res) => { soltar = res; });
+    let avisar!: () => void;
+    const primeraLista = new Promise<void>((res) => { avisar = res; });
+    const primera = conContexto(dbApp, ctx, async (trx) => {
+      await rechazar(trx, s1!.id);
+      avisar();
+      await espera;
+    });
+    await primeraLista;
+    const segunda = conContexto(dbApp, ctx, async (trx) => rechazar(trx, s2!.id));
+    await new Promise((res) => setTimeout(res, 300));
+    soltar();
+    await Promise.all([primera, segunda]);
+    const p = await propuestaDe(e.empresaId);
+    expect(p).toMatchObject({ aplicada: false, hash_contrasena: null });
+    expect(p.cerrada_en).not.toBeNull();
+  });
 });
 
 const formatearRtnPrueba = (rtn: string): string => `${rtn.replaceAll('-', '').slice(0, 4)}-${rtn.replaceAll('-', '').slice(4, 8)}-${rtn.replaceAll('-', '').slice(8)}`;
