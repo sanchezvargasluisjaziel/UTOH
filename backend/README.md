@@ -135,6 +135,8 @@ SQL
 
 `npm run seguridad` corre, sin detenerse en el primer fallo, `npm audit`, gitleaks (el historial del repositorio y, aparte, el árbol de trabajo con lo que aún no se confirma, sin los archivos que git ignora como `.env` y `secretos/`), semgrep, ESLint y `tsc`. Los contenedores montan el código de solo lectura y gitleaks corre sin red. Termina con código distinto de 0 si algún paso falla. Necesita Docker para gitleaks y semgrep; las imágenes están fijadas por etiqueta y huella.
 
+El paso de `npm audit` lo corre `scripts/auditoria-dependencias.ts`: falla con cualquier alerta de producción de severidad moderada o mayor que no esté en su lista de excepciones. Las alertas de `exceljs` 4.4.0 se tratan así: `uuid` se fija a 11.1.1 con `overrides` en `package.json` (compatible, solo se usa `v4`). Las otras dos (`unzipper`, Zip Slip, GHSA-2756-j7rr-9464, y `glob`, GHSA-c6wh-w8c3-cv3g, que arrastra a `archiver`) no se corrigen con `overrides` porque subir esas versiones rompe exceljs: `archiver` 7 y 8 no aceptan sus flujos y `unzipper` 0.11 en adelante rompe `WorkbookReader`. No son alcanzables: la API solo escribe libros con `Workbook.xlsx.writeBuffer` (no lee archivos `.xlsx`, ni usa `archiver.glob` ni la extracción de `unzipper`). Cada excepción lleva su motivo y vence el 2027-06-30; pasada esa fecha el paso vuelve a fallar hasta que se revise (`test/auditoria-dependencias.test.ts`). Una alerta que no esté en la lista sigue fallando.
+
 ## Semillas de demostración
 
 `npm run semillas:demo` exige `DEMO_CONTRASENA` (mínimo 12 caracteres, sin valor por defecto). Se niega a correr con `ENTORNO=produccion`, pero esa protección depende solo de la variable `ENTORNO`, no de la base a la que apunte `DATABASE_URL_DUENO`: nunca la apuntes a una base real.

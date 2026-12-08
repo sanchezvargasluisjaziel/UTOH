@@ -42,10 +42,12 @@ function copiarArbolVisible() {
 
 const pasos = [
   {
+    // Falla con cualquier alerta de producción de severidad moderada o mayor que no esté en la lista
+    // de excepciones de scripts/auditoria-dependencias.ts (con motivo y fecha de vencimiento).
     nombre: 'npm audit (dependencias de producción)',
-    comando: 'npm',
+    comando: 'npx',
     shell: windows,
-    args: ['audit', '--omit=dev', '--audit-level=moderate'],
+    args: ['tsx', 'scripts/auditoria-dependencias.ts'],
   },
   {
     nombre: 'gitleaks (historial del repositorio)',
