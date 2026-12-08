@@ -52,7 +52,7 @@ export async function objetivoPermitido(trx: Transaction<BD>, actor: Actor, id: 
   const permitidos = PUEDE_RESTABLECER.get(actor.rol);
   // Un rol sin facultad ni siquiera ve usuarios ajenos: se rechaza antes de buscar.
   if (permitidos === undefined) throw new ErrorNegocio(MENSAJE_SIN_PERMISO, 403);
-  const { rows } = await sql<Objetivo>`select id, usuario::text as usuario, rol, empresa_id from utoh.usuarios where id = ${id}::uuid for update`.execute(trx);
+  const { rows } = await sql<Objetivo>`select id, usuario::text as usuario, rol, empresa_id from utoh.usuarios where id = ${id}::uuid for no key update`.execute(trx);
   const objetivo = rows[0];
   if (!objetivo) throw new ErrorNegocio(MENSAJE_NO_ENCONTRADO, 404);
   if (objetivo.id === actor.usuarioId || !permitidos.includes(objetivo.rol)) throw new ErrorNegocio(MENSAJE_SIN_PERMISO, 403);

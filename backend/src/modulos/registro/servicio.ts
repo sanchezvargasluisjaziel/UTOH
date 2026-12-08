@@ -310,7 +310,7 @@ export async function bloquearResolucion(trx: Transaction<BD>, id: string, decis
 // refreshCompanyRegistrationStatus (requests.js:46-59): con un apartado aprobado la empresa queda
 // activa y su usuario activo; sin aprobados ni pendientes vuelve a sin_registro con usuario inactivo.
 export async function recalcularEmpresa(trx: Transaction<BD>, empresaId: string): Promise<void> {
-  const { rows: empresa } = await sql<{ estado: string }>`select estado from utoh.empresas where id = ${empresaId}::uuid for update`.execute(trx);
+  const { rows: empresa } = await sql<{ estado: string }>`select estado from utoh.empresas where id = ${empresaId}::uuid for no key update`.execute(trx);
   if (!empresa[0] || empresa[0].estado === 'baja') return;
   const { rows: estados } = await sql<{ estado: string }>`select distinct estado from utoh.solicitudes_registro where empresa_id = ${empresaId}::uuid`.execute(trx);
   const hay = (e: string): boolean => estados.some((x) => x.estado === e);

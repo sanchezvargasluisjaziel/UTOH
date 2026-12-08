@@ -109,7 +109,7 @@ export async function cambiarEmpresa(
   idPeticion: string,
 ): Promise<RespuestaEmpresa> {
   const { rows: filas } = await sql<{ nombre: string; rtn: string; correo: string | null }>`select nombre, rtn, correo::text as correo
-    from utoh.empresas where id = ${id}::uuid for update`.execute(trx);
+    from utoh.empresas where id = ${id}::uuid for no key update`.execute(trx);
   const actual = filas[0];
   if (!actual) throw new ErrorNegocio(MENSAJE_SIN_EMPRESA, 404);
 
@@ -190,11 +190,11 @@ function capacidadDe(tipo: TipoBaja): Capacidad {
   return tipo === 'empresa' ? 'editCompanies' : tipo === 'sustancia' ? 'editCatalog' : 'editQuotas';
 }
 
-/** Busca y bloquea (for update) el objeto; la seguridad por fila decide si quien llama lo ve. */
+/** Busca y bloquea (for no key update en empresas y usuarios, for update en el resto) el objeto; la seguridad por fila decide si quien llama lo ve. */
 async function cargarObjetivo(trx: Transaction<BD>, tipo: TipoBaja, id: string): Promise<Objetivo | null> {
   if (tipo === 'empresa') {
     const { rows } = await sql<{ nombre: string; rtn: string; estado: string }>`select nombre, rtn, estado from utoh.empresas
-      where id = ${id}::uuid for update`.execute(trx);
+      where id = ${id}::uuid for no key update`.execute(trx);
     const f = rows[0];
     return f ? { tipo, id, activo: f.estado !== 'baja', etiqueta: `la empresa "${f.nombre}"`, apartado: null, empresaId: id, rtn: f.rtn, cuota: null, nombre: f.nombre } : null;
   }

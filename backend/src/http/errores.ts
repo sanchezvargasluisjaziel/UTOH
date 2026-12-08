@@ -30,6 +30,9 @@ const MENSAJES_RESTRICCION = new Map<string, { mensaje: string; estado: number }
 // el del frontend (sin datos internos, solo el nombre de una sustancia del catálogo).
 const PREFIJOS_DISPARADOR = ['No se puede solicitar un equipo o parte usado con'];
 
+export const MENSAJE_OPERACION_EN_CURSO = 'Hay otra operación en curso. Intenta de nuevo.';
+const CODIGOS_CONCURRENCIA = new Set(['40P01', '40001', '55P03']);
+
 // 23505 unicidad, 23503 llave foránea, 23514 check.
 const CODIGOS_RESTRICCION = new Set(['23505', '23503', '23514']);
 
@@ -41,6 +44,9 @@ const CODIGOS_RESTRICCION = new Set(['23505', '23503', '23514']);
 export function mapearErrorPg(error: unknown): unknown {
   if (typeof error !== 'object' || error === null) return error;
   const { code, constraint, message } = error as { code?: unknown; constraint?: unknown; message?: unknown };
+  // Interbloqueo (40P01), fallo de serialización (40001) o candado que no se obtuvo a tiempo (55P03):
+  // la operación no se aplicó y repetirla suele bastar.
+  if (typeof code === 'string' && CODIGOS_CONCURRENCIA.has(code)) return new ErrorNegocio(MENSAJE_OPERACION_EN_CURSO, 409);
   if (code === '23514' && constraint === undefined && typeof message === 'string' && PREFIJOS_DISPARADOR.some((p) => message.startsWith(p))) {
     return new ErrorNegocio(message, 400);
   }

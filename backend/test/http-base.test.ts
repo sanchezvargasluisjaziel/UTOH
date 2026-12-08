@@ -272,6 +272,13 @@ describe('mapearErrorPg', () => {
     expect(mapearErrorPg(sinMensaje)).toBe(sinMensaje);
     expect(mapearErrorPg(null)).toBeNull();
   });
+
+  it.each(['40P01', '40001', '55P03'])('traduce el código de concurrencia %s a un 409 reintentable', (code) => {
+    const e = mapearErrorPg({ code, message: 'detalle interno' });
+    expect(e).toBeInstanceOf(ErrorNegocio);
+    expect((e as ErrorNegocio).estado).toBe(409);
+    expect((e as ErrorNegocio).message).toBe('Hay otra operación en curso. Intenta de nuevo.');
+  });
 });
 
 describe('pool y arranque', () => {

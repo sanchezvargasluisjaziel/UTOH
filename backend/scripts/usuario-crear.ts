@@ -74,7 +74,7 @@ async function recuperar(db: ReturnType<typeof crearDb>, redisUrl: string, usuar
   const temporal = generarTemporal();
   const hash = await hashContrasena(temporal);
   const id = await conContexto(db, SISTEMA, async (trx) => {
-    const { rows } = await sql<{ id: string; rol: string }>`select id, rol from utoh.usuarios where usuario = ${usuario} for update`.execute(trx);
+    const { rows } = await sql<{ id: string; rol: string }>`select id, rol from utoh.usuarios where usuario = ${usuario} for no key update`.execute(trx);
     const fila = rows[0];
     if (!fila) throw new ErrorUso('No existe ese usuario.');
     await sql`update utoh.usuarios set hash_contrasena = ${hash}, debe_cambiar_contrasena = true where id = ${fila.id}::uuid`.execute(trx);
