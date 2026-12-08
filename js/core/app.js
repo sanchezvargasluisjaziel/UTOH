@@ -26,7 +26,8 @@ window.landingTab = function(user) {
 let authScreenShown = false;
 
 window.renderAll = function() {
-    if (typeof window.expireRegistrationRequests === 'function') window.expireRegistrationRequests();
+    // En modo API el servidor vence las solicitudes: aquí no se hace ninguna petición por dibujar.
+    if (!(window.esModoApi && window.esModoApi()) && typeof window.expireRegistrationRequests === 'function') window.expireRegistrationRequests();
     const user = typeof window.currentUser === 'function' ? window.currentUser() : null;
     const shell = document.getElementById('app-shell');
     const auth = document.getElementById('auth-screen');
@@ -221,18 +222,40 @@ function renderActiveTab() {
     contentDiv.innerHTML = html;
 }
 
+// Si el arranque falla, el usuario ve un aviso en lugar de una página en blanco.
+function mostrarFalloDeArranque(err) {
+    console.error('No se pudo iniciar el sistema:', err);
+    const shell = document.getElementById('app-shell');
+    if (shell) { shell.classList.add('hidden'); shell.classList.remove('flex'); }
+    const auth = document.getElementById('auth-screen');
+    if (!auth) return;
+    auth.classList.remove('hidden');
+    auth.innerHTML = '';
+    const aviso = document.createElement('div');
+    aviso.className = 'p-10 text-center text-red-600 font-bold';
+    aviso.textContent = 'No se pudo iniciar el sistema. Recarga la página; si el problema continúa, avisa a Sistemas.';
+    auth.appendChild(aviso);
+}
+
 // Inicializar al cargar la ventana
 // Primero se elige el modo (demo o conectado a la API) y se inicia su capa de datos; recién entonces se dibuja.
 window.addEventListener('DOMContentLoaded', async () => {
-    window.elegirDatos(await window.detectarModo());
-    if (!window.datos) throw new Error('Modo API no disponible');
-    await window.datos.iniciar();
-    if (typeof window.expireRegistrationRequests === 'function') await window.expireRegistrationRequests();
-    window.renderAll();
-    // Revisa vencimientos cada minuto; vuelve a dibujar solo si venció algo
-    setInterval(async () => {
-        if (typeof window.expireRegistrationRequests === 'function' && await window.expireRegistrationRequests() > 0) window.renderAll();
-    }, 60000);
+    try {
+        window.elegirDatos(await window.detectarModo());
+        if (!window.datos) throw new Error('Modo API no disponible');
+        await window.datos.iniciar();
+        if (!window.esModoApi() && typeof window.expireRegistrationRequests === 'function') await window.expireRegistrationRequests();
+        window.renderAll();
+    } catch (err) {
+        mostrarFalloDeArranque(err);
+        return;
+    }
+    // Revisa vencimientos cada minuto; vuelve a dibujar solo si venció algo (en modo API lo hace el servidor)
+    if (!window.esModoApi()) {
+        setInterval(async () => {
+            if (typeof window.expireRegistrationRequests === 'function' && await window.expireRegistrationRequests() > 0) window.renderAll();
+        }, 60000);
+    }
 });
 
 // Acciones de index.html (barra lateral y barra superior).

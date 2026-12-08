@@ -14,10 +14,12 @@ window.hashPassword = async function(password, salt) {
 };
 
 window.setSession = function(userId) {
+    if (window.esModoApi && window.esModoApi()) return; // en modo API la sesión es solo la cookie de la API
     try { sessionStorage.setItem(window.SESSION_KEY, String(userId)); } catch (e) { /* sin acceso */ }
 };
 
 window.currentUser = function() {
+    if (window.esModoApi && window.esModoApi()) return window.appState.usuarioSesion || null; // sin sessionStorage en modo API
     let id = null;
     try { id = sessionStorage.getItem(window.SESSION_KEY); } catch (e) { return null; }
     if (!id) return null;

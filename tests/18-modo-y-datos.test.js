@@ -80,6 +80,7 @@ test('elegirDatos fija UTOH_MODO y datos', () => {
 
 test('elegirDatos("api") sin datosApi no lanza (el arranque avisa)', () => {
     const ctx = loadApp();
+    ctx.datosApi = undefined;
     assert.doesNotThrow(() => ctx.elegirDatos('api'));
     assert.strictEqual(ctx.datos, undefined);
 });

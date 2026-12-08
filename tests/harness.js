@@ -27,6 +27,9 @@ const DEFAULT_FILES = [
     'js/core/ui.js',
     'js/datos/modo.js',
     'js/datos/demo.js',
+    'js/datos/cliente.js',
+    'js/datos/traduccion.js',
+    'js/datos/api.js',
     'js/services/db.js',
     'js/services/requests.js',
     'js/services/export-xlsx.js',
@@ -98,6 +101,9 @@ function loadApp(files = DEFAULT_FILES, opts = {}) {
     context.setTimeout = setTimeout;
     context.clearTimeout = clearTimeout;
     context.AbortController = AbortController;
+    context.URL = URL;
+    context.URLSearchParams = URLSearchParams;
+    context.Blob = Blob;
     if (opts.fetch) context.fetch = opts.fetch;
     context.setInterval = setInterval;
     context.clearInterval = clearInterval;
@@ -120,7 +126,7 @@ function loadApp(files = DEFAULT_FILES, opts = {}) {
     const modo = opts.modo || 'demo';
     context.elegirDatos(modo);
     // iniciar() es síncrona en lo que importa: hidrata el estado antes de devolver el contexto
-    if (modo === 'demo') context.datosDemo.iniciar();
+    if (modo === 'demo' && context.datosDemo) context.datosDemo.iniciar();
     return context;
 }
 
