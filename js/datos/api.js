@@ -294,6 +294,7 @@
         const sustancia = s.substances.find(x => x.name === substance && String(x.module) === '1');
         if (!empresa) return avisarFallo(titulo, { error: 'Seleccione una empresa registrada.' });
         if (!sustancia) return avisarFallo(titulo, { error: 'Seleccione una sustancia regulada sujeta a cuota.' });
+        if (year === null || year === undefined || !Number.isInteger(Number(year))) return avisarFallo(titulo, { error: 'Selecciona un año fiscal activo.' });
         const existente = s.quotas.find(q => q.company === company && q.substance === substance && Number(q.year) === Number(year));
         if (existente && !window.isActive(existente)) {
             return avisarFallo(titulo, { error: 'Ya existe una cuota dada de baja para esa empresa, sustancia y año. Reactívela en lugar de crear otra.' });
@@ -303,7 +304,11 @@
             ? await window.clienteApi.pedir('PATCH', `/cuotas/${encodeURIComponent(existente.id)}`, limites)
             : await window.clienteApi.pedir('POST', '/cuotas', Object.assign({ empresaId: empresa.id, sustanciaId: sustancia.id, anio: Number(year) }, limites));
         await recargarTras(COLECCIONES_POR_OPERACION.cuotas, r);
-        if (!r.ok) return avisarFallo(titulo, r);
+        if (!r.ok) {
+            avisarFallo(titulo, r);
+            if (r.estado === 409) window.renderAll();
+            return false;
+        }
         window.showToast(`Cuota guardada para ${company}`);
         window.renderAll();
         return true;
@@ -331,7 +336,11 @@
         if (!sustancia) return avisarFallo(titulo, { error: 'Seleccione una sustancia o equipo del catálogo.' });
         const r = await window.clienteApi.pedir('POST', '/asignaciones', { empresaId: empresa.id, apartado: String(module), sustanciaId: sustancia.id });
         await recargarTras(COLECCIONES_POR_OPERACION.asignaciones, r);
-        if (!r.ok) return avisarFallo(titulo, r);
+        if (!r.ok) {
+            avisarFallo(titulo, r);
+            if (r.estado === 409) window.renderAll();
+            return false;
+        }
         window.showToast(`${company} asignada a "${window.moduleName(module)}"`);
         window.renderAll();
         return true;

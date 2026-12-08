@@ -523,3 +523,38 @@ test('anios: en modo API la vista no muestra "Editar" en los años', () => {
     assert.ok(html.includes('handleAddYear'));
     assert.ok(!html.includes('openEditYearModal'));
 });
+
+test('catálogo: en modo API la casilla de PCG confirmado se oculta y confirmed solo no manda nada', async () => {
+    const html = `<div id="edit-modal"><input id="edit-modal-id"><input id="edit-modal-type"><div id="edit-modal-title"></div>
+<div id="edit-modal-name-container"></div><div id="edit-modal-name-label"></div><input id="edit-modal-input">
+<div id="edit-modal-module-container"></div><select id="edit-modal-module"><option value="1">1</option></select><input id="edit-modal-tariff">
+<div id="edit-modal-refrigerant-container"></div><input id="edit-modal-refrigerant"><div id="edit-modal-gwp-container"></div><input id="edit-modal-gwp">
+<div id="edit-modal-gwp-pending" class="hidden"><div id="edit-modal-gwp-note"></div><label id="lbl"><input type="checkbox" id="edit-modal-gwp-confirmed"> PCG</label></div>
+<div id="edit-modal-limit-container"></div><div id="edit-modal-date-container"></div><div id="edit-modal-limitco2-container"></div>
+<div id="edit-modal-rtn-container"></div><div id="edit-modal-company-container"></div></div>`;
+    const fetch = crearFetchFalso({});
+    const { window, document } = cargarConDom(html, [...DEFAULT_FILES, 'js/modals/edit-delete.js']);
+    window.fetch = fetch;
+    window.elegirDatos('api');
+    window.appState.substances = [window.traduccion.sustancia({ ...sustancias[0], pcg: null, pcgConfirmado: false })];
+    window.openEditSubstanceModal(SUS1);
+    assert.ok(document.getElementById('lbl').classList.contains('hidden'));
+    assert.ok(document.getElementById('edit-modal-gwp-note').innerText.includes('queda confirmado'));
+    const s = window.appState.substances[0];
+    const r = await window.datosApi.editSubstance(SUS1, { name: s.name, module: s.module, tariff: s.tariff, refrigerant: s.refrigerant, gwp: null, confirmed: true });
+    assert.strictEqual(r.sinCambio, true);
+    assert.strictEqual(fetch.llamadas.length, 0);
+});
+
+test('cuotas: sin año fiscal activo no se manda nada y un 409 redibuja', async () => {
+    const a = cargarCat();
+    const ok = await a.ctx.datosApi.saveQuotaToDB('Empresa Uno', 'HFC-134a', 10, null, null);
+    assert.strictEqual(ok, false);
+    assert.strictEqual(a.fetch.llamadas.length, 0);
+    assert.ok(avisos(a.ctx).some(x => x.text === 'Selecciona un año fiscal activo.'));
+    const b = cargarCat({ [`POST ${A}/cuotas`]: { estado: 409, cuerpo: { error: 'Ya existe.' } } });
+    let dibujos = 0;
+    b.ctx.renderAll = () => { dibujos++; };
+    assert.strictEqual(await b.ctx.datosApi.saveQuotaToDB('Empresa Uno', 'HFC-134a', 10, 2026, null), false);
+    assert.strictEqual(dibujos, 1);
+});

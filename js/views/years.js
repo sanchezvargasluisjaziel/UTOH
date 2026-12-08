@@ -9,7 +9,7 @@ function renderYears() {
     return `
         <div class="mb-6">
             <h2 class="text-2xl font-bold text-gray-800">Gestor de Años Fiscales (2 Ene - 31 Dic)</h2>
-            <p class="text-sm text-gray-500">Agregue o edite años fiscales para el control de importaciones.</p>
+            <p class="text-sm text-gray-500">${window.esModoApi() ? 'Agregue años fiscales para el control de importaciones.' : 'Agregue o edite años fiscales para el control de importaciones.'}</p>
         </div>
         ${canYears ? `<div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5 mb-6 max-w-md">
             <form data-al-enviar="handleAddYear" class="flex gap-2">

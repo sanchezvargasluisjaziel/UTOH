@@ -80,8 +80,12 @@ window.openEditSubstanceModal = function(subId) {
     document.getElementById('edit-modal-gwp').value = (s.gwp === null || s.gwp === undefined) ? '' : s.gwp;
     // PCG por confirmar con Honduras: muestra la nota y la casilla para confirmarlo aunque el valor no cambie
     document.getElementById('edit-modal-gwp-pending').classList.toggle('hidden', !s.gwpPending);
-    document.getElementById('edit-modal-gwp-note').innerText = s.gwpNote || 'Valor por confirmar con Honduras.';
-    document.getElementById('edit-modal-gwp-confirmed').checked = false;
+    const nota = s.gwpNote || 'Valor por confirmar con Honduras.';
+    const casilla = document.getElementById('edit-modal-gwp-confirmed');
+    casilla.checked = false;
+    // La API confirma el PCG solo cuando se captura un factor distinto: sin casilla, con una pista.
+    casilla.parentElement.classList.toggle('hidden', window.esModoApi());
+    document.getElementById('edit-modal-gwp-note').innerText = window.esModoApi() ? `${nota} Al capturar el factor, queda confirmado.` : nota;
     toggleEditRefrigerantField();
 
     document.getElementById('edit-modal-limit-container').classList.add('hidden');
