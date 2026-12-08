@@ -206,7 +206,7 @@ window.handleRegisterSubmit = async function(e) {
     if (typeof window.submitRegistration !== 'function') {
         return customAlert('Registro no disponible', 'El registro se habilita en la siguiente versión.', 'info');
     }
-    if (!window.hasSecureCrypto()) return customAlert('No se puede registrar aquí', SIN_CRYPTO_MSG, 'warning');
+    if (!window.esModoApi() && !window.hasSecureCrypto()) return customAlert('No se puede registrar aquí', SIN_CRYPTO_MSG, 'warning');
 
     const btn = document.getElementById('register_submit');
     if (btn) btn.disabled = true;
@@ -222,7 +222,11 @@ window.handleRegisterSubmit = async function(e) {
         }
         const times = (res.requests || []).map(r => new Date(r.expiresAt).getTime()).filter(t => !isNaN(t));
         const when = times.length ? ` Tienes hasta el ${window.formatDateTimeMX(new Date(Math.min(...times)).toISOString())} (5 días).` : '';
-        await customAlert('Solicitud enviada', 'Un administrador debe verificar tu registro.' + when, 'success');
+        // En modo API el mensaje y el usuario salen de la respuesta; el texto de la API se muestra tal cual.
+        const detalle = window.esModoApi()
+            ? (res.mensaje || ('Un administrador debe verificar tu registro.' + (res.usuario ? ` Tu usuario es ${res.usuario}.` : '')))
+            : 'Un administrador debe verificar tu registro.' + when;
+        await customAlert('Solicitud enviada', detalle, 'success');
         window.renderAuthScreen('login');
     } finally {
         if (btn) btn.disabled = false;

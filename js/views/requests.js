@@ -333,8 +333,9 @@ window.decideRequest = async function(kind, id, decision) {
             return;
         }
         const rec = kind === 'registro' ? res.request : res.imp;
+        const corto = res.codigoCorto || (rec && rec.resolution && rec.resolution.short) || '';
         window.closeRequestDetail();
-        window.showToast(`Solicitud ${approve ? 'aprobada' : 'rechazada'} · ${rec.resolution.short}`, approve ? 'success' : 'error');
+        window.showToast(`Solicitud ${approve ? 'aprobada' : 'rechazada'} · ${corto}`, approve ? 'success' : 'error');
         window.renderAll();
     } finally {
         deciding = false;

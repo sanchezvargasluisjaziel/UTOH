@@ -161,9 +161,59 @@
 
     const estadoPendiente = () => pendiente;
 
+    // ---- Registro de empresas y solicitudes de registro ----
+    // Recarga lo que cambia la operación aunque haya fallado (un 409 deja la pantalla al día).
+    async function conRecarga(operacion, r) {
+        await recargar(COLECCIONES_POR_OPERACION[operacion]);
+        return r;
+    }
+
+    async function submitRegistration(input) {
+        const d = input || {};
+        const texto = v => String(v === undefined || v === null ? '' : v).trim();
+        const apartados = [...new Set((Array.isArray(d.modules) ? d.modules : []).map(String))];
+        const cuerpo = {
+            nombre: texto(d.name).replace(/\s+/g, ' '), rtn: texto(d.rtn), correo: texto(d.email),
+            representante: texto(d.legalRep), telefono: texto(d.phone), direccion: texto(d.address),
+            contrasena: String(d.password || ''), apartados
+        };
+        // Sin sesión: un 401 aquí no es "sesión terminada".
+        const r = await window.clienteApi.pedir('POST', '/registro', cuerpo, { sinSesion: true });
+        if (!r.ok) return { ok: false, error: r.error };
+        const datos = r.datos || {};
+        return { ok: true, folios: datos.folios || [], usuario: datos.usuario === undefined ? null : datos.usuario, mensaje: datos.mensaje };
+    }
+
+    async function requestAdditionalModule(companyId, modulo) {
+        const r = await window.clienteApi.pedir('POST', '/registro/apartados', { apartado: String(modulo) });
+        await conRecarga('registro', r);
+        return r.ok ? { ok: true, request: T().solicitud(r.datos) } : { ok: false, error: r.error };
+    }
+
+    async function cancelRegistrationRequest(requestId) {
+        const r = await window.clienteApi.pedir('POST', `/registro/solicitudes/${encodeURIComponent(requestId)}/cancelar`, {});
+        await conRecarga('registro', r);
+        return r.ok ? { ok: true, request: T().solicitud(r.datos) } : { ok: false, error: r.error };
+    }
+
+    async function resolveRegistration(requestId, decision, reason) {
+        return window.clienteApi.unaVez('registro:' + requestId, async () => {
+            const r = await window.clienteApi.pedir('POST', `/registro/solicitudes/${encodeURIComponent(requestId)}/resolver`, { decision, motivo: reason });
+            await conRecarga('solicitudes', r);
+            return r.ok ? { ok: true, codigoCorto: r.datos.codigoCorto } : { ok: false, error: r.error };
+        });
+    }
+
+    // La API vence sola: aquí solo se vuelven a pedir las solicitudes. Devuelve 0 (nada vencido en el cliente).
+    async function expireRegistrationRequests() {
+        await recargar(['solicitudes']);
+        return 0;
+    }
+
     window.datosApi = {
         iniciar, cargarTodo, recargar, vaciar, COLECCIONES_POR_OPERACION,
-        login, enviarCodigoTotp, inscribirTotp, activarTotp, cambiarContrasena, logout, estadoPendiente
+        login, enviarCodigoTotp, inscribirTotp, activarTotp, cambiarContrasena, logout, estadoPendiente,
+        submitRegistration, requestAdditionalModule, cancelRegistrationRequest, resolveRegistration, expireRegistrationRequests
     };
 
     // Por omisión solo borra los datos; js/views/sesion.js la reemplaza con la pantalla de entrar y el aviso.

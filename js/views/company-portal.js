@@ -22,19 +22,35 @@ const PORTAL_STATE_BADGE = {
     sin_solicitud: ['No solicitado', 'bg-gray-100 text-gray-600']
 };
 
+// Una operación de registro a la vez: evita doble envío mientras la petición está en vuelo.
+let portalRegistroEnVuelo = false;
+
 window.portalRequestModule = async function(companyId, mod) {
-    const res = await window.requestAdditionalModule(companyId, mod);
-    if (res.ok) showToast('Solicitud enviada. La Jefatura la revisará en un plazo de 5 días.');
-    else customAlert('No se pudo solicitar', res.error, 'error');
-    window.renderAll();
+    if (portalRegistroEnVuelo) return;
+    portalRegistroEnVuelo = true;
+    document.querySelectorAll('[data-accion="portalRequestModule"]').forEach(b => { b.disabled = true; });
+    try {
+        const res = await window.requestAdditionalModule(companyId, mod);
+        if (res.ok) showToast('Solicitud enviada. La Jefatura la revisará en un plazo de 5 días.');
+        else customAlert('No se pudo solicitar', res.error, 'error');
+    } finally {
+        portalRegistroEnVuelo = false;
+        window.renderAll();
+    }
 };
 
 window.portalCancelRegistration = function(requestId) {
     customConfirm('Cancelar solicitud', '¿Desea cancelar esta solicitud de apartado?', async () => {
-        const res = await window.cancelRegistrationRequest(requestId);
-        if (res.ok) showToast('Solicitud cancelada.', 'info');
-        else customAlert('No se pudo cancelar', res.error, 'error');
-        window.renderAll();
+        if (portalRegistroEnVuelo) return;
+        portalRegistroEnVuelo = true;
+        try {
+            const res = await window.cancelRegistrationRequest(requestId);
+            if (res.ok) showToast('Solicitud cancelada.', 'info');
+            else customAlert('No se pudo cancelar', res.error, 'error');
+        } finally {
+            portalRegistroEnVuelo = false;
+            window.renderAll();
+        }
     }, { danger: true, confirmText: 'Cancelar solicitud' });
 };
 
