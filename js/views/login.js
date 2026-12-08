@@ -160,6 +160,7 @@ window.handleLoginSubmit = async function(e) {
     try {
         const res = await window.login(identifier, password);
         if (!res.ok) {
+            if (res.reason === 'sesion_terminada') return; // ya se avisó que la sesión terminó
             // Modo API: el texto lo da la API (usuario o contraseña incorrectos, bloqueo por intentos, etc.)
             if (res.reason === 'api') await customAlert('No se pudo iniciar sesión', res.error, 'error');
             else await explainLoginFailure(res);

@@ -111,7 +111,18 @@ window.renderPantallaSesion = async function(estado, opciones) {
 
 // Resultado de una operación de sesión: lleva a la pantalla que sigue o entra a la aplicación.
 async function sesionContinuar(res) {
-    if (!res.ok) { sesionMostrarError(res.error); return; }
+    if (!res.ok) {
+        if (res.reason === 'sesion_terminada') return; // ya se volvió a la pantalla de entrar
+        // Tras un error se limpian los campos para no reenviar lo mismo.
+        ['sesion_actual', 'sesion_nueva', 'sesion_repetir', 'sesion_codigo'].forEach(id => {
+            const campo = document.getElementById(id);
+            if (campo) campo.value = '';
+        });
+        const primero = document.querySelector('#auth-screen input');
+        if (primero) primero.focus();
+        sesionMostrarError(res.error);
+        return;
+    }
     if (res.estado !== 'completa') { await window.renderPantallaSesion(res.estado); return; }
     const voluntaria = sesionVoluntaria;
     sesionVoluntaria = false;

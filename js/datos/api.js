@@ -109,8 +109,12 @@
         const habiaSesion = !!window.appState.usuarioSesion;
         pendiente = null;
         window.appState.usuarioSesion = T().usuarioSesion(d.usuario);
+        // Con la sesión ya cargada (cambio voluntario de contraseña) no se vuelve a pedir todo.
+        if (habiaSesion) return { ok: true, estado: 'completa', user: window.appState.usuarioSesion };
         const carga = await cargarTodo();
-        if (!carga.ok && !habiaSesion) {
+        // 401: alTerminarSesion ya mostró la pantalla de entrar con su aviso; no se avisa dos veces.
+        if (!carga.ok && carga.estado === 401) return { ok: false, reason: 'sesion_terminada' };
+        if (!carga.ok) {
             // Sin datos no se entra: se cierra la sesión recién abierta.
             vaciar();
             await window.clienteApi.pedir('POST', '/auth/salir', {}, { sinSesion: true });

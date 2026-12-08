@@ -69,7 +69,9 @@
         if (!r.ok && r.estado === 403 && r.error === MENSAJE_CONFIRMAR_FIRMA) {
             const codigo = typeof window.pedirCodigoConfirmacion === 'function' ? await window.pedirCodigoConfirmacion() : null;
             if (codigo === null || codigo === undefined) return { ok: false, estado: 403, error: MENSAJE_CONFIRMACION_CANCELADA };
-            const conf = await enviar('POST', '/auth/confirmar', { codigoTotp: codigo });
+            // El diálogo real ya confirmó con el servidor (devuelve { confirmado: true }); un código suelto se confirma aquí.
+            const yaConfirmado = typeof codigo === 'object' && codigo.confirmado === true;
+            const conf = yaConfirmado ? { ok: true } : await enviar('POST', '/auth/confirmar', { codigoTotp: codigo });
             if (!conf.ok) {
                 if (conf.estado === 401) terminarSesion();
                 return conf.estado === 401 ? { ok: false, estado: 401, error: MENSAJE_SESION_TERMINADA } : conf;

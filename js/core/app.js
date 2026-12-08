@@ -247,7 +247,7 @@ window.addEventListener('DOMContentLoaded', async () => {
         if (!window.datos) throw new Error('Modo API no disponible');
         if (window.esModoApi() && typeof window.prepararShellApi === 'function') window.prepararShellApi();
         const inicio = await window.datos.iniciar();
-        if (inicio && inicio.ok === false) throw new Error(inicio.error || 'No se pudo iniciar la sesión');
+        if (inicio && inicio.ok === false && inicio.reason !== 'sesion_terminada') throw new Error(inicio.error || 'No se pudo iniciar la sesión');
         if (!window.esModoApi() && typeof window.expireRegistrationRequests === 'function') await window.expireRegistrationRequests();
         // Modo API: una sesión a medias (segundo factor o cambio de contraseña) continúa en su pantalla.
         const pendiente = window.esModoApi() && window.datosApi.estadoPendiente();

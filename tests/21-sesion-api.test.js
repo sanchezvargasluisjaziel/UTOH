@@ -287,12 +287,35 @@ test('ninguna operación de sesión escribe localStorage ni sessionStorage', asy
     assert.strictEqual(window.__escrituras, 0);
 });
 
-test('pedirCodigoConfirmacion: diálogo exacto, sin window.prompt, y devuelve los 6 dígitos o null', async () => {
-    const { window } = cargar({}, { swalResult: { isConfirmed: true, value: '123 456' } });
+// Swal falso que corre preConfirm con los códigos que se le den, en orden, como si se escribieran en el diálogo.
+function swalConCodigos(window, codigos) {
+    const llamadas = [];
+    const mensajes = [];
+    window.Swal = {
+        fire: async opciones => {
+            llamadas.push(opciones);
+            for (const c of codigos) {
+                if (c === null) return { isConfirmed: false, isDismissed: true };
+                const v = await opciones.preConfirm(c);
+                if (v !== false) return { isConfirmed: true, value: v };
+            }
+            return { isConfirmed: false, isDismissed: true };
+        },
+        mixin: () => ({ fire: o => { llamadas.push(o); return Promise.resolve({}); } }),
+        showValidationMessage: m => mensajes.push(m),
+        close() {}, stopTimer() {}, resumeTimer() {}
+    };
+    return { llamadas, mensajes };
+}
+
+test('pedirCodigoConfirmacion: opciones exactas, sin window.prompt, confirma con el servidor y cancelar da null', async () => {
+    const { window, fetch } = cargar({ [`POST ${A}/auth/confirmar`]: { estado: 200, cuerpo: { confirmadoMfaHasta: 1 } } });
     window.prompt = () => { throw new Error('no debe usar prompt'); };
-    const codigo = await window.pedirCodigoConfirmacion();
-    assert.strictEqual(codigo, '123456');
-    const o = window.__swalCalls[0].args[0];
+    const { llamadas } = swalConCodigos(window, ['123 456']);
+    const r = await window.pedirCodigoConfirmacion();
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(r)), { confirmado: true });
+    assert.deepStrictEqual(fetch.llamadas[0].cuerpo, { codigoTotp: '123456' });
+    const o = llamadas[0];
     assert.strictEqual(o.title, 'Confirma con tu código');
     assert.strictEqual(o.text, 'Escribe el código de 6 dígitos de tu aplicación de autenticación. La confirmación dura 5 minutos.');
     assert.strictEqual(o.input, 'text');
@@ -304,21 +327,110 @@ test('pedirCodigoConfirmacion: diálogo exacto, sin window.prompt, y devuelve lo
     assert.strictEqual(o.inputValidator('12345'), 'Escribe los 6 dígitos.');
     assert.strictEqual(o.inputValidator('abcdef'), 'Escribe los 6 dígitos.');
 
-    const c = cargar({}, { swalResult: { isConfirmed: false, isDismissed: true } });
-    assert.strictEqual(await c.window.pedirCodigoConfirmacion(), null);
+    swalConCodigos(window, [null]);
+    assert.strictEqual(await window.pedirCodigoConfirmacion(), null);
 });
 
-test('un 403 de confirmación pide el código con el diálogo y reintenta una vez', async () => {
+test('un 403 de confirmación: código incorrecto deja el diálogo abierto con el mensaje y luego reintenta una vez', async () => {
     const { window, fetch } = cargar({
         [`POST ${A}/importaciones/1/resolver`]: [
             { estado: 403, cuerpo: { error: 'Confirma la firma con tu código del segundo factor.' } },
             { estado: 200, cuerpo: { ok: true } }
         ],
-        [`POST ${A}/auth/confirmar`]: { estado: 200, cuerpo: { confirmadoMfaHasta: 1 } }
-    }, { swalResult: { isConfirmed: true, value: '123456' } });
+        [`POST ${A}/auth/confirmar`]: [
+            { estado: 400, cuerpo: { error: 'Código incorrecto.' } },
+            { estado: 200, cuerpo: { confirmadoMfaHasta: 1 } }
+        ]
+    });
+    const { llamadas, mensajes } = swalConCodigos(window, ['000000', '123456']);
     const r = await window.clienteApi.pedir('POST', '/importaciones/1/resolver', {});
     assert.strictEqual(r.ok, true);
-    assert.deepStrictEqual(fetch.llamadas.find(l => l.url === `${A}/auth/confirmar`).cuerpo, { codigoTotp: '123456' });
+    assert.strictEqual(llamadas.length, 1, 'un solo diálogo');
+    assert.deepStrictEqual(mensajes, ['Código incorrecto.']);
+    const p = pedidos(fetch);
+    assert.strictEqual(p.filter(x => x === `POST ${A}/auth/confirmar`).length, 2);
+    assert.strictEqual(p.filter(x => x === `POST ${A}/importaciones/1/resolver`).length, 2, 'se reintenta una sola vez');
+});
+
+test('pedirCodigoConfirmacion: quien lo pide mientras está abierto recibe la misma respuesta', async () => {
+    const { window } = cargar({ [`POST ${A}/auth/confirmar`]: { estado: 200, cuerpo: { confirmadoMfaHasta: 1 } } });
+    const { llamadas } = swalConCodigos(window, ['123456']);
+    const [a, b] = await Promise.all([window.pedirCodigoConfirmacion(), window.pedirCodigoConfirmacion()]);
+    assert.strictEqual(llamadas.length, 1);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify([a, b])), [{ confirmado: true }, { confirmado: true }]);
+});
+
+test('los avisos y confirmaciones esperan a que cierre el diálogo del código', async () => {
+    const { window } = cargar({});
+    const orden = [];
+    let cerrar;
+    window.Swal = {
+        fire: o => {
+            orden.push(o.title || o.titleText);
+            return o.title === 'Confirma con tu código' ? new Promise(r => { cerrar = () => r({ isConfirmed: false }); }) : Promise.resolve({ isConfirmed: true });
+        },
+        mixin: () => ({ fire: o => { orden.push('toast:' + o.titleText); return Promise.resolve({}); } }),
+        showValidationMessage() {}, stopTimer() {}, resumeTimer() {}
+    };
+    const codigo = window.pedirCodigoConfirmacion();
+    const aviso = window.customAlert('Aviso', 'texto');
+    const conf = window.customConfirm('Otra', 'texto');
+    window.showToast('Listo');
+    const motivo = window.askReason('Motivo');
+    await esperar();
+    assert.deepStrictEqual(orden, ['Confirma con tu código']);
+    cerrar();
+    await Promise.all([codigo, aviso, conf]);
+    await esperar();
+    assert.strictEqual(orden[0], 'Confirma con tu código');
+    assert.ok(orden.includes('Aviso') && orden.includes('Otra') && orden.includes('toast:Listo'));
+    assert.strictEqual(window.confirmacionPendiente, null);
+    void motivo;
+});
+
+test('un error al cambiar la contraseña o al enviar el código limpia los campos', async () => {
+    const { window, document } = cargar({
+        [`POST ${A}/auth/contrasena`]: { estado: 400, cuerpo: { error: 'La contraseña actual no es correcta.' } },
+        [`POST ${A}/auth/totp`]: { estado: 400, cuerpo: { error: 'Código incorrecto.' } }
+    });
+    await window.renderPantallaSesion('cambiar_contrasena');
+    document.getElementById('sesion_actual').value = 'Mala-2026!';
+    document.getElementById('sesion_nueva').value = 'Nueva-Larga-2026!';
+    document.getElementById('sesion_repetir').value = 'Nueva-Larga-2026!';
+    enviar(window, 'form');
+    await esperar();
+    assert.ok(document.getElementById('auth-screen').textContent.includes('La contraseña actual no es correcta.'));
+    ['sesion_actual', 'sesion_nueva', 'sesion_repetir'].forEach(id => assert.strictEqual(document.getElementById(id).value, ''));
+
+    await window.renderPantallaSesion('falta_totp');
+    document.getElementById('sesion_codigo').value = '000000';
+    enviar(window, 'form');
+    await esperar();
+    assert.strictEqual(document.getElementById('sesion_codigo').value, '');
+    assert.ok(document.getElementById('auth-screen').textContent.includes('Código incorrecto.'));
+});
+
+test('si la carga posterior a entrar da 401 no se avisa dos veces', async () => {
+    const { window, document } = cargar(rutasCarga({
+        [`POST ${A}/auth/entrar`]: sesion('completa'),
+        [`GET ${A}/empresas`]: { estado: 401, cuerpo: { error: 'No hay sesión.' } }
+    }));
+    window.renderAuthScreen('login');
+    document.getElementById('login_identifier').value = 'jefe';
+    document.getElementById('login_password').value = 'x';
+    enviar(window, 'form');
+    await esperar(40);
+    assert.strictEqual(window.__swalCalls.length, 0, 'ningún Swal');
+    assert.ok(document.getElementById('auth-screen').textContent.includes('Tu sesión terminó. Vuelve a entrar.'));
+    assert.strictEqual(window.currentUser(), null);
+});
+
+test('un cambio voluntario de contraseña no vuelve a cargar todos los datos', async () => {
+    const { window, fetch } = cargar({ [`POST ${A}/auth/contrasena`]: sesion('completa') });
+    window.appState.usuarioSesion = { id: 'u-jefe', username: 'jefe', role: 'jefe', companyId: null, active: true };
+    const r = await window.datosApi.cambiarContrasena('a', 'b');
+    assert.strictEqual(r.ok, true);
+    assert.deepStrictEqual(pedidos(fetch), [`POST ${A}/auth/contrasena`]);
 });
 
 // ---- QR (arreglos pendientes de la Task 2) ----
