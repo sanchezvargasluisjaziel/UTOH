@@ -343,3 +343,69 @@ test('COLECCIONES_POR_OPERACION: cada operación pide lo que cambia', () => {
     assert.deepStrictEqual(c.bajaCuota, ['cuotas', 'bitacora']);
     assert.deepStrictEqual(c.bajaAsignacion, ['asignaciones', 'bitacora']);
 });
+
+// ---------- correcciones de la revisión ----------
+
+test('cargarTodo con rol ing: no pide las solicitudes de registro y pasa', async () => {
+    const vacio = { estado: 200, cuerpo: [] };
+    const { ctx, fetch } = cargar({
+        'GET /api/v1/empresas': vacio, 'GET /api/v1/sustancias': vacio, 'GET /api/v1/anios': vacio, 'GET /api/v1/cuotas': vacio,
+        'GET /api/v1/asignaciones': vacio, 'GET /api/v1/importaciones': vacio,
+        'GET /api/v1/registro/solicitudes': { estado: 403, cuerpo: { error: 'No tienes permiso para esta acción.' } },
+        'GET /api/v1/bitacora': { estado: 200, cuerpo: { movimientos: [], siguiente: null } }
+    });
+    ctx.appState.usuarioSesion = { id: 'u', username: 'ing.sistemas', role: 'ing', companyId: null, active: true };
+    const r = await ctx.datosApi.cargarTodo();
+    assert.strictEqual(r.ok, true);
+    assert.ok(!fetch.llamadas.some(l => l.url === '/api/v1/registro/solicitudes'));
+});
+
+test('cargarTodo: la empresa y el jefe sí piden las solicitudes', async () => {
+    for (const role of ['empresa', 'jefe']) {
+        const { ctx, fetch } = cargar({ 'GET /api/v1/registro/solicitudes': { estado: 200, cuerpo: [] } });
+        ctx.appState.usuarioSesion = { id: 'u', username: 'x', role, companyId: null, active: true };
+        assert.strictEqual((await ctx.datosApi.recargar(['solicitudes'])).ok, true);
+        assert.strictEqual(fetch.llamadas.length, 1, role);
+    }
+});
+
+test('vaciar: también reinicia counters y signatureChain', () => {
+    const { ctx } = cargar();
+    ctx.appState.counters = { x: 3 };
+    ctx.appState.signatureChain = { last: 'abc', count: 4 };
+    ctx.datosApi.vaciar();
+    assert.deepStrictEqual(plano(ctx.appState.counters), {});
+    assert.deepStrictEqual(plano(ctx.appState.signatureChain), { last: null, count: 0 });
+});
+
+test('siete 401 en paralelo terminan la sesión una sola vez; tras un éxito vuelve a poder terminarla', async () => {
+    const no = { estado: 401, cuerpo: { error: 'No autenticado.' } };
+    const { ctx } = cargar({ 'GET /api/v1/empresas': no, 'GET /api/v1/sustancias': no, 'GET /api/v1/anios': no, 'GET /api/v1/cuotas': no,
+        'GET /api/v1/asignaciones': no, 'GET /api/v1/importaciones': no, 'GET /api/v1/bitacora': { estado: 200, cuerpo: {} } });
+    ctx.__terminadas = 0;
+    ctx.alTerminarSesion = () => { ctx.__terminadas++; };
+    ctx.appState.usuarioSesion = { id: 'u', username: 'jefe', role: 'jefe', companyId: null, active: true };
+    const r = await ctx.datosApi.recargar(['empresas', 'sustancias', 'anios', 'cuotas', 'asignaciones', 'importaciones']);
+    assert.strictEqual(r.ok, false);
+    assert.strictEqual(ctx.__terminadas, 1);
+    await ctx.clienteApi.pedir('GET', '/bitacora');
+    await ctx.clienteApi.pedir('GET', '/empresas');
+    assert.strictEqual(ctx.__terminadas, 2);
+});
+
+test('recargar: una llamada vieja que termina después no pisa a la más nueva', async () => {
+    let n = 0;
+    const lento = [];
+    const fetch = async () => {
+        const mio = ++n;
+        if (mio === 1) await new Promise(r => lento.push(r));
+        return new Response(JSON.stringify([{ anio: mio === 1 ? 2001 : 2002 }]), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    const ctx = loadApp(undefined, { modo: 'api', fetch });
+    const vieja = ctx.datosApi.recargar(['anios']);
+    const nueva = await ctx.datosApi.recargar(['anios']);
+    assert.strictEqual(nueva.ok, true);
+    lento[0]();
+    await vieja;
+    assert.deepStrictEqual(plano(ctx.appState.fiscalYears), [{ id: 'fy_2002', year: 2002 }]);
+});

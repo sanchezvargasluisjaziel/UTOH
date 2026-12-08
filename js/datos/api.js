@@ -19,6 +19,7 @@
         bajaAsignacion: ['asignaciones', 'bitacora']
     };
 
+    const generacion = {};
     const T = () => window.traduccion;
     const lista = r => (Array.isArray(r.datos) ? r.datos : []);
 
@@ -31,7 +32,12 @@
         cuotas: async () => { const r = await window.clienteApi.pedirTodo('/cuotas', 200); return r.ok ? { ok: true, datos: lista(r).map(T().cuota) } : r; },
         asignaciones: async () => { const r = await window.clienteApi.pedirTodo('/asignaciones', 200); return r.ok ? { ok: true, datos: lista(r) } : r; },
         importaciones: async () => { const r = await window.clienteApi.pedirTodo('/importaciones', 200); return r.ok ? { ok: true, datos: lista(r).map(T().importacion) } : r; },
-        solicitudes: async () => { const r = await window.clienteApi.pedirTodo('/registro/solicitudes', 200); return r.ok ? { ok: true, datos: lista(r).map(T().solicitud) } : r; },
+        // La API responde 403 a quien no ve solicitudes (p. ej. ing): ahí la colección se queda vacía.
+        solicitudes: async () => {
+            const usuario = window.appState.usuarioSesion;
+            if (!usuario || !(usuario.role === 'empresa' || window.can(usuario, 'viewRequests'))) return { ok: true, datos: null };
+            const r = await window.clienteApi.pedirTodo('/registro/solicitudes', 200); return r.ok ? { ok: true, datos: lista(r).map(T().solicitud) } : r;
+        },
         // Solo la primera página (los 200 movimientos más recientes) y solo con permiso de auditoría.
         bitacora: async () => {
             const usuario = window.appState.usuarioSesion;
@@ -46,17 +52,22 @@
     function vaciar() {
         const s = window.appState;
         ['companies', 'substances', 'fiscalYears', 'quotas', 'imports', 'auditLogs', 'registrationRequests', 'users'].forEach(k => { s[k] = []; });
+        s.counters = {};
+        s.signatureChain = { last: null, count: 0 };
         s.usuarioSesion = null;
     }
 
     // Pide las colecciones y las reemplaza en appState solo si TODAS las peticiones pasaron.
     async function recargar(colecciones) {
         const pedir = COLECCIONES.filter(c => (colecciones || []).includes(c));
+        const mias = {};
+        pedir.forEach(c => { mias[c] = generacion[c] = (generacion[c] || 0) + 1; });
         const resultados = await Promise.all(pedir.map(c => PEDIDOS[c]()));
         const fallo = resultados.find(r => !r.ok);
         if (fallo) return { ok: false, estado: fallo.estado, error: fallo.error };
         const por = {};
-        pedir.forEach((c, i) => { por[c] = resultados[i].datos; });
+        // Una llamada más vieja no pisa lo que ya aplicó una más nueva de la misma colección.
+        pedir.forEach((c, i) => { if (generacion[c] === mias[c]) por[c] = resultados[i].datos; });
         const s = window.appState;
         const previas = new Map((s.companies || []).map(e => [e.id, e.assignments]));
         Object.keys(CLAVE_ESTADO).forEach(c => {
