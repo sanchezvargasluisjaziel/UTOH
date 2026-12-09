@@ -468,13 +468,16 @@
         return { folio: f.folio || '', label: f.tipo, decision: f.decision, at: f.creadaEn, short: f.codigoCorto, reason: f.motivo };
     }
 
+    // Con antesDe pide la página siguiente y la agrega (sin repetir) a lo ya cargado con los mismos filtros.
     async function cargarHistorial(companyId, filtros) {
         const f = filtros || {};
         const clave = claveHistorial(f);
+        const pagina = f.antesDe !== undefined && f.antesDe !== null;
         const consulta = {};
         if (f.kind && f.kind !== 'todos') consulta.tipo = f.kind;
         if (f.from) consulta.desde = f.from;
         if (f.to) consulta.hasta = f.to;
+        if (pagina) consulta.antesDe = f.antesDe;
         consulta.limite = LIMITE_PAGINA;
         const llave = 'historial:' + companyId;
         const mia = generacion[llave] = (generacion[llave] || 0) + 1;
@@ -484,11 +487,20 @@
         const s = window.appState;
         if (!s.historial) s.historial = {};
         if (!r.ok) {
-            s.historial[companyId] = { clave, movimientos: [], firmas: [], error: r.error };
+            // Un error al pedir más páginas no borra lo ya cargado.
+            if (!pagina) s.historial[companyId] = { clave, movimientos: [], firmas: [], siguiente: null, error: r.error };
             return { ok: false, estado: r.estado, error: r.error };
         }
         const d = r.datos || {};
-        s.historial[companyId] = { clave, movimientos: (d.movimientos || []).map(T().movimiento), firmas: (d.firmas || []).map(firmaHistorial), error: null };
+        const nuevos = (d.movimientos || []).map(T().movimiento);
+        const previo = s.historial[companyId];
+        if (pagina && previo && previo.clave === clave) {
+            const ya = new Set(previo.movimientos.map(a => a.id));
+            previo.movimientos = previo.movimientos.concat(nuevos.filter(a => !ya.has(a.id)));
+            previo.siguiente = sinNulo(d.siguiente);
+        } else {
+            s.historial[companyId] = { clave, movimientos: nuevos, firmas: (d.firmas || []).map(firmaHistorial), siguiente: sinNulo(d.siguiente), error: null };
+        }
         return { ok: true };
     }
 
@@ -496,8 +508,11 @@
     async function cargarBitacora(filtros) {
         const f = filtros || {};
         const consulta = { tipo: f.tipo, desde: f.desde, hasta: f.hasta, apartado: f.apartado, antesDe: f.antesDe, limite: LIMITE_PAGINA };
+        // Una recarga de la primera página (recargar) que empezó después invalida esta respuesta.
+        const base = generacion.bitacora || 0;
         const r = await window.clienteApi.pedir('GET', '/bitacora', undefined, { consulta });
         if (!r.ok) return { ok: false, estado: r.estado, error: r.error };
+        if ((generacion.bitacora || 0) !== base) return { ok: true, descartada: true };
         const s = window.appState;
         const nuevos = ((r.datos && r.datos.movimientos) || []).map(T().movimiento);
         if (f.antesDe !== undefined && f.antesDe !== null) {
@@ -528,7 +543,8 @@
         if (!window.can(window.currentUser(), 'export')) return;
         const r = await window.clienteApi.pedirArchivo('/exportar/respaldo');
         if (!r.ok) {
-            window.customAlert('No se pudo exportar', r.error, 'error');
+            // Con 401 la sesión ya terminó y alTerminarSesion avisó.
+            if (r.error !== window.clienteApi.MENSAJE_SESION_TERMINADA) window.customAlert('No se pudo exportar', r.error, 'error');
             return;
         }
         descargarBlob(r.blob, r.nombre);

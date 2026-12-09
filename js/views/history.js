@@ -45,6 +45,11 @@ const enModoApi = () => typeof window.esModoApi === 'function' && window.esModoA
 const HISTORY_KINDS_API = ['registro', 'solicitud', 'resolucion', 'cancelacion', 'vencimiento', 'baja', 'reactivacion', 'cuota', 'asignacion', 'edicion', 'sesion', 'seguridad', 'general'];
 function historyKindLabel(k) { return HISTORY_KINDS[k] || (k === 'seguridad' ? 'Seguridad' : k); }
 
+// Tope de firmas que devuelve la API (sin paginación): FILAS_MAXIMAS del servidor.
+const HISTORY_FIRMAS_TOPE = 100000;
+const HISTORY_AVISO_MAS = 'Se muestran los movimientos más recientes; hay más.';
+const HISTORY_AVISO_FIRMAS = 'Se muestran las firmas más recientes; hay más.';
+
 // Cargas en curso (empresa + filtros) para no repetir la petición mientras se dibuja.
 const historyPendientes = new Set();
 
@@ -53,11 +58,11 @@ const historyPendientes = new Set();
 function historyDatos(companyId) {
     const f = window.historyFilters;
     if (!enModoApi()) {
-        return { logs: window.companyHistory(companyId, { kind: f.kind, from: f.from, to: f.to }), recs: window.companySignedRecords(companyId), cargando: false, error: null };
+        return { logs: window.companyHistory(companyId, { kind: f.kind, from: f.from, to: f.to }), recs: window.companySignedRecords(companyId), cargando: false, error: null, mas: false, tope: false };
     }
     const clave = window.datosApi.claveHistorial(f);
     const h = (window.appState.historial || {})[companyId];
-    if (h && h.clave === clave) return { logs: h.movimientos, recs: h.firmas, cargando: false, error: h.error };
+    if (h && h.clave === clave) return { logs: h.movimientos, recs: h.firmas, cargando: false, error: h.error, mas: h.siguiente !== null && h.siguiente !== undefined, tope: h.firmas.length >= HISTORY_FIRMAS_TOPE };
     const llave = companyId + '|' + clave;
     if (!historyPendientes.has(llave)) {
         historyPendientes.add(llave);
@@ -68,7 +73,7 @@ function historyDatos(companyId) {
                 if (typeof window.renderAll === 'function') window.renderAll();
             });
     }
-    return { logs: h ? h.movimientos : [], recs: h ? h.firmas : [], cargando: true, error: null };
+    return { logs: h ? h.movimientos : [], recs: h ? h.firmas : [], cargando: true, error: null, mas: false, tope: false };
 }
 
 // Empresa cuyo historial se muestra: la propia si es empresa; si no, la elegida.
@@ -158,6 +163,8 @@ window.renderHistory = function(companyId) {
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
             <div class="px-5 py-3 border-b border-gray-100 bg-gray-50 text-sm font-bold text-gray-800">${escapeHtml(company.name)}
                 <span class="ml-2 text-xs font-semibold text-gray-500">${datos.cargando ? 'Cargando…' : `${logs.length} movimiento(s)`}</span></div>
+            ${datos.mas ? `<div class="px-5 py-2 text-xs font-semibold text-amber-700">${HISTORY_AVISO_MAS}</div>` : ''}
+            ${datos.tope ? `<div class="px-5 py-2 text-xs font-semibold text-amber-700">${HISTORY_AVISO_FIRMAS}</div>` : ''}
             ${datos.error ? `<div class="px-5 py-2 text-xs font-semibold text-red-600">${escapeHtml(datos.error)}</div>` : ''}
             <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
                 <thead><tr class="bg-gray-50 border-b text-xs uppercase text-gray-500">
@@ -170,6 +177,7 @@ window.renderHistory = function(companyId) {
                     <td class="p-3.5 text-xs">${escapeHtml(historyKindLabel(a.kind || 'general'))}</td>
                     <td class="p-3.5 text-xs text-gray-700">${escapeHtml(a.action)}</td></tr>`).join('')}
                 </tbody></table></div>
+            ${datos.mas ? '<div class="p-3 border-t border-gray-100 text-center"><button type="button" data-accion="cargarMasHistorial" class="px-4 py-2 bg-white border border-gray-300 hover:bg-gray-50 rounded-lg text-xs font-bold text-gray-700">Ver más</button></div>' : ''}
         </div>
         ${historyFirmasHtml(company.id, datos.recs)}`;
     return html;
@@ -181,13 +189,15 @@ window.printHistory = function() {
     const company = (window.appState.companies || []).find(c => c.id === id);
     const container = document.getElementById('printable-report');
     if (!company || !container) { window.print(); return; }
-    const { logs, recs } = historyDatos(id);
+    const { logs, recs, mas, tope } = historyDatos(id);
+    const avisos = (mas ? `<p>${HISTORY_AVISO_MAS}</p>` : '') + (tope ? `<p>${HISTORY_AVISO_FIRMAS}</p>` : '');
     const TH = 'class="rpt-th"';
     const TD = 'class="rpt-td rpt-td-compacto"';
     const header = typeof window.reportHeaderHtml === 'function'
         ? window.reportHeaderHtml(`Historial de ${company.name}`, [`RTN: ${company.rtn || '—'}`])
         : `<h1>${escapeHtml(company.name)}</h1>`;
     container.innerHTML = `${header}
+        ${avisos}
         <table class="rpt-tabla"><thead><tr><th ${TH}>Fecha / Hora</th><th ${TH}>Usuario</th><th ${TH}>Apartado</th><th ${TH}>Movimiento</th></tr></thead><tbody>
         ${logs.map(a => `<tr><td ${TD}>${escapeHtml(a.timestamp)}</td><td ${TD}>${escapeHtml(a.user)}</td><td ${TD}>${escapeHtml(a.module)}</td><td ${TD}>${escapeHtml(a.action)}</td></tr>`).join('') || `<tr><td ${TD} colspan="4">Sin movimientos.</td></tr>`}
         </tbody></table>
@@ -204,4 +214,17 @@ window.printHistory = function() {
 // Acciones de las plantillas de este archivo.
 window.registrarAccion('setHistoryCompany', el => window.setHistoryCompany(el.value));
 window.registrarAccion('setHistoryFilter', el => window.setHistoryFilter(el.dataset.campo, el.value));
+window.cargarMasHistorial = async function() {
+    const id = window.historyTargetId();
+    const h = id && (window.appState.historial || {})[id];
+    if (!h || h.siguiente === null || h.siguiente === undefined) return;
+    const f = window.historyFilters;
+    const r = await window.datos.cargarHistorial(id, { kind: f.kind, from: f.from, to: f.to, antesDe: h.siguiente });
+    if (!r.ok) {
+        await window.customAlert('No se pudo cargar el historial', r.error, 'error');
+        return;
+    }
+    window.renderAll();
+};
+window.registrarAccionesSimples(['cargarMasHistorial']);
 window.registrarAccion('printHistory', () => window.printHistory());

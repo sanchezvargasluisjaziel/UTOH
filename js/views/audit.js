@@ -22,7 +22,7 @@ function renderAudit() {
                     </tr>
                 </thead>
                 <tbody class="divide-y text-sm">
-                    ${logs.length === 0 ? `<tr><td colspan="4" class="p-8 text-center text-gray-400">Sin registros de auditoría en este periodo.</td></tr>` : logs.map(a => `
+                    ${logs.length === 0 ? `<tr><td colspan="4" class="p-8 text-center text-gray-400">Sin registros de auditoría en este periodo.${hayMas ? ' Hay registros más antiguos: usa "Ver más".' : ''}</td></tr>` : logs.map(a => `
                         <tr>
                             <td class="p-3.5 font-mono text-xs text-gray-500 whitespace-nowrap">${escapeHtml(a.timestamp)}</td>
                             <td class="p-3.5 font-bold text-indigo-700 whitespace-nowrap">${escapeHtml(a.user)}</td>

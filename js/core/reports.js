@@ -212,7 +212,10 @@ function buildAuditReport() {
     const { auditYear, auditMonth } = window.reportFilters;
     const logs = getFilteredAuditLogs();
     const period = `${auditMonth === 'all' ? 'Todos los meses' : window.MONTH_NAMES[Number(auditMonth) - 1]} · ${auditYear === 'all' ? 'Todos los años' : auditYear}`;
-    return reportHeaderHtml('Reporte de Auditoría de Administradores', [`Periodo: ${period}`, `Registros: ${logs.length}`]) + `
+    const parcial = window.esModoApi && window.esModoApi() && window.appState.bitacoraSiguiente !== null && window.appState.bitacoraSiguiente !== undefined;
+    const datos = [`Periodo: ${period}`, `Registros: ${logs.length}`];
+    if (parcial) datos.push('Reporte parcial: solo incluye los registros cargados; hay registros más antiguos.');
+    return reportHeaderHtml('Reporte de Auditoría de Administradores', datos) + `
         <table class="rpt-tabla"><thead><tr>
         <th ${TH}>Fecha / Hora</th><th ${TH}>Usuario</th><th ${TH}>Apartado</th><th ${TH}>Movimiento registrado</th></tr></thead><tbody>
         ${logs.length === 0 ? `<tr><td ${TD} colspan="4">Sin registros en el periodo.</td></tr>` : logs.map(a => `<tr>

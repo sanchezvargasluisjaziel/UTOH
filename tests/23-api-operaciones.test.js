@@ -865,3 +865,82 @@ test('consultas: renderHistory en modo API pide el historial al abrir y lo muest
     // Sin cambio de filtros no se vuelve a pedir
     assert.strictEqual(fetch.urls.length, 1);
 });
+
+// ---- consultas: páginas, avisos y descartes ----
+test('consultas: cargarHistorial guarda el cursor y "Ver más" agrega sin repetir con los mismos filtros', async () => {
+    const fetch = conUrls({
+        [`GET ${A}/historial/empresas/${EMP}`]: [
+            { estado: 200, cuerpo: { movimientos: [mov(10), mov(9)], siguiente: 9, firmas: [] } },
+            { estado: 200, cuerpo: { movimientos: [mov(9), mov(8)], siguiente: null, firmas: [] } }
+        ]
+    });
+    const ctx = loadApp(undefined, { modo: 'api', fetch });
+    ctx.appState.usuarioSesion = ctx.traduccion.usuarioSesion(JEFE_API);
+    await ctx.datosApi.cargarHistorial(EMP, { kind: 'todos' });
+    assert.strictEqual(ctx.appState.historial[EMP].siguiente, 9);
+    await ctx.datosApi.cargarHistorial(EMP, { kind: 'todos', antesDe: 9 });
+    assert.strictEqual(fetch.urls[1], `${A}/historial/empresas/${EMP}?antesDe=9&limite=200`);
+    assert.deepStrictEqual(ctx.appState.historial[EMP].movimientos.map(a => a.id), ['n10', 'n9', 'n8']);
+    assert.strictEqual(ctx.appState.historial[EMP].siguiente, null);
+});
+
+test('consultas: la vista del historial avisa y ofrece "Ver más" mientras hay más, también al imprimir', async () => {
+    const fetch = conUrls({ [`GET ${A}/historial/empresas/${EMP}`]: { estado: 200, cuerpo: { movimientos: [mov(10)], siguiente: 10, firmas: [] } } });
+    const ctx = loadApp(undefined, { modo: 'api', fetch });
+    ctx.appState.usuarioSesion = ctx.traduccion.usuarioSesion(JEFE_API);
+    ctx.appState.companies = [ctx.traduccion.empresa(empresaApi())];
+    ctx.renderAll = () => {};
+    ctx.appState.historyCompanyId = EMP;
+    ctx.renderHistory();
+    await new Promise(r => setTimeout(r, 20));
+    const html = ctx.renderHistory();
+    assert.ok(html.includes('Se muestran los movimientos más recientes; hay más.'));
+    assert.ok(html.includes('cargarMasHistorial'));
+    ctx.appState.historial[EMP].siguiente = null;
+    const sin = ctx.renderHistory();
+    assert.ok(!sin.includes('hay más.') && !sin.includes('cargarMasHistorial'));
+});
+
+test('consultas: una recarga de la bitácora durante "Ver más" descarta la página vieja', async () => {
+    let liberar;
+    const espera = new Promise(r => { liberar = r; });
+    const f2 = crearFetchFalso({
+        [`GET ${A}/bitacora`]: peticion => ({ estado: 200, cuerpo: peticion.cuerpo === 'vieja' ? { movimientos: [mov(50)], siguiente: 50 } : { movimientos: [mov(200)], siguiente: 200 } })
+    });
+    const envuelto = (entrada, init) => (String(entrada).includes('antesDe') ? espera.then(() => f2(entrada, Object.assign({}, init, { body: '"vieja"' }))) : f2(entrada, init));
+    const ctx = loadApp(undefined, { modo: 'api', fetch: envuelto });
+    ctx.appState.usuarioSesion = ctx.traduccion.usuarioSesion(JEFE_API);
+    const pagina = ctx.datosApi.cargarBitacora({ antesDe: 100 });
+    await ctx.datosApi.recargar(['bitacora']);
+    assert.strictEqual(ctx.appState.bitacoraSiguiente, 200);
+    liberar();
+    await pagina;
+    assert.deepStrictEqual(ctx.appState.auditLogs.map(a => a.id), ['n200']);
+    assert.strictEqual(ctx.appState.bitacoraSiguiente, 200);
+});
+
+test('consultas: el reporte de auditoría impreso avisa que es parcial si hay cursor', () => {
+    const ctx = loadApp([...DEFAULT_FILES, 'js/core/reports.js'], { modo: 'api', fetch: crearFetchFalso({}) });
+    ctx.appState.usuarioSesion = ctx.traduccion.usuarioSesion(JEFE_API);
+    ctx.appState.auditLogs = [ctx.traduccion.movimiento(mov(3))];
+    let html = '';
+    ctx.document.getElementById = () => ({ set innerHTML(v) { html = v; }, get innerHTML() { return html; } });
+    ctx.document.body = { classList: { add() {}, remove() {} } };
+    ctx.print = () => {};
+    ctx.printReport('audit');
+    assert.ok(!html.includes('Reporte parcial'));
+    ctx.appState.bitacoraSiguiente = 3;
+    ctx.printReport('audit');
+    assert.ok(html.includes('Reporte parcial'));
+});
+
+test('consultas: exportToExcel con 401 no muestra el aviso de error', async () => {
+    const fetch = conUrls({ [`GET ${A}/exportar/respaldo`]: { estado: 401, cuerpo: { error: 'No hay sesión.' } } });
+    const { window } = cargarConDom(HTML_DESCARGA, [...DEFAULT_FILES]);
+    window.fetch = fetch;
+    window.elegirDatos('api');
+    window.alTerminarSesion = () => {};
+    window.appState.usuarioSesion = window.traduccion.usuarioSesion(ING_API);
+    await window.exportToExcel();
+    assert.ok(!JSON.stringify(window.__swalCalls).includes('No se pudo exportar'));
+});
