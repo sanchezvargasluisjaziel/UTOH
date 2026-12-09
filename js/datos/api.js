@@ -54,7 +54,12 @@
     // ('falta_totp' | 'inscribir_totp' | 'cambiar_contrasena'); null si no hay sesión o ya es completa.
     let pendiente = null;
 
+    // Cambia con cada vaciar() (salir, sesión terminada, nuevo arranque): una recarga que empezó con
+    // la sesión anterior descarta lo que traiga.
+    let epoca = 0;
+
     function vaciar() {
+        epoca++;
         const s = window.appState;
         ['companies', 'substances', 'fiscalYears', 'quotas', 'imports', 'auditLogs', 'registrationRequests', 'users'].forEach(k => { s[k] = []; });
         s.counters = {};
@@ -72,7 +77,9 @@
         const pedir = COLECCIONES.filter(c => (colecciones || []).includes(c));
         const mias = {};
         pedir.forEach(c => { mias[c] = generacion[c] = (generacion[c] || 0) + 1; });
+        const miEpoca = epoca;
         const resultados = await Promise.all(pedir.map(c => PEDIDOS[c]()));
+        if (epoca !== miEpoca) return { ok: true, descartada: true };
         const fallo = resultados.find(r => !r.ok);
         if (fallo) return { ok: false, estado: fallo.estado, error: fallo.error };
         const por = {};
@@ -173,9 +180,11 @@
     const estadoPendiente = () => pendiente;
 
     // ---- Registro de empresas y solicitudes de registro ----
-    // Recarga lo que cambia la operación aunque haya fallado (un 409 deja la pantalla al día).
-    async function conRecarga(operacion, r) {
-        await recargar(COLECCIONES_POR_OPERACION[operacion]);
+    // Recarga solo si salió bien o hubo conflicto (409, como en el resto de los módulos); tras un 409
+    // vuelve a dibujar para que la pantalla muestre el estado real.
+    async function recargarRegistro(colecciones, r) {
+        await recargarTras(colecciones, r);
+        if (!r.ok && r.estado === 409) window.renderAll();
         return r;
     }
 
@@ -197,20 +206,20 @@
 
     async function requestAdditionalModule(companyId, modulo) {
         const r = await window.clienteApi.pedir('POST', '/registro/apartados', { apartado: String(modulo) });
-        await conRecarga('registro', r);
+        await recargarRegistro(COLECCIONES_POR_OPERACION.registro, r);
         return r.ok ? { ok: true, request: T().solicitud(r.datos) } : { ok: false, error: r.error };
     }
 
     async function cancelRegistrationRequest(requestId) {
         const r = await window.clienteApi.pedir('POST', `/registro/solicitudes/${encodeURIComponent(requestId)}/cancelar`, {});
-        await conRecarga('registro', r);
+        await recargarRegistro(COLECCIONES_POR_OPERACION.registro, r);
         return r.ok ? { ok: true, request: T().solicitud(r.datos) } : { ok: false, error: r.error };
     }
 
     async function resolveRegistration(requestId, decision, reason) {
         return window.clienteApi.unaVez('registro:' + requestId, async () => {
             const r = await window.clienteApi.pedir('POST', `/registro/solicitudes/${encodeURIComponent(requestId)}/resolver`, { decision, motivo: reason });
-            await conRecarga('solicitudes', r);
+            await recargarRegistro(COLECCIONES_POR_OPERACION.solicitudes, r);
             return r.ok ? { ok: true, codigoCorto: r.datos.codigoCorto } : { ok: false, error: r.error };
         });
     }

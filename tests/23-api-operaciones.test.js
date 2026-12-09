@@ -75,6 +75,7 @@ test('registro: resolver con 409 devuelve el error y recarga las solicitudes', a
     const { ctx, fetch } = cargar({
         [`POST ${A}/registro/solicitudes/${ID}/resolver`]: { estado: 409, cuerpo: { error: 'La solicitud ya no está pendiente.' } }
     });
+    ctx.renderAll = () => {};
     const r = await ctx.datosApi.resolveRegistration(ID, 'rechazada', 'No');
     assert.strictEqual(r.ok, false);
     assert.strictEqual(r.error, 'La solicitud ya no está pendiente.');
@@ -107,6 +108,56 @@ test('registro: apartado adicional y cancelar usan sus rutas y recargan', async 
     assert.strictEqual(c.ok, true);
     assert.deepStrictEqual(JSON.parse(JSON.stringify(fetch.llamadas.find(l => l.url.endsWith('/registro/apartados')).cuerpo)), { apartado: '2' });
     assert.deepStrictEqual(JSON.parse(JSON.stringify(fetch.llamadas.find(l => l.url.endsWith('/cancelar')).cuerpo)), {});
+});
+
+const OPERACIONES_REGISTRO = [
+    ['requestAdditionalModule', `POST ${A}/registro/apartados`, ctx => ctx.datosApi.requestAdditionalModule('e1', '2'), 'empresa'],
+    ['cancelRegistrationRequest', `POST ${A}/registro/solicitudes/${ID}/cancelar`, ctx => ctx.datosApi.cancelRegistrationRequest(ID), 'empresa'],
+    ['resolveRegistration', `POST ${A}/registro/solicitudes/${ID}/resolver`, ctx => ctx.datosApi.resolveRegistration(ID, 'aprobada', 'Cumple'), 'jefe']
+];
+
+for (const [nombre, ruta, llamar, rol] of OPERACIONES_REGISTRO) {
+    for (const respuesta of [{ estado: 400, cuerpo: { error: 'Datos inválidos.' } }, { estado: 500, cuerpo: { error: 'Falla.', idPeticion: 'p1' } }, { red: true }]) {
+        test(`registro: ${nombre} con ${respuesta.red ? 'error de red' : respuesta.estado} no recarga ni dibuja`, async () => {
+            const { ctx, fetch } = cargar({ [ruta]: respuesta }, rol);
+            let dibujos = 0;
+            ctx.renderAll = () => { dibujos++; };
+            const r = await llamar(ctx);
+            assert.strictEqual(r.ok, false);
+            assert.deepStrictEqual(rutas(fetch).filter(l => l.startsWith('GET ')), []);
+            assert.strictEqual(dibujos, 0);
+        });
+    }
+
+    test(`registro: ${nombre} con 409 recarga y vuelve a dibujar`, async () => {
+        const { ctx, fetch } = cargar({ [ruta]: { estado: 409, cuerpo: { error: 'La solicitud ya no está pendiente.' } } }, rol);
+        let dibujos = 0;
+        ctx.renderAll = () => { dibujos++; };
+        const r = await llamar(ctx);
+        assert.strictEqual(r.ok, false);
+        assert.strictEqual(r.error, 'La solicitud ya no está pendiente.');
+        assert.ok(rutas(fetch).includes(`GET ${A}/registro/solicitudes`));
+        assert.strictEqual(dibujos, 1);
+    });
+}
+
+test('recargar: lo que llega después de vaciar() (salir o 401) no vuelve a llenar el estado', async () => {
+    let soltar;
+    const espera = new Promise(r => { soltar = r; });
+    const { ctx } = cargar();
+    // La respuesta de solicitudes se detiene hasta después de vaciar().
+    const base = ctx.fetch;
+    ctx.fetch = async (url, init) => {
+        if (String(url).startsWith(`${A}/registro/solicitudes`)) { await espera; }
+        return base(url, init);
+    };
+    const enVuelo = ctx.datosApi.recargar(['solicitudes']);
+    await new Promise(r => setTimeout(r, 0));
+    ctx.datosApi.vaciar();
+    soltar();
+    const r = await enVuelo;
+    assert.strictEqual(r.descartada, true);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.appState.registrationRequests)), []);
 });
 
 test('registro: expireRegistrationRequests solo recarga solicitudes', async () => {
