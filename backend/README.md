@@ -49,7 +49,8 @@ Todas bajo `/api/v1`. "Cap." es lo que revisa la ruta antes de entrar al servici
 
 | Método y ruta | Cap. | TOTP |
 |---|---|---|
-| `GET /salud`, `GET /openapi.json` | pública | |
+| `GET /salud`, `GET /openapi.json`, `GET /config/cliente`, `GET /llave-publica` | pública | |
+| `GET /verificar/:codigo` | pública (30 por minuto por IP, sin caché) | |
 | `POST /auth/entrar` | pública (límite de intentos) | |
 | `POST /auth/totp` | sesión `falta_totp` | |
 | `POST /auth/totp/inscribir`, `POST /auth/totp/activar` | sesión `inscribir_totp` o completa | |
@@ -75,6 +76,7 @@ Todas bajo `/api/v1`. "Cap." es lo que revisa la ruta antes de entrar al servici
 | `GET /bitacora` | `viewAudit` | |
 | `GET /exportar/:tipo` | `export` (Excel) | |
 | `POST /herramientas/cadenas/verificar` | `techTools` | |
+| `GET /herramientas/usuarios` | sesión; el servicio aplica la matriz (ing y jefe) | |
 | `POST /herramientas/usuarios/:id/restablecer-contrasena`, `POST /herramientas/usuarios/:id/restablecer-totp` | sesión; el servicio aplica la matriz del spec §7 (ing y jefe) | sí |
 
 Los dos restablecimientos piden el código del segundo factor de quien los ejecuta: primero se revisa la matriz y se bloquea al usuario objetivo, y solo después se gasta el código, así que un restablecimiento prohibido o a un usuario inexistente nunca lo quema. La contraseña temporal sale una sola vez, con `cache-control: no-store`, y el registro de la API la redacta (`temporal`).
@@ -106,10 +108,11 @@ y abrir `http://localhost:3000`. El origen debe estar en `ORIGENES_PERMITIDOS`. 
 
 `CONFIANZA_PROXY` (`si` o `no`, por defecto `no`): ponla en `si` solo detrás de un proxy inverso de confianza; con `no`, los límites por IP usan la IP del socket. Con `si` y sin proxy, cualquiera podría falsear `X-Forwarded-For`.
 
-### Rutas agregadas en esta etapa
+### Rutas agregadas en esta etapa (integración del frontend)
 
-| Método y ruta | Cap. | Para qué |
+| Método y ruta | Capacidad | Para qué |
 |---|---|---|
+| `GET /herramientas/usuarios` | sesión; el servicio aplica la matriz (ing y jefe) | Lista los usuarios que quien consulta puede restablecer (sin secretos) |
 | `GET /config/cliente` | pública | El frontend detecta el modo conectado |
 | `GET /verificar/:codigo` | pública (30 por minuto por IP, sin caché) | Datos públicos del comprobante y su firma |
 | `GET /llave-publica` | pública | Llave pública vigente (`pem`, `idLlave`) |

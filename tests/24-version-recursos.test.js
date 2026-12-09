@@ -7,12 +7,12 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..');
 const VERSION = '20261208';
 
-// Solo <script src> y <link href> (no <a>); se excluyen data: y #.
+// Solo <script src> y <link href> (no <a>); se excluyen data:, # y URLs de otro origen.
 function referencias(html) {
     const refs = [];
     for (const m of html.matchAll(/<script\b[^>]*\bsrc="([^"]*)"/g)) refs.push(m[1]);
     for (const m of html.matchAll(/<link\b[^>]*\bhref="([^"]*)"/g)) refs.push(m[1]);
-    return refs.filter((r) => r && !r.startsWith('data:') && !r.startsWith('#'));
+    return refs.filter((r) => r && !r.startsWith('data:') && !r.startsWith('#') && !/^(https?:|\/\/)/.test(r));
 }
 
 test('todo script y hoja de estilo local de index.html y verificar.html lleva ?v=' + VERSION, () => {
