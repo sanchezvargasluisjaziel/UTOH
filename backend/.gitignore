@@ -9,3 +9,4 @@ secretos/
 *.dump
 *.sql.gz
 coverage/
+e2e/.estado/
