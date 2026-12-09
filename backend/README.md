@@ -93,6 +93,59 @@ Reglas que lo protegen (migración `0009`):
 
 La prueba `test/seguridad-matriz.test.ts` recorre cada ruta registrada con cada rol y falla si aparece una ruta que no esté en su tabla.
 
+## Abrir el sistema conectado
+
+La API sirve los archivos del frontend desde la raíz del repositorio (solo `index.html`, `verificar.html` y lo que está bajo `js/`, `css/` y `vendor/`; nunca `backend/`, `docs/`, `tests/`, `scripts/` ni `.env`). Con las variables exportadas (ver "Arrancar la API"):
+
+```bash
+npm run migrar      # la base debe estar en la migración 0013 (la última)
+npm run iniciar
+```
+
+y abrir `http://localhost:3000`. El origen debe estar en `ORIGENES_PERMITIDOS`. Nunca uses `docker compose down -v`: borra los volúmenes con los datos. Los archivos del frontend salen con esta CSP: `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. Las respuestas de `/api/v1/**` conservan `default-src 'none'; frame-ancestors 'none'`.
+
+`CONFIANZA_PROXY` (`si` o `no`, por defecto `no`): ponla en `si` solo detrás de un proxy inverso de confianza; con `no`, los límites por IP usan la IP del socket. Con `si` y sin proxy, cualquiera podría falsear `X-Forwarded-For`.
+
+### Rutas agregadas en esta etapa
+
+| Método y ruta | Cap. | Para qué |
+|---|---|---|
+| `GET /config/cliente` | pública | El frontend detecta el modo conectado |
+| `GET /verificar/:codigo` | pública (30 por minuto por IP, sin caché) | Datos públicos del comprobante y su firma |
+| `GET /llave-publica` | pública | Llave pública vigente (`pem`, `idLlave`) |
+
+## Contrato de firma y verificación del comprobante
+
+Lo que se firma es el UTF-8 del JSON canónico del contenido de la resolución, y el código corto del comprobante sale del SHA-256 de esos bytes. La fila guarda con qué contrato se firmó. Contrato 1 (filas anteriores a la migración 0011): `folio`, `objeto`, `decision`, `motivo`, `usuario`, `fecha` y `hash_anterior`. Contrato 2: lo anterior más `v`, `tipo_objeto`, `empresa_id`, `apartado` e `id_llave`, de modo que la firma cubre también a qué objeto, empresa y apartado se refiere y con qué llave se firmó. Los dos contratos no se modifican; un cambio de forma es un contrato nuevo. Detalle en `src/firma/contrato.ts`.
+
+`verificar.html` (el destino del QR) pide `GET /verificar/:codigo` y `GET /llave-publica` y verifica la firma en el navegador con la llave pública; el servidor no dice "válido", el navegador lo comprueba. Distingue la parte firmada (la que la firma cubre) de los datos actuales (lo que hoy muestra el sistema, que puede haber cambiado). Limitaciones conocidas:
+
+- Solo conoce la llave vigente. Después de una rotación de llave, los comprobantes anteriores muestran "No se puede verificar con la llave actual" (la rotación es trabajo futuro).
+- Los comprobantes importados desde un respaldo muestran "Comprobante histórico": no tienen firma de este sistema.
+- La verificación pública muestra el nombre de usuario de quien firmó.
+
+## Importar el respaldo de la demostración
+
+`npm run respaldo:importar -- <archivo.json>` carga a la base el estado JSON v2 que guarda la demostración en el navegador. Lo corre solo quien tiene acceso al servidor y a la base (se conecta como `utoh_sistema`; lee `ENTORNO`, `DATABASE_URL_SISTEMA`, `REDIS_URL` y `LLAVE_DATOS_ARCHIVO` del entorno, no carga `.env`).
+
+**Cómo obtener el archivo.** No hay botón de descarga, a propósito. En la página de la demostración, abre la consola del navegador y ejecuta `copy(localStorage.getItem('utoh_state_v2'))`; pega el resultado en un archivo `.json`. **Ese archivo es sensible:** trae el `passwordHash` y la sal de la demostración y los datos de las empresas. Mantenlo fuera del repositorio y bórralo después de importar.
+
+**Uso.** Primero sin `--confirmar` (simulación): analiza e imprime conteos y errores sin escribir nada. Los errores del análisis pueden nombrar empresas. Solo después de una simulación limpia, repite con `--confirmar`: importa todo en una sola transacción.
+
+**Qué importa:** empresas y sus usuarios, cuotas y asignaciones, importaciones y sustancias nuevas del catálogo. Todas las importaciones quedan con `importada = true`. Las horas del navegador sin zona se leen como hora de Honduras (UTC-6, sin horario de verano).
+
+**Qué no importa:**
+
+- Los usuarios del personal (jefe, admins, ing) se omiten; se crean con `usuario:crear`.
+- Los hashes de contraseña de la demostración nunca se usan.
+- Las bajas importadas no escriben en la cadena `utoh.bajas`: una reactivación posterior queda sin baja previa.
+
+**Contraseñas temporales.** Cada usuario de empresa importado recibe una contraseña temporal y debe cambiarla en su primer inicio de sesión. Quedan en `secretos/importacion-<AAAA-MM-DD-HHMMSS>.csv`, escrito con modo 0600 y sin sobrescribir; la consola solo imprime la ruta. Entrega cada contraseña por un canal seguro y borra el archivo después. Si la importación falla, el CSV se borra solo.
+
+## Pruebas de extremo a extremo
+
+`npm run e2e` (Playwright con Chromium) levanta la API en el puerto 3100 y usa la base `utoh_e2e` y Redis 1, sin tocar `utoh` ni `utoh_pruebas`. Con los contenedores arriba (`docker compose up -d --wait`). En equipos con poca memoria, corre un archivo a la vez (`npx playwright test e2e/<archivo>.spec.ts`).
+
 ## Cambiar contraseñas
 
 Los scripts de `docker/postgres` (`/docker-entrypoint-initdb.d`) solo corren cuando el volumen está vacío. Si cambias contraseñas en `.env` después del primer arranque, ejecuta `docker compose down -v` y vuelve a levantar. Esto borra los datos locales de Postgres.

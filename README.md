@@ -1,6 +1,19 @@
 # UTOH · Control de Importaciones
 
-Sistema web de la Unidad Técnica de Ozono de Honduras (Protocolo de Montreal). Es solo la parte visual (HTML, CSS y JavaScript); los datos viven en el navegador.
+Sistema web de la Unidad Técnica de Ozono de Honduras (Protocolo de Montreal). La parte visual (HTML, CSS y JavaScript) funciona en dos modos: demostración, con los datos en el navegador, y conectado a la API del directorio `backend/`.
+
+## Los dos modos
+
+El mismo `index.html` detecta el modo al abrirse con una sola llamada, `GET /api/v1/config/cliente`. Si responde, está conectado; si no, es demostración.
+
+| | Demostración | Conectado |
+|---|---|---|
+| Cómo se abre | Doble clic, `python -m http.server 8765` o GitHub Pages | Lo sirve la API (`npm run iniciar` en `backend/`, `http://localhost:3000`) |
+| Dónde viven los datos | `localStorage` del navegador (datos de ejemplo) | PostgreSQL, a través de la API |
+| Sesión | Simulada en el navegador | Cookie de la API; el navegador no guarda nada en `localStorage` ni `sessionStorage` |
+| Contraseñas y firmas | Se guardan en el navegador: no son seguras | Argon2id, segundo factor (TOTP) y firma digital en el servidor |
+| Permisos | `can()` en el navegador | Los decide la API; `can()` solo esconde botones |
+| Verificación del comprobante | Contra los registros de ese equipo | Firma verificada en el navegador con la llave pública de la API (ver el README del backend) |
 
 **Modo demostración:** las contraseñas y las firmas se guardan en el navegador, así que no ofrecen seguridad real: cualquiera con conocimientos técnicos puede ver o cambiar los datos y fabricar una firma que parezca válida. No usar con información real; la seguridad verdadera llega con el servidor.
 
@@ -10,7 +23,7 @@ Las preguntas pendientes para el responsable del proyecto están en [DECISIONES.
 
 - **Doble clic** en `index.html`. Funciona, pero el QR de los comprobantes solo abre la página de verificación cuando el sistema está publicado en internet.
 - **Servidor local** (recomendado para probar): desde esta carpeta ejecutar `python -m http.server 8765` y abrir `http://localhost:8765/index.html`.
-- **GitHub Pages:** publicar la rama y abrir la dirección que da GitHub. Los archivos `.js` y `.css` llevan `?v=20261129` para evitar que el navegador use copias viejas; al cambiar código, cambiar ese número en `index.html` y `verificar.html`.
+- **GitHub Pages:** publicar la rama y abrir la dirección que da GitHub. Los archivos `.js` y `.css` llevan `?v=20261208` para evitar que el navegador use copias viejas; al cambiar código, cambiar ese número en `index.html` y `verificar.html` (la prueba `tests/24-version-recursos.test.js` exige el mismo valor en todas las etiquetas locales). Nunca fusionar la rama de integración a `dev`: `dev` es la que publica Pages.
 
 ## Usuarios de demostración
 
@@ -29,12 +42,20 @@ Todos usan la contraseña `Demo2026!`.
 
 Una empresa nueva se registra desde "Solicita tu registro" en la pantalla de entrada; el Jefe aprueba cada apartado.
 
+## CSS y `vendor/`
+
+GitHub Pages no tiene paso de compilación, así que `css/app.css` (Tailwind compilado) y `vendor/**` (SweetAlert2, SheetJS, qrcode-generator y la tipografía) se versionan ya generados. Para recompilar el CSS: `npm ci && npm run css:compilar`. Para actualizar `vendor/` desde las versiones fijadas en `package-lock.json`: `npm run vendor:copiar`. Ambos resultados se suben al repositorio; `node scripts/revisar-clases.mjs` (o `npm run clases:revisar`) comprueba que no falte ninguna clase en `css/app.css`.
+
+## Licencias
+
+El código QR usa qrcode-generator (MIT). Cada carpeta de `vendor/` trae su LICENSE. El repositorio mismo todavía no declara una licencia: es una decisión pendiente de los responsables (ver DECISIONES.md).
+
 ## Pruebas automáticas
 
 Requiere Node 22. Desde la raíz del repositorio, **sin argumento**:
 
 ```
-node --test
+npm test
 ```
 
-(`node --test tests/` no funciona en esta versión de Node.) La prueba de humo manual en el navegador está descrita en `tests/e2e-smoke.md`.
+Usa `npm test` y no `node --test` a secas: este último también recoge los archivos `.ts` del backend. (`node --test tests/` no funciona en esta versión de Node.) Las pruebas conectadas de extremo a extremo viven en `backend/e2e/`: con los contenedores arriba, `cd backend && npm run e2e` (usa la base `utoh_e2e` y Redis 1; en equipos con poca memoria, un archivo a la vez). Nunca `docker compose down -v`: borra los datos. La prueba de humo manual en el navegador está descrita en `tests/e2e-smoke.md`.

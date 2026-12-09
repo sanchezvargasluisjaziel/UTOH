@@ -37,3 +37,7 @@ En el formulario del apartado 3 la cantidad tenía `min="0.01"` con paso `1`, as
 ## Observaciones pendientes
 
 - El menú "Cambiar usuario (demo)" lista a todos los usuarios, incluida la empresa recién registrada. Es una ayuda de la demostración; desaparecerá con el servidor.
+
+## Nota (8 de diciembre de 2026)
+
+Esta prueba manual describe la demostración y sigue igual. La prueba del sistema conectado a la API vive en `backend/e2e/` y se corre con `cd backend && npm run e2e`.
