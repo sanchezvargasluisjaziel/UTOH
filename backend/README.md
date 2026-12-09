@@ -157,7 +157,7 @@ Solo este comando (contexto `sistema`) puede escribir filas históricas: desde l
 ## Pendiente para el despliegue (Etapa 4)
 
 - [ ] Detrás del balanceador o proxy inverso, poner `CONFIANZA_PROXY=si`. Si se queda en `no`, todas las peticiones llegan con la IP del balanceador y los límites por IP (por ejemplo, el de `/verificar`) se comparten entre todos los usuarios: unos pocos agotan el límite de los demás.
-- [ ] Si la API no responde, el frontend muestra "No se pudo conectar con el servidor…" con un botón **Reintentar** en lugar de la demostración; revisar que el balanceador no conteste `404` en `/api/v1/config/cliente` cuando la API está caída (un 404 se toma como sitio estático y abre la demostración). Mejor un 502 o 503.
+- [ ] Si la API no responde, el frontend muestra "No se pudo conectar con el servidor…" con un botón **Reintentar** en lugar de la demostración; revisar que el balanceador no conteste `404` en `/api/v1/config/cliente` cuando la API está caída (un 404 se toma como sitio estático y abre la demostración). Mejor un 502 o 503. Por la misma razón, el balanceador o la CDN deben mandar todo `/api/*` a la API y nunca reescribirlo a `index.html` (un respaldo de aplicación de una sola página contestaría `200` con HTML y el sitio también caería en la demostración).
 
 ## Pruebas de extremo a extremo
 
