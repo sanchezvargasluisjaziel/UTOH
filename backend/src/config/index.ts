@@ -37,6 +37,9 @@ export interface ConfigSistema {
   redisUrl: string;
 }
 
+/** Importación de un respaldo JSON v2 por consola: lo de sistema más la llave de datos (cifra columnas). */
+export type ConfigImportacion = ConfigSistema & { llaveDatosArchivo: string };
+
 /** Error de configuración: solo lleva nombres de variables, nunca valores. */
 export class ErrorConfig extends Error {
   readonly faltantes: string[];
@@ -174,4 +177,10 @@ export function cargarConfigSemillasDemo(env: Record<string, string | undefined>
 export function cargarConfigSistema(env: Record<string, string | undefined>): ConfigSistema {
   const v = validar(env, ['ENTORNO', 'DATABASE_URL_SISTEMA', 'REDIS_URL'] as const);
   return { entorno: v.ENTORNO, db: { urlSistema: v.DATABASE_URL_SISTEMA }, redisUrl: v.REDIS_URL };
+}
+
+/** respaldo:importar: ENTORNO, la URL de utoh_sistema, la de Redis y el archivo de la llave de datos. */
+export function cargarConfigImportacion(env: Record<string, string | undefined>): ConfigImportacion {
+  const v = validar(env, ['ENTORNO', 'DATABASE_URL_SISTEMA', 'REDIS_URL', 'LLAVE_DATOS_ARCHIVO'] as const);
+  return { entorno: v.ENTORNO, db: { urlSistema: v.DATABASE_URL_SISTEMA }, redisUrl: v.REDIS_URL, llaveDatosArchivo: v.LLAVE_DATOS_ARCHIVO };
 }

@@ -129,6 +129,7 @@ export interface TablaImportaciones {
   anulada_en: Date | null;
   anulada_por: string | null;
   motivo_anulacion: string | null;
+  importada: Generated<boolean>;
 }
 
 // Tablas que solo se agregan: ninguna columna se puede actualizar (never en la actualización).

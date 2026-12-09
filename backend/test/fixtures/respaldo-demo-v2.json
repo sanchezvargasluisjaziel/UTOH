@@ -1,0 +1,1218 @@
+{
+  "companies": [
+    {
+      "id": "c1",
+      "name": "FrioMax S.A.",
+      "rtn": "0801-1990-100001",
+      "legalRep": "Ing. Marta Elena Rivera",
+      "email": "contacto@friomax.demo",
+      "phone": "+504 2550-1001",
+      "address": "Blvd. del Norte, San Pedro Sula, Cortés",
+      "status": "activa",
+      "createdAt": "2026-01-05T09:00:00.000Z"
+    },
+    {
+      "id": "c2",
+      "name": "EcoGas Honduras",
+      "rtn": "0501-1995-200002",
+      "legalRep": "Lic. Carlos Andrés Mejía",
+      "email": "info@ecogas.demo",
+      "phone": "+504 2220-2002",
+      "address": "Col. Palmira, Tegucigalpa, Francisco Morazán",
+      "status": "activa",
+      "createdAt": "2026-01-05T09:00:00.000Z",
+      "assignments": [
+        {
+          "module": "2",
+          "substance": "R-600a (Isobutano)"
+        },
+        {
+          "module": "2",
+          "substance": "R-290 (Propano licuado)"
+        }
+      ]
+    },
+    {
+      "id": "c3",
+      "name": "ClimaCorp Equipos S.A.",
+      "rtn": "0801-2001-300003",
+      "legalRep": "Ing. Sofía Alejandra Torres",
+      "email": "ventas@climacorp.demo",
+      "phone": "+504 2441-3003",
+      "address": "Barrio Las Acacias, La Ceiba, Atlántida",
+      "status": "activa",
+      "createdAt": "2026-01-05T09:00:00.000Z",
+      "assignments": [
+        {
+          "module": "3",
+          "substance": "Equipos de aire acondicionado tipo Split System"
+        }
+      ]
+    }
+  ],
+  "substances": [
+    {
+      "id": "s4",
+      "name": "R-22",
+      "tariff": "2903.71.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 1810,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s5",
+      "name": "R-141a",
+      "tariff": "2903.73.00.00",
+      "module": "1",
+      "active": true,
+      "gwpPending": true,
+      "gwpNote": "Pendiente de confirmar con Honduras"
+    },
+    {
+      "id": "s6",
+      "name": "R-141b",
+      "tariff": "2903.73.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 725,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s7",
+      "name": "R-401 (MP-39)",
+      "tariff": "3827.31.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 1182,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s8",
+      "name": "R-409A",
+      "tariff": "3827.32.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 1585,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s9",
+      "name": "R-413 (MO49)",
+      "tariff": "3827.64.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 2053,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s10",
+      "name": "R-414A",
+      "tariff": "3827.32.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 1478,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s11",
+      "name": "R-414B",
+      "tariff": "3827.32.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 1362,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s12",
+      "name": "R-123",
+      "tariff": "2903.72.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 77,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s13",
+      "name": "R-410A",
+      "tariff": "3827.63.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 2088,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s14",
+      "name": "HFC R-422D",
+      "tariff": "3827.62.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 2729,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s15",
+      "name": "R-134a",
+      "tariff": "2903.45.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 1430,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s16",
+      "name": "R-404A",
+      "tariff": "3827.61.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 3922,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s17",
+      "name": "R-407A",
+      "tariff": "3827.63.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 2107,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s18",
+      "name": "R-407C",
+      "tariff": "3827.64.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 1774,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s19",
+      "name": "R-152a",
+      "tariff": "2903.43.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 124,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s20",
+      "name": "R-125",
+      "tariff": "2903.44.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 3500,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s21",
+      "name": "R-507A",
+      "tariff": "3827.61.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 3985,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s22",
+      "name": "R-227ea",
+      "tariff": "2903.46.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 3220,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s23",
+      "name": "R-417A",
+      "tariff": "3827.63.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 2346,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s25",
+      "name": "R-417C",
+      "tariff": "3827.64.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 1809,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s27",
+      "name": "R-507",
+      "tariff": "3827.61.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 3985,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s28",
+      "name": "R-507C",
+      "tariff": "3827.61.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 3985,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s29",
+      "name": "R-507F",
+      "tariff": "3827.61.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 3985,
+      "gwpPending": true,
+      "gwpNote": "Valor por confirmar con Honduras"
+    },
+    {
+      "id": "s30",
+      "name": "OPTEON XP 30 (R-514A)",
+      "tariff": "3827.90.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 2,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s31",
+      "name": "HFC-223R",
+      "tariff": "3827.63.00.00",
+      "module": "1",
+      "active": true,
+      "gwpPending": true,
+      "gwpNote": "Debe ser R-223ca o cb. Pendiente de confirmar con Honduras"
+    },
+    {
+      "id": "s32",
+      "name": "Bromuro de Metilo",
+      "tariff": "2903.61.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 2,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s37",
+      "name": "Poliol Premezclado con R-141b",
+      "tariff": "3827.31.00.00",
+      "module": "1",
+      "active": true,
+      "gwpPending": true,
+      "gwpNote": "Composición. Pendiente de confirmar con Honduras"
+    },
+    {
+      "id": "s38",
+      "name": "R-134a Poliuretano Espuma",
+      "tariff": "3909.50.00.00",
+      "module": "1",
+      "active": true,
+      "gwpPending": true,
+      "gwpNote": "Composición. Pendiente de confirmar con Honduras"
+    },
+    {
+      "id": "s39",
+      "name": "Poliol Premezclado con R-134a",
+      "tariff": "3827.31.00.00",
+      "module": "1",
+      "active": true,
+      "gwpPending": true,
+      "gwpNote": "Composición. Pendiente de confirmar con Honduras"
+    },
+    {
+      "id": "s40",
+      "name": "Poliol Premezclado con HFC 365 mfc",
+      "tariff": "3827.62.00.00",
+      "module": "1",
+      "active": true,
+      "gwpPending": true,
+      "gwpNote": "Composición. Pendiente de confirmar con Honduras"
+    },
+    {
+      "id": "s43",
+      "name": "Poliol Premezclado a base de HFC (932r-x)",
+      "tariff": "3827.62.00.00",
+      "module": "1",
+      "active": true,
+      "gwpPending": true,
+      "gwpNote": "Composición. Pendiente de confirmar con Honduras"
+    },
+    {
+      "id": "s47",
+      "name": "TETRAFLUORETANO R-14",
+      "tariff": "2903.49.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 1430,
+      "gwpPending": true,
+      "gwpNote": "Typo, es 134a. Valor por confirmar con Honduras"
+    },
+    {
+      "id": "s48",
+      "name": "PENTAFLUORETANO SOLKANE R-365/R-227/93/7",
+      "tariff": "3827.68.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 964,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s49",
+      "name": "FREON MO89",
+      "tariff": "3827.62.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 3010,
+      "gwpPending": true,
+      "gwpNote": "se cuenta sólo la parte de HFC. Valor por confirmar con Honduras"
+    },
+    {
+      "id": "s58",
+      "name": "R-142b",
+      "tariff": "2903.74.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 2310,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s59",
+      "name": "R-23",
+      "tariff": "2903.41.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 14800,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s60",
+      "name": "R-32",
+      "tariff": "2903.42.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 675,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s61",
+      "name": "R-134",
+      "tariff": "2903.45.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 1100,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s62",
+      "name": "R-236cb",
+      "tariff": "2903.46.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 1340,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s63",
+      "name": "R-236ea",
+      "tariff": "2903.46.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 1370,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s64",
+      "name": "R-245ca",
+      "tariff": "2903.47.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 693,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s65",
+      "name": "R43-10mee",
+      "tariff": "2903.48.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 1640,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s66",
+      "name": "R-365mfc",
+      "tariff": "2903.48.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 794,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s69",
+      "name": "R-407B",
+      "tariff": "3827.62.00.00",
+      "module": "1",
+      "active": true,
+      "gwp": 2804,
+      "gwpPending": false,
+      "gwpNote": ""
+    },
+    {
+      "id": "s24",
+      "name": "RX-11 FLUSH",
+      "tariff": "3814.00.10.00",
+      "module": "2",
+      "active": true
+    },
+    {
+      "id": "s26",
+      "name": "Mezcla limpiador interno de serpentina base R-134a",
+      "tariff": "3814.00.10.00",
+      "module": "2",
+      "active": true
+    },
+    {
+      "id": "s33",
+      "name": "R-600a (Isobutano)",
+      "tariff": "2901.10.00.00",
+      "module": "2",
+      "active": true
+    },
+    {
+      "id": "s34",
+      "name": "R-290 (Propano licuado)",
+      "tariff": "2711.12.00.00",
+      "module": "2",
+      "active": true
+    },
+    {
+      "id": "s35",
+      "name": "R-290 (Propano Gaseoso)",
+      "tariff": "2711.29.00.00",
+      "module": "2",
+      "active": true
+    },
+    {
+      "id": "s36",
+      "name": "R-728 (Nitrógeno)",
+      "tariff": "2804.30.00.00",
+      "module": "2",
+      "active": true
+    },
+    {
+      "id": "s41",
+      "name": "Poliol Premezclado a base de Urespray C60270-26",
+      "tariff": "3907.21.00.00",
+      "module": "2",
+      "active": true
+    },
+    {
+      "id": "s42",
+      "name": "URESPRAY PMX32",
+      "tariff": "3907.21.00.00",
+      "module": "2",
+      "active": true
+    },
+    {
+      "id": "s44",
+      "name": "R-1234yf",
+      "tariff": "2903.51.00.00",
+      "module": "2",
+      "active": true
+    },
+    {
+      "id": "s45",
+      "name": "HFO R-1233zd",
+      "tariff": "2903.79.90.00",
+      "module": "2",
+      "active": true
+    },
+    {
+      "id": "s46",
+      "name": "SOLSTICE EZ FLUSH",
+      "tariff": "2903.79.90.00",
+      "module": "2",
+      "active": true
+    },
+    {
+      "id": "s50",
+      "name": "CARB MEDIC CARBURATOR CLEANER (R-30)",
+      "tariff": "3814.00.10.00",
+      "module": "2",
+      "active": true
+    },
+    {
+      "id": "s51",
+      "name": "GUNK BRAKE PARTS CLEANER (R-30)",
+      "tariff": "3814.00.10.00",
+      "module": "2",
+      "active": true
+    },
+    {
+      "id": "s52",
+      "name": "ST-20-FLUSH",
+      "tariff": "3827.90.00.00",
+      "module": "2",
+      "active": true
+    },
+    {
+      "id": "s53",
+      "name": "358-20 SPRAY",
+      "tariff": "3402.50.00.00",
+      "module": "2",
+      "active": true
+    },
+    {
+      "id": "s54",
+      "name": "EF-134",
+      "tariff": "2711.19.00.00",
+      "module": "2",
+      "active": true
+    },
+    {
+      "id": "s55",
+      "name": "ECO FREEZ MEZCLA HC",
+      "tariff": "2711.19.00.00",
+      "module": "2",
+      "active": true
+    },
+    {
+      "id": "s56",
+      "name": "MDI POLIMERICO",
+      "tariff": "3909.31.00.00",
+      "module": "2",
+      "active": true
+    },
+    {
+      "id": "s57",
+      "name": "TOUCH N FOAM MAX.",
+      "tariff": "3909.50.00.00",
+      "module": "2",
+      "active": true
+    },
+    {
+      "id": "s67",
+      "name": "HFO-1234ze",
+      "tariff": "2903.51.00.00",
+      "module": "2",
+      "active": true
+    },
+    {
+      "id": "s68",
+      "name": "HFO-1336mzz",
+      "tariff": "2903.51.00.00",
+      "module": "2",
+      "active": true
+    },
+    {
+      "id": "s70",
+      "name": "HALOTRON BrX (BTP) (Diferente a extintor)",
+      "tariff": "2903.79.90.00",
+      "module": "2",
+      "active": true
+    },
+    {
+      "id": "s72",
+      "name": "R-744 (Dióxido de Carbono)",
+      "tariff": "2811.21.00.00",
+      "module": "2",
+      "active": true
+    },
+    {
+      "id": "s73",
+      "name": "R-717 (Amoniaco)",
+      "tariff": "2814.10.00.00",
+      "module": "2",
+      "active": true
+    },
+    {
+      "id": "e1",
+      "name": "Equipos de aire acondicionado ventana/pared (un solo cuerpo)",
+      "tariff": "8415.10.00.00",
+      "module": "3",
+      "active": true,
+      "kind": "equipo",
+      "refrigerant": "R-410A / R-32"
+    },
+    {
+      "id": "e2",
+      "name": "Equipos de aire acondicionado tipo Split System",
+      "tariff": "8415.10.00.00",
+      "module": "3",
+      "active": true,
+      "kind": "equipo",
+      "refrigerant": "R-410A / R-32"
+    },
+    {
+      "id": "e3",
+      "name": "Equipos de aire acondicionado de techo (Roof-top) frío-calor",
+      "tariff": "8415.81.00.00",
+      "module": "3",
+      "active": true,
+      "kind": "equipo",
+      "refrigerant": "R-410A"
+    },
+    {
+      "id": "e4",
+      "name": "Equipos de aire acondicionado para vehículos",
+      "tariff": "8415.20.00.00",
+      "module": "3",
+      "active": true,
+      "kind": "equipo",
+      "refrigerant": "R-134a / R-1234yf"
+    },
+    {
+      "id": "e5",
+      "name": "Equipos de aire acondicionado de techo (Roof-top) solo frío",
+      "tariff": "8415.82.00.00",
+      "module": "3",
+      "active": true,
+      "kind": "equipo",
+      "refrigerant": "R-410A"
+    },
+    {
+      "id": "e6",
+      "name": "Combinación de refrigerador y congelador con puertas independientes",
+      "tariff": "8418.10.00.00",
+      "module": "3",
+      "active": true,
+      "kind": "equipo",
+      "refrigerant": "R-600a / R-134a"
+    },
+    {
+      "id": "e7",
+      "name": "Solo refrigerador doméstico de compresión",
+      "tariff": "8418.21.00.00",
+      "module": "3",
+      "active": true,
+      "kind": "equipo",
+      "refrigerant": "R-600a / R-134a"
+    },
+    {
+      "id": "e8",
+      "name": "Solo refrigerador doméstico de absorción",
+      "tariff": "8418.29.10.00",
+      "module": "3",
+      "active": true,
+      "kind": "equipo",
+      "refrigerant": "R-717"
+    },
+    {
+      "id": "e9",
+      "name": "Congeladores horizontales tipo arcón (cofre) <= 800 L",
+      "tariff": "8418.30.00.00",
+      "module": "3",
+      "active": true,
+      "kind": "equipo",
+      "refrigerant": "R-290 / R-600a"
+    },
+    {
+      "id": "e10",
+      "name": "Congeladores verticales tipo armario <= 900 L",
+      "tariff": "8418.40.00.00",
+      "module": "3",
+      "active": true,
+      "kind": "equipo",
+      "refrigerant": "R-290 / R-134a"
+    },
+    {
+      "id": "e11",
+      "name": "Muebles refrigerados para la exposición de productos",
+      "tariff": "8418.50.00.00",
+      "module": "3",
+      "active": true,
+      "kind": "equipo",
+      "refrigerant": "R-290 / R-404A"
+    },
+    {
+      "id": "e12",
+      "name": "Máquinas para enfriar agua (Chillers)",
+      "tariff": "8418.69.10.00",
+      "module": "3",
+      "active": true,
+      "kind": "equipo",
+      "refrigerant": "R-410A / R-134a"
+    },
+    {
+      "id": "e13",
+      "name": "Equipos de producción de frío para contenedores",
+      "tariff": "8418.69.90.00",
+      "module": "3",
+      "active": true,
+      "kind": "equipo",
+      "refrigerant": "R-404A / R-134a"
+    },
+    {
+      "id": "e14",
+      "name": "Equipos Frigoríficos comerciales/industriales",
+      "tariff": "8418.69.90.00",
+      "module": "3",
+      "active": true,
+      "kind": "equipo",
+      "refrigerant": "R-404A / R-507A"
+    },
+    {
+      "id": "e15",
+      "name": "Compresores para equipos de refrigeración",
+      "tariff": "8414.30.00.00",
+      "module": "3",
+      "active": true,
+      "kind": "parte",
+      "refrigerant": "R-134a / R-410A"
+    },
+    {
+      "id": "e16",
+      "name": "Unidad Evaporadora de equipo de aire acondicionado",
+      "tariff": "8415.90.00.00",
+      "module": "3",
+      "active": true,
+      "kind": "parte",
+      "refrigerant": "R-410A / R-32"
+    },
+    {
+      "id": "e17",
+      "name": "Unidad Condensadora de equipo de aire acondicionado",
+      "tariff": "8415.90.00.00",
+      "module": "3",
+      "active": true,
+      "kind": "parte",
+      "refrigerant": "R-410A / R-32"
+    },
+    {
+      "id": "e18",
+      "name": "HALOTRON BrX (BTP) (Presentado con el extintor)",
+      "tariff": "8424.10.00.00",
+      "module": "3",
+      "active": true,
+      "kind": "equipo",
+      "refrigerant": "Halotron BrX"
+    }
+  ],
+  "fiscalYears": [
+    {
+      "id": "fy1",
+      "year": 2025
+    },
+    {
+      "id": "fy2",
+      "year": 2026
+    },
+    {
+      "id": "fy3",
+      "year": 2027
+    }
+  ],
+  "quotas": [
+    {
+      "id": "q1",
+      "company": "FrioMax S.A.",
+      "substance": "R-22",
+      "limit": 500,
+      "year": 2026,
+      "active": true
+    },
+    {
+      "id": "q2",
+      "company": "FrioMax S.A.",
+      "substance": "R-410A",
+      "limit": 800,
+      "year": 2026,
+      "active": true
+    },
+    {
+      "id": "q3",
+      "company": "FrioMax S.A.",
+      "substance": "R-134a",
+      "limit": 450,
+      "year": 2026,
+      "active": true
+    }
+  ],
+  "imports": [
+    {
+      "id": "imp1",
+      "module": "1",
+      "company": "FrioMax S.A.",
+      "type": "R-22",
+      "tariff": "2903.71.00.00",
+      "qty": 120,
+      "orderDate": "2026-11-15",
+      "arrivalDate": "2026-12-04",
+      "fiscalYear": 2026,
+      "trackingNumber": "UTOH-2026-M1-849201",
+      "authCode": "AUT-DEMO-0001",
+      "registeredBy": "Admin 1 (Sistema)",
+      "registeredAt": "2026-11-15T10:30:00",
+      "deliveredToAdmin": true,
+      "deliveredToCompany": true,
+      "companyId": "c1",
+      "status": "aprobada",
+      "migrated": true,
+      "resolution": {
+        "decision": "aprobada",
+        "by": "sistema",
+        "at": "2026-12-08T15:00:00.000Z",
+        "reason": "Migrado de la versión anterior",
+        "signature": null,
+        "migrated": true
+      },
+      "requestedBy": "Admin 1 (Sistema)",
+      "requestedAt": "2026-11-15T10:30:00",
+      "requestFolio": "SOL-IMP-2026-M1-000001"
+    },
+    {
+      "id": "imp2",
+      "module": "1",
+      "company": "FrioMax S.A.",
+      "type": "R-410A",
+      "tariff": "3827.63.00.00",
+      "qty": 300,
+      "orderDate": "2026-12-28",
+      "arrivalDate": "2027-01-11",
+      "fiscalYear": 2026,
+      "trackingNumber": "UTOH-2026-M1-592044",
+      "authCode": "AUT-DEMO-0002",
+      "registeredBy": "Admin 2 (Aduana)",
+      "registeredAt": "2026-12-28T14:15:00",
+      "deliveredToAdmin": true,
+      "deliveredToCompany": true,
+      "companyId": "c1",
+      "status": "aprobada",
+      "migrated": true,
+      "resolution": {
+        "decision": "aprobada",
+        "by": "sistema",
+        "at": "2026-12-08T15:00:00.000Z",
+        "reason": "Migrado de la versión anterior",
+        "signature": null,
+        "migrated": true
+      },
+      "requestedBy": "Admin 2 (Aduana)",
+      "requestedAt": "2026-12-28T14:15:00",
+      "requestFolio": "SOL-IMP-2026-M1-000002"
+    },
+    {
+      "id": "imp3",
+      "module": "2",
+      "company": "EcoGas Honduras",
+      "type": "R-600a (Isobutano)",
+      "tariff": "2901.10.00.00",
+      "qty": 45,
+      "orderDate": "2026-05-10",
+      "arrivalDate": "2026-05-28",
+      "fiscalYear": 2026,
+      "trackingNumber": "UTOH-2026-M2-310982",
+      "authCode": "AUT-DEMO-0003",
+      "registeredBy": "Admin 1 (Sistema)",
+      "registeredAt": "2026-05-10T09:05:00",
+      "deliveredToAdmin": true,
+      "deliveredToCompany": true,
+      "companyId": "c2",
+      "status": "aprobada",
+      "migrated": true,
+      "resolution": {
+        "decision": "aprobada",
+        "by": "sistema",
+        "at": "2026-12-08T15:00:00.000Z",
+        "reason": "Migrado de la versión anterior",
+        "signature": null,
+        "migrated": true
+      },
+      "requestedBy": "Admin 1 (Sistema)",
+      "requestedAt": "2026-05-10T09:05:00",
+      "requestFolio": "SOL-IMP-2026-M2-000001"
+    },
+    {
+      "id": "imp4",
+      "module": "3",
+      "company": "ClimaCorp Equipos S.A.",
+      "type": "Equipos de aire acondicionado tipo Split System",
+      "productDescription": "Minisplit Inverter 18,000 BTU",
+      "contained": "R-410A",
+      "regStatus": "Regulado (Protocolo Montreal)",
+      "tariff": "8415.10.00.00",
+      "qty": 150,
+      "orderDate": "2026-06-20",
+      "arrivalDate": "2026-07-05",
+      "fiscalYear": 2026,
+      "trackingNumber": "UTOH-2026-M3-774190",
+      "authCode": "AUT-DEMO-0004",
+      "registeredBy": "Admin 3 (Auditor)",
+      "registeredAt": "2026-06-20T16:40:00",
+      "deliveredToAdmin": true,
+      "deliveredToCompany": true,
+      "companyId": "c3",
+      "status": "aprobada",
+      "migrated": true,
+      "resolution": {
+        "decision": "aprobada",
+        "by": "sistema",
+        "at": "2026-12-08T15:00:00.000Z",
+        "reason": "Migrado de la versión anterior",
+        "signature": null,
+        "migrated": true
+      },
+      "requestedBy": "Admin 3 (Auditor)",
+      "requestedAt": "2026-06-20T16:40:00",
+      "requestFolio": "SOL-IMP-2026-M3-000001",
+      "condition": "nuevo",
+      "itemKind": "equipo",
+      "brand": "",
+      "origin": "",
+      "gasSubstanceId": null,
+      "gasLabel": "R-410A"
+    }
+  ],
+  "auditLogs": [
+    {
+      "id": "a1",
+      "timestamp": "2026-12-28 14:15",
+      "user": "Admin 2 (Aduana)",
+      "module": "Sustancias reguladas sujetas a cuota",
+      "action": "Registró orden [UTOH-2026-M1-592044] (2026-12-28, llega 2027-01-11 -> Contabilizada en AF 2026): 300 Ton de R-410A para FrioMax S.A.",
+      "kind": "general"
+    },
+    {
+      "id": "aud_mig_r_rr_mig_1",
+      "timestamp": "2026-12-08 15:00",
+      "user": "Sistema",
+      "module": "Empresas",
+      "moduleId": "1",
+      "companyId": "c1",
+      "kind": "registro",
+      "action": "Registro migrado de la versión anterior (SOL-REG-2026-000001, Sustancias reguladas sujetas a cuota)"
+    },
+    {
+      "id": "aud_mig_r_rr_mig_2",
+      "timestamp": "2026-12-08 15:00",
+      "user": "Sistema",
+      "module": "Empresas",
+      "moduleId": "2",
+      "companyId": "c2",
+      "kind": "registro",
+      "action": "Registro migrado de la versión anterior (SOL-REG-2026-000002, Sustancias reguladas sin cuota)"
+    },
+    {
+      "id": "aud_mig_r_rr_mig_3",
+      "timestamp": "2026-12-08 15:00",
+      "user": "Sistema",
+      "module": "Empresas",
+      "moduleId": "3",
+      "companyId": "c3",
+      "kind": "registro",
+      "action": "Registro migrado de la versión anterior (SOL-REG-2026-000003, Equipos y aparatos regulados)"
+    },
+    {
+      "id": "aud_mig_i_imp1",
+      "timestamp": "2026-12-08 15:00",
+      "user": "Sistema",
+      "module": "Sustancias reguladas sujetas a cuota",
+      "moduleId": "1",
+      "companyId": "c1",
+      "kind": "solicitud",
+      "action": "Importación migrada de la versión anterior (UTOH-2026-M1-849201)"
+    },
+    {
+      "id": "aud_mig_i_imp2",
+      "timestamp": "2026-12-08 15:00",
+      "user": "Sistema",
+      "module": "Sustancias reguladas sujetas a cuota",
+      "moduleId": "1",
+      "companyId": "c1",
+      "kind": "solicitud",
+      "action": "Importación migrada de la versión anterior (UTOH-2026-M1-592044)"
+    },
+    {
+      "id": "aud_mig_i_imp3",
+      "timestamp": "2026-12-08 15:00",
+      "user": "Sistema",
+      "module": "Sustancias reguladas sin cuota",
+      "moduleId": "2",
+      "companyId": "c2",
+      "kind": "solicitud",
+      "action": "Importación migrada de la versión anterior (UTOH-2026-M2-310982)"
+    },
+    {
+      "id": "aud_mig_i_imp4",
+      "timestamp": "2026-12-08 15:00",
+      "user": "Sistema",
+      "module": "Equipos y aparatos regulados",
+      "moduleId": "3",
+      "companyId": "c3",
+      "kind": "solicitud",
+      "action": "Importación migrada de la versión anterior (UTOH-2026-M3-774190)"
+    }
+  ],
+  "users": [
+    {
+      "active": true,
+      "createdAt": "2026-12-08T15:00:00.000Z",
+      "id": "u_jefe",
+      "username": "jefe",
+      "email": "jefe@utoh.demo",
+      "role": "jefe"
+    },
+    {
+      "active": true,
+      "createdAt": "2026-12-08T15:00:00.000Z",
+      "id": "u_admin_cuota",
+      "username": "admin.cuota",
+      "email": "admin.cuota@utoh.demo",
+      "role": "admin1"
+    },
+    {
+      "active": true,
+      "createdAt": "2026-12-08T15:00:00.000Z",
+      "id": "u_admin_sincuota",
+      "username": "admin.sincuota",
+      "email": "admin.sincuota@utoh.demo",
+      "role": "admin2"
+    },
+    {
+      "active": true,
+      "createdAt": "2026-12-08T15:00:00.000Z",
+      "id": "u_admin_equipos",
+      "username": "admin.equipos",
+      "email": "admin.equipos@utoh.demo",
+      "role": "admin3"
+    },
+    {
+      "active": true,
+      "createdAt": "2026-12-08T15:00:00.000Z",
+      "id": "u_ing_sistemas",
+      "username": "ing.sistemas",
+      "email": "ing.sistemas@utoh.demo",
+      "role": "ing"
+    },
+    {
+      "id": "u_c1",
+      "username": "friomax.sa",
+      "email": "contacto@friomax.demo",
+      "role": "empresa",
+      "companyId": "c1",
+      "active": true,
+      "createdAt": "2026-12-08T15:00:00.000Z"
+    },
+    {
+      "id": "u_c2",
+      "username": "ecogas.honduras",
+      "email": "info@ecogas.demo",
+      "role": "empresa",
+      "companyId": "c2",
+      "active": true,
+      "createdAt": "2026-12-08T15:00:00.000Z"
+    },
+    {
+      "id": "u_c3",
+      "username": "climacorp.equipos.sa",
+      "email": "ventas@climacorp.demo",
+      "role": "empresa",
+      "companyId": "c3",
+      "active": true,
+      "createdAt": "2026-12-08T15:00:00.000Z"
+    }
+  ],
+  "registrationRequests": [
+    {
+      "id": "rr_mig_1",
+      "folio": "SOL-REG-2026-000001",
+      "companyId": "c1",
+      "module": "1",
+      "status": "aprobada",
+      "createdAt": "2026-12-08T15:00:00.000Z",
+      "expiresAt": "2026-12-13T15:00:00.000Z",
+      "resolution": {
+        "decision": "aprobada",
+        "by": "sistema",
+        "at": "2026-12-08T15:00:00.000Z",
+        "reason": "Migrado de la versión anterior",
+        "signature": null,
+        "migrated": true
+      },
+      "migrated": true
+    },
+    {
+      "id": "rr_mig_2",
+      "folio": "SOL-REG-2026-000002",
+      "companyId": "c2",
+      "module": "2",
+      "status": "aprobada",
+      "createdAt": "2026-12-08T15:00:00.000Z",
+      "expiresAt": "2026-12-13T15:00:00.000Z",
+      "resolution": {
+        "decision": "aprobada",
+        "by": "sistema",
+        "at": "2026-12-08T15:00:00.000Z",
+        "reason": "Migrado de la versión anterior",
+        "signature": null,
+        "migrated": true
+      },
+      "migrated": true
+    },
+    {
+      "id": "rr_mig_3",
+      "folio": "SOL-REG-2026-000003",
+      "companyId": "c3",
+      "module": "3",
+      "status": "aprobada",
+      "createdAt": "2026-12-08T15:00:00.000Z",
+      "expiresAt": "2026-12-13T15:00:00.000Z",
+      "resolution": {
+        "decision": "aprobada",
+        "by": "sistema",
+        "at": "2026-12-08T15:00:00.000Z",
+        "reason": "Migrado de la versión anterior",
+        "signature": null,
+        "migrated": true
+      },
+      "migrated": true
+    }
+  ],
+  "counters": {
+    "SOL-IMP-2026-M1": 2,
+    "SOL-IMP-2026-M2": 1,
+    "SOL-IMP-2026-M3": 1,
+    "SOL-REG-2026": 3
+  },
+  "signatureChain": {
+    "last": null,
+    "count": 0
+  }
+}

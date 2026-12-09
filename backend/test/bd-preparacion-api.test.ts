@@ -76,23 +76,30 @@ describe('la base fija la etiqueta de bitácora', () => {
   });
 });
 
-describe('las fechas las fija la base', () => {
+// Estas pruebas corren como dueño con contexto 'sistema'. Desde 0012 ese contexto (el de la
+// importación por consola) conserva la fecha que trae la fila y, si no trae ninguna, usa la de la
+// base. Que para la API (utoh_app) las fechas las sigue fijando la base lo prueba
+// respaldo-importar.test.ts.
+describe('las fechas las fija la base, salvo que el contexto sistema traiga la suya', () => {
+  const ANTES = '2020-01-01T00:00:00Z';
+  const ahora = (col: string) => sql.raw(`abs(extract(epoch from (${col} - now()))) < 1`);
+
   it('solicitudes_registro: creada_en y vence_en al insertar, resuelta_en al resolver', async () => {
     await enTx(async (trx) => {
       const emp = await empresa(trx, `Fechas SR ${SUF}`);
-      const ins = await filas<{ id: string; creada: boolean; vence: boolean }>(trx, sql`insert into utoh.solicitudes_registro (folio, empresa_id, apartado, creada_en, vence_en)
-        values (${folioReg()}, ${emp}, '1', '2020-01-01', '2099-01-01')
-        returning id, abs(extract(epoch from (creada_en - now()))) < 1 as creada, vence_en = creada_en + interval '5 days' as vence`);
-      expect(ins[0]?.creada).toBe(true);
-      expect(ins[0]?.vence).toBe(true);
+      const ins = await filas<{ creada: boolean; vence: boolean }>(trx, sql`insert into utoh.solicitudes_registro (folio, empresa_id, apartado, creada_en, vence_en)
+        values (${folioReg()}, ${emp}, '1', ${ANTES}, '2099-01-01T00:00:00Z')
+        returning creada_en = ${ANTES}::timestamptz as creada, vence_en = '2099-01-01T00:00:00Z'::timestamptz as vence`);
+      expect(ins[0]).toEqual({ creada: true, vence: true });
 
       // El apartado 1 ya tiene una pendiente; las otras tres resoluciones usan el 2, el 3 y, tras
-      // rechazarla, otra vez el 1.
-      for (const [apartado, estado] of [['2', 'cancelada'], ['3', 'aprobada'], ['2', 'rechazada']] as const) {
-        const s = await filas<{ id: string }>(trx, sql`insert into utoh.solicitudes_registro (folio, empresa_id, apartado)
-          values (${folioReg()}, ${emp}, ${apartado}) returning id`);
-        const r = await filas<{ ok: boolean }>(trx, sql`update utoh.solicitudes_registro set estado = ${estado}, resuelta_en = '2020-01-01'
-          where id = ${s[0]?.id} returning abs(extract(epoch from (resuelta_en - now()))) < 1 as ok`);
+      // rechazarla, otra vez el 1. Sin fechas: las de la base.
+      for (const [apartado, estado, resuelta] of [['2', 'cancelada', ANTES], ['3', 'aprobada', null], ['2', 'rechazada', ANTES]] as const) {
+        const s = await filas<{ id: string; creada: boolean; vence: boolean }>(trx, sql`insert into utoh.solicitudes_registro (folio, empresa_id, apartado)
+          values (${folioReg()}, ${emp}, ${apartado}) returning id, ${ahora('creada_en')} as creada, vence_en = creada_en + interval '5 days' as vence`);
+        expect(s[0]).toMatchObject({ creada: true, vence: true });
+        const r = await filas<{ ok: boolean }>(trx, sql`update utoh.solicitudes_registro set estado = ${estado}, resuelta_en = ${resuelta}::timestamptz
+          where id = ${s[0]?.id} returning ${resuelta === null ? ahora('resuelta_en') : sql`resuelta_en = ${ANTES}::timestamptz`} as ok`);
         expect(r[0]?.ok, estado).toBe(true);
       }
     });
@@ -103,12 +110,12 @@ describe('las fechas las fija la base', () => {
       const emp = await empresa(trx, `Fechas IMP ${SUF}`);
       const sus = await sustancia(trx, '2', `R-FECHAS-${SUF}`);
       const jefe = await usuario(trx, 'jefe');
-      const nueva = async (): Promise<string> => {
+      const nueva = async (creada: string | null): Promise<string> => {
         const n = siguiente();
         const r = await filas<{ id: string; ok: boolean }>(trx, sql`insert into utoh.importaciones
           (folio_solicitud, empresa_id, apartado, sustancia_id, fraccion, cantidad, fecha_orden, creada_en)
-          values (${`SOL-IMP-2026-M2-${String(n).padStart(6, '0')}`}, ${emp}, '2', ${sus}, '2903.39.10.00', 5, '2026-06-15', '2020-01-01')
-          returning id, abs(extract(epoch from (creada_en - now()))) < 1 as ok`);
+          values (${`SOL-IMP-2026-M2-${String(n).padStart(6, '0')}`}, ${emp}, '2', ${sus}, '2903.39.10.00', 5, '2026-06-15', ${creada}::timestamptz)
+          returning id, ${creada === null ? ahora('creada_en') : sql`creada_en = ${creada}::timestamptz`} as ok`);
         expect(r[0]?.ok).toBe(true);
         return r[0]?.id as string;
       };
@@ -116,19 +123,40 @@ describe('las fechas las fija la base', () => {
         expect((await filas(trx, consulta))[0]?.ok).toBe(true);
       };
 
-      for (const estado of ['rechazada', 'cancelada']) {
-        const id = await nueva();
-        await ok(sql`update utoh.importaciones set estado = ${estado}, resuelta_en = '2020-01-01' where id = ${id}
-          returning abs(extract(epoch from (resuelta_en - now()))) < 1 as ok`);
-      }
+      const rechazada = await nueva(ANTES);
+      await ok(sql`update utoh.importaciones set estado = 'rechazada', resuelta_en = ${ANTES} where id = ${rechazada}
+        returning resuelta_en = ${ANTES}::timestamptz as ok`);
+      const cancelada = await nueva(null);
+      await ok(sql`update utoh.importaciones set estado = 'cancelada' where id = ${cancelada} returning ${ahora('resuelta_en')} as ok`);
 
-      const id = await nueva();
+      const id = await nueva(ANTES);
       const n = siguiente();
-      await ok(sql`update utoh.importaciones set estado = 'aprobada', resuelta_en = '2020-01-01', folio_utoh = ${`UTOH-F-${n}`},
+      await ok(sql`update utoh.importaciones set estado = 'aprobada', resuelta_en = ${ANTES}, folio_utoh = ${`UTOH-F-${n}`},
         codigo_autorizacion = ${`COD-F-${n}`} where id = ${id}
-        returning abs(extract(epoch from (resuelta_en - now()))) < 1 as ok`);
-      await ok(sql`update utoh.importaciones set estado = 'anulada', anulada_en = '2020-01-01', anulada_por = ${jefe}, motivo_anulacion = 'error'
-        where id = ${id} returning abs(extract(epoch from (anulada_en - now()))) < 1 as ok`);
+        returning resuelta_en = ${ANTES}::timestamptz as ok`);
+      await ok(sql`update utoh.importaciones set estado = 'anulada', anulada_por = ${jefe}, motivo_anulacion = 'error'
+        where id = ${id} returning ${ahora('anulada_en')} as ok`);
+    });
+  });
+
+  it('importaciones.importada: solo el contexto sistema la pone al insertar y no cambia', async () => {
+    await enTx(async (trx) => {
+      const emp = await empresa(trx, `Importada ${SUF}`);
+      const sus = await sustancia(trx, '2', `R-IMPORTADA-${SUF}`);
+      const n = siguiente();
+      const r = await filas<{ id: string; importada: boolean }>(trx, sql`insert into utoh.importaciones
+        (folio_solicitud, empresa_id, apartado, sustancia_id, fraccion, cantidad, fecha_orden, importada)
+        values (${`SOL-IMP-2026-M2-${String(n).padStart(6, '0')}`}, ${emp}, '2', ${sus}, '2903.39.10.00', 5, '2026-06-15', true)
+        returning id, importada`);
+      expect(r[0]?.importada).toBe(true);
+      const u = await filas<{ importada: boolean }>(trx, sql`update utoh.importaciones set importada = false where id = ${r[0]?.id} returning importada`);
+      expect(u[0]?.importada).toBe(true);
+      // Una importada puede quedar anulada sin usuario (quien la anuló no existe en esta base).
+      await filas<{ id: string }>(trx, sql`update utoh.importaciones set estado = 'aprobada', folio_utoh = ${`UTOH-I-${n}`}, codigo_autorizacion = ${`COD-I-${n}`}
+        where id = ${r[0]?.id} returning id`);
+      const a = await filas<{ estado: string }>(trx, sql`update utoh.importaciones set estado = 'anulada', motivo_anulacion = 'error'
+        where id = ${r[0]?.id} returning estado`);
+      expect(a[0]?.estado).toBe('anulada');
     });
   });
 });
