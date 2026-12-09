@@ -69,6 +69,7 @@ test('registro, cuota, solicitud, aprobación, comprobante verificable y anulaci
   // --- La empresa entra (cambia su contraseña si se la piden) y solicita 10 TM. ---
   await entrarComo(empresa, usuarioEmpresa, CONTRASENA_EMPRESA);
   await empresa.locator('[data-accion="openModuleImportModal"][data-id="1"]').click();
+  // Fechas fijas dentro del año fiscal que siembra la demostración (2026): no dependen del reloj de la máquina.
   await empresa.locator('#modal_order_date').fill(`${ANIO}-10-15`);
   await empresa.locator('#modal_arrival_date').fill(`${ANIO}-11-15`);
   await elegirOpcion(empresa, '#modal_type_select_mod1', SUSTANCIA);
@@ -90,11 +91,21 @@ test('registro, cuota, solicitud, aprobación, comprobante verificable y anulaci
   await expect(jefe.locator('#request-detail-modal')).toBeHidden();
 
   await expect(jefe.locator('.swal2-popup')).toHaveCount(0);
-  const lista = await jefe.request.get('/api/v1/importaciones');
+  // La API devuelve una sola `resolucion` por importación; para contar las resoluciones se usa la bitácora,
+  // que lleva una entrada "Aprobó la solicitud de importación [folio]" por cada firma emitida.
+  const lista = await jefe.request.get('/api/v1/importaciones?limite=200');
   expect(lista.ok()).toBe(true);
-  const cuerpo = JSON.stringify(await lista.json());
-  // Una sola resolución aprobada para la solicitud de la empresa.
-  expect(cuerpo.match(/"decision":"aprobada"/g)?.length ?? 0).toBeGreaterThanOrEqual(1);
+  const propias = ((await lista.json()) as Array<{ folioSolicitud: string; empresaNombre: string; estado: string; resolucion: { decision: string; codigoCorto: string } | null }>)
+    .filter((i) => i.empresaNombre === nombre);
+  expect(propias).toHaveLength(1);
+  const importacion = propias[0]!;
+  expect(importacion.estado).toBe('aprobada');
+  expect(importacion.resolucion?.decision).toBe('aprobada');
+  const bitacora = await jefe.request.get('/api/v1/bitacora?limite=200');
+  expect(bitacora.ok()).toBe(true);
+  const { movimientos } = (await bitacora.json()) as { movimientos: Array<{ accion: string }> };
+  const firmas = movimientos.filter((m) => m.accion.includes(`solicitud de importación [${importacion.folioSolicitud}]`) && m.accion.includes('Firma FD-'));
+  expect(firmas).toHaveLength(1);
 
   // --- La empresa ve el comprobante con la firma FD-… y la liga del QR muestra "Firma válida". ---
   await empresa.reload();

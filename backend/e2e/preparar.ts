@@ -97,39 +97,46 @@ export default async function preparar(): Promise<() => Promise<void>> {
   const carpetaLlaves = join(CARPETA_ESTADO, 'secretos');
   await generarLlaves(carpetaLlaves, 'pruebas');
 
-  await recrearBase(urlSuper);
-  const db = crearDb(urlDueno, { max: 1 });
+  let servidor: ChildProcess;
   try {
-    await migrarHastaUltima(db);
-    const cifrador = crearCifrador(readFileSync(join(carpetaLlaves, 'llave-datos.bin')));
-    await sembrarDemo(db, cifrador, 'pruebas', { contrasena: CONTRASENA_DEMO_E2E });
-  } finally {
-    await db.destroy();
-  }
-  await limpiarRedis(redis.toString());
+    await recrearBase(urlSuper);
+    const db = crearDb(urlDueno, { max: 1 });
+    try {
+      await migrarHastaUltima(db);
+      const cifrador = crearCifrador(readFileSync(join(carpetaLlaves, 'llave-datos.bin')));
+      await sembrarDemo(db, cifrador, 'pruebas', { contrasena: CONTRASENA_DEMO_E2E });
+    } finally {
+      await db.destroy();
+    }
+    await limpiarRedis(redis.toString());
 
-  // La API recibe solo lo que necesita: ni la credencial del dueño ni la de sistema.
-  const entorno: NodeJS.ProcessEnv = { ...process.env };
-  for (const k of ['DATABASE_URL_DUENO', 'DATABASE_URL_SISTEMA', 'DATABASE_URL_SUPER', 'DEMO_CONTRASENA']) delete entorno[k];
-  Object.assign(entorno, {
-    ENTORNO: 'pruebas',
-    PUERTO: String(PUERTO_E2E),
-    DATABASE_URL_APP: urlApp,
-    REDIS_URL: redis.toString(),
-    LLAVE_DATOS_ARCHIVO: join(carpetaLlaves, 'llave-datos.bin'),
-    LLAVE_FIRMA_ARCHIVO: join(carpetaLlaves, 'firma-privada.pem'),
-    HMAC_IP_SECRETO: randomBytes(32).toString('base64'),
-    ORIGENES_PERMITIDOS: URL_E2E,
-    CONFIANZA_PROXY: 'no',
-  });
-  const registro = openSync(join(CARPETA_ESTADO, 'servidor.log'), 'a');
-  // node --import tsx corre el servidor sin intermediarios: detenerlo mata el proceso de verdad.
-  const servidor = spawn(process.execPath, ['--import', 'tsx', 'src/servidor.ts'], {
-    cwd: RAIZ_BACKEND,
-    env: entorno,
-    stdio: ['ignore', registro, registro],
-  });
-  closeSync(registro);
+    // La API recibe solo lo que necesita: ni la credencial del dueño ni la de sistema.
+    const entorno: NodeJS.ProcessEnv = { ...process.env };
+    for (const k of ['DATABASE_URL_DUENO', 'DATABASE_URL_SISTEMA', 'DATABASE_URL_SUPER', 'DEMO_CONTRASENA']) delete entorno[k];
+    Object.assign(entorno, {
+      ENTORNO: 'pruebas',
+      PUERTO: String(PUERTO_E2E),
+      DATABASE_URL_APP: urlApp,
+      REDIS_URL: redis.toString(),
+      LLAVE_DATOS_ARCHIVO: join(carpetaLlaves, 'llave-datos.bin'),
+      LLAVE_FIRMA_ARCHIVO: join(carpetaLlaves, 'firma-privada.pem'),
+      HMAC_IP_SECRETO: randomBytes(32).toString('base64'),
+      ORIGENES_PERMITIDOS: URL_E2E,
+      CONFIANZA_PROXY: 'no',
+    });
+    const registro = openSync(join(CARPETA_ESTADO, 'servidor.log'), 'a');
+    // node --import tsx corre el servidor sin intermediarios: detenerlo mata el proceso de verdad.
+    servidor = spawn(process.execPath, ['--import', 'tsx', 'src/servidor.ts'], {
+      cwd: RAIZ_BACKEND,
+      env: entorno,
+      stdio: ['ignore', registro, registro],
+    });
+    closeSync(registro);
+  } catch (error) {
+    // Si algo falla antes de que exista el servidor, no se dejan llaves en disco.
+    rmSync(carpetaLlaves, { recursive: true, force: true });
+    throw error;
+  }
 
   const detener = async (): Promise<void> => {
     if (servidor.exitCode === null) {
