@@ -405,7 +405,12 @@
         poner('direccion', f.address === undefined ? undefined : norm(f.address), c.address);
         if (Object.keys(cuerpo).length === 0) return { ok: true, sinCambio: true };
         const r = await window.clienteApi.pedir('PATCH', `/empresas/${encodeURIComponent(id)}`, cuerpo);
-        await recargarTras(COLECCIONES_POR_OPERACION.editarEmpresa, r);
+        // Cuotas, importaciones y solicitudes se enlazan por el nombre de la empresa: al renombrar se vuelven a pedir.
+        const colecciones = cuerpo.nombre !== undefined
+            ? COLECCIONES_POR_OPERACION.editarEmpresa.concat(['cuotas', 'importaciones', 'solicitudes'])
+            : COLECCIONES_POR_OPERACION.editarEmpresa;
+        await recargarTras(colecciones, r);
+        if (!r.ok && r.estado === 409) window.renderAll();
         return r.ok ? { ok: true } : { ok: false, error: r.error };
     }
 

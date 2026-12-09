@@ -173,7 +173,7 @@ window.saveEdit = async function() {
             customAlert('No se pudo guardar la empresa', r.error);
             return;
         }
-        showToast('Empresa actualizada');
+        if (!r.sinCambio) showToast('Empresa actualizada');
     } else if (type === 'substance') {
         const newName = document.getElementById('edit-modal-input').value.trim();
         const gwpRaw = document.getElementById('edit-modal-gwp').value;

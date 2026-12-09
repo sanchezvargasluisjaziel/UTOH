@@ -572,6 +572,15 @@ test('empresas: updateCompany manda solo los campos cambiados, traducidos, y rec
     assert.deepStrictEqual(json(l.cuerpo), { nombre: 'Empresa Dos', correo: 'z@b.hn', direccion: 'Calle 2' });
     assert.ok(rutas(fetch).includes(`GET ${A}/empresas`));
     assert.ok(rutas(fetch).includes(`GET ${A}/bitacora`));
+    for (const c of ['cuotas', 'importaciones', 'registro/solicitudes']) assert.ok(rutas(fetch).includes(`GET ${A}/${c}`), c);
+});
+
+test('empresas: una edición sin cambio de nombre recarga solo empresas y bitácora', async () => {
+    const { ctx, fetch } = cargarCat({ [`PATCH ${A}/empresas/${EMP}`]: { estado: 200, cuerpo: empresaApi() } });
+    ctx.appState.companies = [ctx.traduccion.empresa(empresaApi())];
+    await ctx.datosApi.updateCompany(EMP, { name: 'Empresa Uno', address: 'Calle 2' });
+    const gets = rutas(fetch).filter(x => x.startsWith('GET'));
+    assert.deepStrictEqual([...new Set(gets)].sort(), [`GET ${A}/bitacora`, `GET ${A}/empresas`]);
 });
 
 test('empresas: updateCompany sin cambios no llama a la API; con campos degradados (null) no los toma por cambiados', async () => {
@@ -589,8 +598,11 @@ test('empresas: updateCompany con 400 devuelve el error sin recargar; con 409 re
     assert.ok(!rutas(a.fetch).includes(`GET ${A}/empresas`));
     const b = cargarCat({ [`PATCH ${A}/empresas/${EMP}`]: { estado: 409, cuerpo: { error: 'Hay otra operación en curso. Intenta de nuevo.' } } });
     b.ctx.appState.companies = [b.ctx.traduccion.empresa(empresaApi())];
+    let dibujos = 0;
+    b.ctx.renderAll = () => { dibujos++; };
     assert.strictEqual((await b.ctx.datosApi.updateCompany(EMP, { name: 'X' })).ok, false);
     assert.ok(rutas(b.fetch).includes(`GET ${A}/empresas`));
+    assert.strictEqual(dibujos, 1);
 });
 
 test('bajas: cuerpo exacto para cada tipo y recarga según la operación', async () => {
