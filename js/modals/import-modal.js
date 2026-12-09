@@ -170,8 +170,11 @@ window.updateQtyCO2Preview = function() {
         : `Equivale a ${fmtCO2(co2)}`;
 };
 
-window.handleImportSubmit = function(e) {
+let importEnVuelo = false;
+
+window.handleImportSubmit = async function(e) {
     e.preventDefault();
+    if (importEnVuelo) return;
     const mod = document.getElementById('modal_current_module').value;
     const orderDate = document.getElementById('modal_order_date').value;
     const selectEl = document.getElementById(`modal_type_select_mod${mod}`);
@@ -195,7 +198,17 @@ window.handleImportSubmit = function(e) {
         data.gasLabel = gasId === 'otro' ? document.getElementById('modal_gas_other').value : (gasOpt ? gasOpt.label.replace(' · sujeta a cuota', '') : '');
         data.gasChargeKg = document.getElementById('modal_gas_charge').value;
     }
-    const res = window.submitImportRequest(data);
+    const boton = document.getElementById('modal_submit');
+    importEnVuelo = true;
+    if (boton) boton.disabled = true;
+    let res;
+    try {
+        res = await window.submitImportRequest(data);
+    } finally {
+        importEnVuelo = false;
+        if (boton) boton.disabled = false;
+    }
+    // Si falla, el modal sigue abierto y los campos conservan lo escrito.
     if (!res.ok) {
         customAlert('No se pudo enviar la solicitud', res.error, 'error');
         return;
@@ -205,3 +218,8 @@ window.handleImportSubmit = function(e) {
     window.renderAll();
     showToast(`Solicitud ${res.imp.requestFolio} enviada. El Jefe UTOH la revisará.`);
 };
+
+// Acciones de index.html (modal de importación).
+window.registrarAccion('handleImportSubmit', (el, e) => window.handleImportSubmit(e));
+window.registrarAccion('autoFillTariffAndDetails', el => window.autoFillTariffAndDetails(el.dataset.modulo));
+window.registrarAccionesSimples(['openContextImportModal', 'closeModal', 'onOrderDateOrCompanyChange', 'onEquipmentConditionChange', 'onEquipmentGasChange', 'updateQtyCO2Preview']);

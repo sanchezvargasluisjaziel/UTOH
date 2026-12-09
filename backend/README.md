@@ -1,0 +1,208 @@
+# Backend de UTOH
+
+API en Node 22 con TypeScript, PostgreSQL 17 y Redis 7.
+
+## Requisitos
+
+- Node 22 o superior y npm
+- Docker Desktop con `docker compose`
+
+## Puesta en marcha
+
+```bash
+cp .env.example .env          # edita todas las contraseñas con valores largos y aleatorios
+docker compose up -d --wait   # Postgres en 127.0.0.1:5433 y Redis en 127.0.0.1:6380
+npm ci
+npm run llaves:generar
+npm run migrar
+npm run semillas:catalogo
+DEMO_CONTRASENA='<mínimo 12 caracteres>' npm run semillas:demo
+npm test
+```
+
+Postgres y Redis solo se publican en `127.0.0.1` y siempre piden contraseña.
+
+## Arrancar la API
+
+La API y el script `usuario:crear` **no cargan `.env`**: leen las variables del entorno del proceso y se niegan a arrancar si falta alguna. En desarrollo, pásale el archivo a Node:
+
+```bash
+node --env-file=.env --import tsx src/servidor.ts      # equivale a npm run iniciar con las variables ya exportadas
+```
+
+o exporta antes las variables (`ENTORNO`, `DATABASE_URL_APP`, `REDIS_URL`, `LLAVE_DATOS_ARCHIVO`, `LLAVE_FIRMA_ARCHIVO`, `HMAC_IP_SECRETO`, `ORIGENES_PERMITIDOS`) y corre `npm run iniciar`. Antes hacen falta las llaves (`npm run llaves:generar`), las migraciones y las semillas del catálogo. El documento OpenAPI sale en `GET /api/v1/openapi.json`.
+
+## Crear el primer jefe
+
+Solo lo hace quien tiene acceso al servidor y a la base: el script se conecta como `utoh_sistema` (necesita `ENTORNO`, `DATABASE_URL_SISTEMA` y `REDIS_URL`). Imprime una contraseña temporal una sola vez.
+
+```bash
+node --env-file=.env --import tsx scripts/usuario-crear.ts --rol jefe --usuario <usuario> [--correo <correo>]
+node --env-file=.env --import tsx scripts/usuario-crear.ts --recuperar <usuario>
+```
+
+(`npm run usuario:crear -- --rol jefe --usuario <usuario>` sirve si las variables ya están exportadas.) Al entrar por primera vez, el jefe cambia la contraseña e inscribe su segundo factor.
+
+## Rutas
+
+Todas bajo `/api/v1`. "Cap." es lo que revisa la ruta antes de entrar al servicio: `pública`, `sesión` (sesión completa; el permiso fino lo aplica el servicio o la seguridad por fila de la base), una capacidad de `can()` o los estados de sesión admitidos en `/auth`. "TOTP" indica que la ruta pide el segundo factor al firmar: se manda `codigoTotp` en el cuerpo o se sirve la ventana de 5 minutos que abre `POST /auth/confirmar`.
+
+| Método y ruta | Cap. | TOTP |
+|---|---|---|
+| `GET /salud`, `GET /openapi.json`, `GET /config/cliente`, `GET /llave-publica` | pública | |
+| `GET /verificar/:codigo` | pública (30 por minuto por IP, sin caché) | |
+| `POST /auth/entrar` | pública (límite de intentos) | |
+| `POST /auth/totp` | sesión `falta_totp` | |
+| `POST /auth/totp/inscribir`, `POST /auth/totp/activar` | sesión `inscribir_totp` o completa | |
+| `POST /auth/contrasena` | sesión `cambiar_contrasena` o completa | |
+| `POST /auth/confirmar` | sesión completa | abre la ventana |
+| `POST /auth/salir`, `GET /auth/yo` | cualquier sesión | |
+| `POST /registro` | pública (5 por IP por hora) | |
+| `POST /registro/apartados`, `POST /registro/solicitudes/:id/cancelar` | sesión (empresa) | |
+| `GET /registro/solicitudes` | sesión (`viewRequests` para el personal; empresa: las suyas) | |
+| `POST /registro/solicitudes/:id/resolver` | `decide` (jefe) | sí |
+| `GET /importaciones` | sesión (`viewModule` o `viewRequests` para el personal; empresa: las suyas) | |
+| `POST /importaciones` | `requestImport` | |
+| `POST /importaciones/:id/cancelar` | sesión (empresa dueña) | |
+| `POST /importaciones/:id/resolver` | `decide` (jefe) | sí |
+| `POST /importaciones/:id/anular` | `annul` (jefe) | sí |
+| `GET /cuotas`, `GET /asignaciones`, `GET /sustancias`, `GET /anios`, `GET /empresas` | sesión (la seguridad por fila filtra) | |
+| `POST /cuotas`, `PATCH /cuotas/:id`, `POST /asignaciones` | `editQuotas` | |
+| `POST /sustancias`, `PATCH /sustancias/:id` | `editCatalog` | |
+| `POST /anios` | `editYears` | |
+| `PATCH /empresas/:id` | `editCompanies` | |
+| `POST /bajas`, `POST /reactivaciones` | sesión; el servicio revisa según el tipo | solo para empresas |
+| `GET /historial/empresas/:id` | sesión (personal con `viewModule` o la empresa dueña) | |
+| `GET /bitacora` | `viewAudit` | |
+| `GET /exportar/:tipo` | `export` (Excel) | |
+| `POST /herramientas/cadenas/verificar` | `techTools` | |
+| `GET /herramientas/usuarios` | sesión; el servicio aplica la matriz (ing y jefe) | |
+| `POST /herramientas/usuarios/:id/restablecer-contrasena`, `POST /herramientas/usuarios/:id/restablecer-totp` | sesión; el servicio aplica la matriz del spec §7 (ing y jefe) | sí |
+
+Los dos restablecimientos piden el código del segundo factor de quien los ejecuta: primero se revisa la matriz y se bloquea al usuario objetivo, y solo después se gasta el código, así que un restablecimiento prohibido o a un usuario inexistente nunca lo quema. La contraseña temporal sale una sola vez, con `cache-control: no-store`, y el registro de la API la redacta (`temporal`).
+
+### Registrar de nuevo una empresa `sin_registro`
+
+Si el RTN o el correo de `POST /registro` corresponden a una empresa `sin_registro` que ya existe, la solicitud **no modifica** la empresa ni la contraseña o el correo de su usuario. Lo propuesto (nombre, RTN, correo, representante, teléfono y dirección cifrados con los mismos contextos de la empresa, y el hash Argon2id de la contraseña elegida) se guarda en `utoh.propuestas_registro`, ligado a las solicitudes; `utoh_app` no tiene permiso de lectura sobre su columna `hash_contrasena`. La respuesta no trae el usuario existente: devuelve `usuario: null` y el mensaje "Tu solicitud quedó registrada. Al aprobarse podrás entrar con tu usuario anterior y la contraseña que acabas de elegir.". Al aprobar, en la misma transacción que la resolución firmada, se aplican los datos, el correo y la contraseña (sin obligar a cambiarla) y se cierran las sesiones del usuario; al rechazar, cancelar o vencer la última solicitud pendiente de esa propuesta, se descartan el hash y los datos cifrados. En `GET /registro/solicitudes` cada solicitud lleva `reutiliza` y, solo para el jefe y mientras la propuesta esté abierta, los bloques `anterior` y `propuesta`.
+
+Reglas que lo protegen (migración `0009`):
+
+- Una empresa `sin_registro` tiene a lo sumo un registro en curso. Mientras haya una propuesta abierta o una solicitud pendiente, otro `POST /registro` con su RTN o correo responde 409 "Ya hay una solicitud de registro en curso para esta empresa.". La base bloquea la empresa antes de comprobarlo, así que dos registros simultáneos no pasan los dos.
+- Una propuesta solo se aplica mientras la empresa siga `sin_registro`. Al aplicarla se descartan las demás propuestas abiertas de la empresa. Aprobar una solicitud cuya propuesta ya se descartó, o cuya empresa ya tiene un registro aprobado, responde 409 "La empresa ya tiene un registro aprobado; esta solicitud trae datos distintos." y no cambia nada; esa solicitud solo puede rechazarse.
+- Al aplicarla se borra el segundo factor del usuario (era del dueño anterior) y `requiere_mfa` queda en `false`, como en toda empresa. Si la empresa no tenía usuario y el nombre propuesto ya existe, se usa el sufijo `.2`, `.3`…, como al registrar.
+- Dar de baja la empresa cancela sus solicitudes pendientes y descarta la propuesta que llevaran.
+- `solicitudes_registro.propuesta_id` no cambia nunca, y solo `registrar_empresa` lo fija al crear la solicitud.
+
+La prueba `test/seguridad-matriz.test.ts` recorre cada ruta registrada con cada rol y falla si aparece una ruta que no esté en su tabla.
+
+## Abrir el sistema conectado
+
+La API sirve los archivos del frontend desde la raíz del repositorio (solo `index.html`, `verificar.html` y lo que está bajo `js/`, `css/` y `vendor/`; nunca `backend/`, `docs/`, `tests/`, `scripts/` ni `.env`). Con las variables exportadas (ver "Arrancar la API"):
+
+```bash
+npm run migrar      # la base debe estar en la migración 0013 (la última)
+npm run iniciar
+```
+
+y abrir `http://localhost:3000`. El origen debe estar en `ORIGENES_PERMITIDOS`. Nunca uses `docker compose down -v`: borra los volúmenes con los datos. Los archivos del frontend salen con esta CSP: `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. Las respuestas de `/api/v1/**` conservan `default-src 'none'; frame-ancestors 'none'`.
+
+`CONFIANZA_PROXY` (`si` o `no`, por defecto `no`): ponla en `si` solo detrás de un proxy inverso de confianza; con `no`, los límites por IP usan la IP del socket. Con `si` y sin proxy, cualquiera podría falsear `X-Forwarded-For`.
+
+### Rutas agregadas en esta etapa (integración del frontend)
+
+| Método y ruta | Capacidad | Para qué |
+|---|---|---|
+| `GET /herramientas/usuarios` | sesión; el servicio aplica la matriz (ing y jefe) | Lista los usuarios que quien consulta puede restablecer (sin secretos) |
+| `GET /config/cliente` | pública | El frontend detecta el modo conectado |
+| `GET /verificar/:codigo` | pública (30 por minuto por IP, sin caché) | Datos públicos del comprobante y su firma |
+| `GET /llave-publica` | pública | Llave pública vigente (`pem`, `idLlave`) |
+
+## Contrato de firma y verificación del comprobante
+
+Lo que se firma es el UTF-8 del JSON canónico del contenido de la resolución, y el código corto del comprobante sale del SHA-256 de esos bytes. La fila guarda con qué contrato se firmó. Contrato 1 (filas anteriores a la migración 0011): `folio`, `objeto`, `decision`, `motivo`, `usuario`, `fecha` y `hash_anterior`. Contrato 2: lo anterior más `v`, `tipo_objeto`, `empresa_id`, `apartado` e `id_llave`, de modo que la firma cubre también a qué objeto, empresa y apartado se refiere y con qué llave se firmó. Los dos contratos no se modifican; un cambio de forma es un contrato nuevo. Detalle en `src/firma/contrato.ts`.
+
+`verificar.html` (el destino del QR) pide `GET /verificar/:codigo` y `GET /llave-publica` y verifica la firma en el navegador con la llave pública; el servidor no dice "válido", el navegador lo comprueba. Distingue la parte firmada (la que la firma cubre) de los datos actuales (lo que hoy muestra el sistema, que puede haber cambiado). Limitaciones conocidas:
+
+- Solo conoce la llave vigente. Después de una rotación de llave, los comprobantes anteriores muestran "No se puede verificar con la llave actual" (la rotación es trabajo futuro).
+- Los comprobantes importados desde un respaldo muestran "Comprobante histórico": no tienen firma de este sistema.
+- La verificación pública muestra el nombre de usuario de quien firmó.
+
+## Importar el respaldo de la demostración
+
+`npm run respaldo:importar -- <archivo.json>` carga a la base el estado JSON v2 que guarda la demostración en el navegador. Lo corre solo quien tiene acceso al servidor y a la base (se conecta como `utoh_sistema`; lee `ENTORNO`, `DATABASE_URL_SISTEMA`, `REDIS_URL` y `LLAVE_DATOS_ARCHIVO` del entorno, no carga `.env`).
+
+**Cómo obtener el archivo.** No hay botón de descarga, a propósito. En la página de la demostración, abre la consola del navegador y ejecuta `copy(localStorage.getItem('utoh_state_v2'))`; pega el resultado en un archivo `.json`. **Ese archivo es sensible:** trae el `passwordHash` y la sal de la demostración y los datos de las empresas. Mantenlo fuera del repositorio y bórralo después de importar.
+
+**Uso.** Primero sin `--confirmar` (simulación): analiza e imprime conteos y errores sin escribir nada. Los errores del análisis pueden nombrar empresas. Solo después de una simulación limpia, repite con `--confirmar`: importa todo en una sola transacción.
+
+**Qué importa:** empresas y sus usuarios, cuotas y asignaciones, importaciones y sustancias nuevas del catálogo. Todas las importaciones quedan con `importada = true`. Las horas del navegador sin zona se leen como hora de Honduras (UTC-6, sin horario de verano).
+
+**Qué no importa:**
+
+- Los usuarios del personal (jefe, admins, ing) se omiten; se crean con `usuario:crear`.
+- Los hashes de contraseña de la demostración nunca se usan.
+- Las bajas importadas no escriben en la cadena `utoh.bajas`: una reactivación posterior queda sin baja previa.
+
+**Contraseñas temporales.** Cada usuario de empresa importado recibe una contraseña temporal y debe cambiarla en su primer inicio de sesión. Quedan en `secretos/importacion-<AAAA-MM-DD-HHMMSS>.csv`, escrito con modo 0600 y sin sobrescribir; la consola solo imprime la ruta. Entrega cada contraseña por un canal seguro y borra el archivo después. Si la importación falla, el CSV se borra solo.
+
+## Pruebas de extremo a extremo
+
+`npm run e2e` (Playwright con Chromium) levanta la API en el puerto 3100 y usa la base `utoh_e2e` y Redis 1, sin tocar `utoh` ni `utoh_pruebas`. Con los contenedores arriba (`docker compose up -d --wait`). En equipos con poca memoria, corre un archivo a la vez (`npx playwright test e2e/<archivo>.spec.ts`).
+
+## Cambiar contraseñas
+
+Los scripts de `docker/postgres` (`/docker-entrypoint-initdb.d`) solo corren cuando el volumen está vacío. Si cambias contraseñas en `.env` después del primer arranque, ejecuta `docker compose down -v` y vuelve a levantar. Esto borra los datos locales de Postgres.
+
+## Aviso de seguridad
+
+Nunca se sube `.env` ni la carpeta `secretos/` al repositorio, que es público. Ambos están en `.gitignore`.
+
+## Qué protege cada pieza
+
+- **RLS (seguridad por fila):** cada tabla filtra por el rol, la empresa y el apartado que la API fija en la transacción. Si una ruta de la API olvida revisar permisos, la base igual no devuelve filas de otra empresa; pero el aislamiento depende del contexto que fija la API (spec §6.4): una API comprometida podría declararse otra empresa o el jefe.
+- **Disparadores de solo agregar:** `bitacora`, `resoluciones` y `bajas` rechazan `UPDATE`, `DELETE` y `TRUNCATE`, también del dueño de las tablas. El dueño (o un superusuario) puede deshabilitar esos disparadores; por eso existe la cadena de hash, que delata la alteración, y el ancla externa diaria (WORM) de la etapa de despliegue, que detecta incluso una cadena reescrita completa.
+- **Cadena de hash:** cada fila de esas tablas guarda el hash de la anterior, y una función revisa que la cadena siga completa (ver más abajo). El orden lo fija un candado sobre la fila de la cabeza de cada cadena, que solo alcanzan funciones internas: nadie de fuera puede frenar las inserciones.
+- **Cuota en la base:** aunque la API se equivoque, la base rechaza solicitar más de lo disponible (aprobado más pendiente), aprobar por encima del límite y bajar una cuota de lo ya aprobado más lo pendiente.
+- **Cifrado por columna:** los datos sensibles de las empresas se guardan cifrados, ligados a su tabla, columna y fila, y la llave vive fuera de la base.
+- **Sesiones:** token aleatorio de 256 bits en la cookie `__Host-utoh_sesion` (`HttpOnly`, `Secure`, `SameSite=Strict`); en Redis solo vive su SHA-256, con inactividad de 30 minutos y máximo de 8 horas. La sesión guarda una huella de la credencial: un cambio o restablecimiento de contraseña, o la baja del usuario, la invalida aunque Redis no se purgue.
+- **CSRF:** `SameSite=Strict` más la revisión del encabezado `Origin` contra `ORIGENES_PERMITIDOS` en toda petición que no sea `GET` o `HEAD`.
+- **Contraseñas y segundo factor:** Argon2id (19456 KiB, t = 2, p = 1), límite de intentos por cuenta e IP y TOTP (RFC 6238) obligatorio para el personal; firmar pide además el código, con ventana de 5 minutos.
+- **Entradas y salidas:** todo cuerpo, consulta y parámetro pasa por un esquema Zod estricto (400 si sobra algo, 413 sobre 100 KB, 415 si no es JSON) y toda respuesta pasa por su esquema, que quita lo no declarado. Nunca salen hashes ni columnas cifradas (`test/seguridad-respuestas.test.ts`). Los errores internos dicen "Ocurrió un error. Intenta de nuevo." con el id de petición, nunca la traza.
+- **Bitácora y firmas:** cada resolución se firma y encadena; los registros de la API redactan contraseñas, códigos, cookies y tokens.
+- **Roles de base:** `utoh_dueno` crea el esquema, `utoh_app` (la API) nunca es dueño y no puede borrar, `utoh_lectura` solo consulta y `utoh_sistema` es la conexión de los scripts de línea de comandos (mismos permisos que `utoh_app`, sin borrar, nunca dueño).
+- **Folios y bitácora:** `utoh_app` no escribe `consecutivos`; los folios solo avanzan con `utoh.siguiente_numero` (`security definer`), así que nadie puede devolver un contador atrás y hacer chocar los folios siguientes. En la bitácora, un admin solo agrega filas de su apartado o filas sin apartado y sin empresa, y la empresa solo los tipos que la API le registra (`sesion`, `registro`, `solicitud`, `cancelacion`) de su propia empresa.
+- **Límites conocidos:** `utoh_app` sigue pudiendo dar de alta años fiscales con cualquier contexto, porque las solicitudes de importación crean el año al vuelo (deuda documentada). El `creada_en` de las tablas encadenadas lo pone el reloj de la base y no se comprueba que crezca de una fila a la siguiente: el orden confiable es el de la cadena. `utoh_lectura` también puede declarar un contexto (por ejemplo `jefe`) y leer lo que ese rol ve; no escribe nada, pero su contraseña merece el mismo cuidado que la de `utoh_app`.
+- **Configuración que falla cerrado:** si falta una variable o un valor no es válido, el proceso termina; `ENTORNO` es obligatoria y nada relaja la seguridad por defecto.
+
+## Frontera de confianza: el contexto `sistema`
+
+Los ajustes `utoh.*` que fijan el contexto los puede fijar cualquier conexión. Por eso la API (`utoh_app`) **sí** puede declararse `jefe` o `empresa`: es un riesgo aceptado en el spec §6.4, que se mitiga con la autenticación de la API, la confirmación con TOTP al firmar y la bitácora. Lo que la API **nunca** puede es declararse `sistema`: la base solo reconoce ese rol cuando la conexión entró como `utoh_sistema` (scripts de línea de comandos, por ejemplo crear o recuperar al jefe) o `utoh_dueno` (migraciones y semillas). Con cualquier otra conexión, `sistema` cuenta como sin rol y no ve ni escribe nada.
+
+`DATABASE_URL_SISTEMA` y `DATABASE_URL_DUENO` nunca van en el entorno de la API, y la configuración de la API (`cargarConfigApi`) no las lee aunque estén.
+
+El registro público de empresas (sin sesión) pasa por funciones `security definer` acotadas, no por el contexto `sistema`.
+
+## Verificar la cadena de hash
+
+`utoh.verificar_cadena(tabla)` recorre la cadena de `bitacora`, `resoluciones` o `bajas` y devuelve una fila por cada problema (`n`, `id` y `problema`: `hash_anterior`, `contenido` o `cabeza`). Sin filas significa que la cadena está íntegra.
+
+Solo la pueden ejecutar los roles de base `utoh_app`, `utoh_sistema` y `utoh_lectura`, y además exige que la transacción tenga contexto `jefe`, `ing` o `sistema` (este último solo con `utoh_sistema`); con otro contexto falla con `insufficient_privilege`. Ejemplo con `psql` dentro del contenedor, como `utoh_lectura` con contexto `ing`:
+
+```bash
+docker compose exec -T postgres psql -U utoh_lectura -d utoh <<'SQL'
+begin;
+select set_config('utoh.rol', 'ing', true);
+select * from utoh.verificar_cadena('bitacora');
+commit;
+SQL
+```
+
+## Revisiones de seguridad
+
+`npm run seguridad` corre, sin detenerse en el primer fallo, `npm audit`, gitleaks (el historial del repositorio y, aparte, el árbol de trabajo con lo que aún no se confirma, sin los archivos que git ignora como `.env` y `secretos/`), semgrep, ESLint y `tsc`. Los contenedores montan el código de solo lectura y gitleaks corre sin red. Termina con código distinto de 0 si algún paso falla. Necesita Docker para gitleaks y semgrep; las imágenes están fijadas por etiqueta y huella.
+
+El paso de `npm audit` lo corre `scripts/auditoria-dependencias.ts`: falla con cualquier alerta de producción de severidad moderada o mayor que no esté en su lista de excepciones. Las alertas de `exceljs` 4.4.0 se tratan así: `uuid` se fija a 11.1.1 con `overrides` en `package.json` (compatible, solo se usa `v4`). Las otras dos (`unzipper`, Zip Slip, GHSA-2756-j7rr-9464, y `glob`, GHSA-c6wh-w8c3-cv3g, que arrastra a `archiver`) no se corrigen con `overrides` porque subir esas versiones rompe exceljs: `archiver` 7 y 8 no aceptan sus flujos y `unzipper` 0.11 en adelante rompe `WorkbookReader`. No son alcanzables: la API solo escribe libros con `Workbook.xlsx.writeBuffer` (no lee archivos `.xlsx`, ni usa `archiver.glob` ni la extracción de `unzipper`). Cada excepción lleva su motivo y vence el 2027-06-30; pasada esa fecha el paso vuelve a fallar hasta que se revise (`test/auditoria-dependencias.test.ts`). Una alerta que no esté en la lista sigue fallando. Cada excepción fija además la severidad aprobada (alta para `unzipper`, moderada para `glob`): si `npm audit` la sube, el paso falla. También falla una alerta sin url (sin id) o con una severidad desconocida, y cada alerta se compara por id y paquete, así que la excepción de un paquete no oculta la misma alerta en otro.
+
+## Semillas de demostración
+
+`npm run semillas:demo` exige `DEMO_CONTRASENA` (mínimo 12 caracteres, sin valor por defecto). Se niega a correr con `ENTORNO=produccion`, pero esa protección depende solo de la variable `ENTORNO`, no de la base a la que apunte `DATABASE_URL_DUENO`: nunca la apuntes a una base real.

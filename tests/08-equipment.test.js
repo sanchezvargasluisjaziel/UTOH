@@ -43,18 +43,18 @@ test('gasOptions and regulatedLabel', () => {
     assert.strictEqual(ctx.regulatedLabel({ contained: 'R-410A' }), 'R-410A');
 });
 
-test('submitImportRequest blocks used + quota gas and creates nothing', () => {
+test('submitImportRequest blocks used + quota gas and creates nothing', async () => {
     const ctx = setup();
     const before = ctx.appState.imports.length;
-    const r = ctx.submitImportRequest(req({ condition: 'usado' }));
+    const r = await ctx.submitImportRequest(req({ condition: 'usado' }));
     assert.strictEqual(r.ok, false);
     assert.ok(/Art\. 70/.test(r.error));
     assert.strictEqual(ctx.appState.imports.length, before);
 });
 
-test('submitImportRequest stores whitelisted fields; used with non-quota gas ok', () => {
+test('submitImportRequest stores whitelisted fields; used with non-quota gas ok', async () => {
     const ctx = setup();
-    const r = ctx.submitImportRequest(req({ condition: 'usado', gasSubstanceId: 's33', gasLabel: 'R-600a (Isobutano)', evil: 'x', status: 'aprobada' }));
+    const r = await ctx.submitImportRequest(req({ condition: 'usado', gasSubstanceId: 's33', gasLabel: 'R-600a (Isobutano)', evil: 'x', status: 'aprobada' }));
     assert.strictEqual(r.ok, true, r.error);
     assert.strictEqual(r.imp.status, 'pendiente');
     assert.strictEqual(r.imp.evil, undefined);
@@ -62,25 +62,25 @@ test('submitImportRequest stores whitelisted fields; used with non-quota gas ok'
     assert.strictEqual(r.imp.brand, 'LG');
     assert.strictEqual(r.imp.contained, 'R-600a (Isobutano)');
     assert.strictEqual(r.imp.regStatus, 'Regulado · sin cuota');
-    const o = ctx.submitImportRequest(req({ condition: 'usado', gasSubstanceId: 'otro', gasLabel: 'Sin gas', gasChargeKg: null }));
+    const o = await ctx.submitImportRequest(req({ condition: 'usado', gasSubstanceId: 'otro', gasLabel: 'Sin gas', gasChargeKg: null }));
     assert.strictEqual(o.ok, true, o.error);
     assert.strictEqual(o.imp.gasChargeKg, null);
     assert.strictEqual(o.imp.regStatus, 'No regulado');
 });
 
-test('submitImportRequest validates module 3 fields', () => {
+test('submitImportRequest validates module 3 fields', async () => {
     const ctx = setup();
     const bad = over => ctx.submitImportRequest(req(over));
-    assert.strictEqual(bad({ condition: 'roto' }).ok, false);
-    assert.strictEqual(bad({ itemKind: 'x' }).ok, false);
-    assert.strictEqual(bad({ brand: '  ' }).ok, false);
-    assert.strictEqual(bad({ origin: '' }).ok, false);
-    assert.strictEqual(bad({ brand: 'a'.repeat(101) }).ok, false);
-    assert.strictEqual(bad({ gasSubstanceId: '' }).ok, false);
-    assert.strictEqual(bad({ gasSubstanceId: 's999' }).ok, false);
-    assert.strictEqual(bad({ gasSubstanceId: 'otro', gasLabel: '' }).ok, false);
-    assert.strictEqual(bad({ gasChargeKg: 0 }).ok, false);
-    assert.strictEqual(bad({ gasChargeKg: 10001 }).ok, false);
+    assert.strictEqual((await bad({ condition: 'roto' })).ok, false);
+    assert.strictEqual((await bad({ itemKind: 'x' })).ok, false);
+    assert.strictEqual((await bad({ brand: '  ' })).ok, false);
+    assert.strictEqual((await bad({ origin: '' })).ok, false);
+    assert.strictEqual((await bad({ brand: 'a'.repeat(101) })).ok, false);
+    assert.strictEqual((await bad({ gasSubstanceId: '' })).ok, false);
+    assert.strictEqual((await bad({ gasSubstanceId: 's999' })).ok, false);
+    assert.strictEqual((await bad({ gasSubstanceId: 'otro', gasLabel: '' })).ok, false);
+    assert.strictEqual((await bad({ gasChargeKg: 0 })).ok, false);
+    assert.strictEqual((await bad({ gasChargeKg: 10001 })).ok, false);
     assert.strictEqual(ctx.appState.imports.filter(i => i.status === 'pendiente').length, 0);
 });
 

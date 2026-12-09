@@ -26,6 +26,12 @@ window.calcCO2 = function(tm, substanceName) {
     return g === null ? null : round2(Number(tm || 0) * g);
 };
 
+// TCO2eq de una importación: en modo API el servidor guarda el que se aplicó al aprobar (el factor pudo cambiar después).
+window.calcImpCO2 = function(imp) {
+    if (imp && imp.tco2 !== null && imp.tco2 !== undefined) return Number(imp.tco2);
+    return calcCO2(imp.qty, imp.type);
+};
+
 // Cuota en TCO2eq: la manual si existe; si no, límite en TM × factor.
 window.getQuotaCO2Limit = function(quota) {
     if (!quota) return null;
@@ -42,13 +48,27 @@ window.getQuotaBalance = function(company, substance, fy, excludeImportId = null
         Number(i.fiscalYear) === Number(fy) && i.id !== excludeImportId);
     const sumQty = list => round2(list.reduce((a, i) => a + (parseFloat(i.qty) || 0), 0));
     // Aprobadas (o sin status, por compatibilidad) consumen cuota; las pendientes la comprometen.
-    const usedTM = sumQty(imps.filter(i => i.status === undefined || i.status === 'aprobada'));
-    const pendingTM = sumQty(imps.filter(i => i.status === 'pendiente'));
+    const aprobadas = imps.filter(i => i.status === undefined || i.status === 'aprobada');
+    const pendientes = imps.filter(i => i.status === 'pendiente');
+    const usedTM = sumQty(aprobadas);
+    const pendingTM = sumQty(pendientes);
     const limitTM = q ? (Number(q.limit) || 0) : 0;
     const limitCO2 = q ? getQuotaCO2Limit(q) : null;
-    const hasGwp = getGwp(substance) !== null;
-    const usedCO2 = hasGwp ? calcCO2(usedTM, substance) : null;
-    const pendingCO2 = hasGwp ? calcCO2(pendingTM, substance) : null;
+    // TCO2eq de cada importación con el factor que se le aplicó (el del servidor si lo trae), no el de hoy.
+    const sumCO2 = list => {
+        // Sin ningún tco2 guardado (demo) el cálculo es el de siempre: cantidad total por el factor.
+        if (!list.some(i => i.tco2 !== null && i.tco2 !== undefined)) return calcCO2(sumQty(list), substance);
+        const co2s = list.map(i => calcImpCO2(i));
+        return co2s.some(v => v === null) ? null : round2(co2s.reduce((a, v) => a + v, 0));
+    };
+    let usedCO2 = sumCO2(aprobadas);
+    let pendingCO2 = sumCO2(pendientes);
+    // Con el saldo que calcula el servidor (modo API) se usa ese, que es el que la API hace valer.
+    const saldo = !excludeImportId && q && q.saldo ? q.saldo : null;
+    if (saldo && saldo.usadoTco2 !== undefined) {
+        usedCO2 = saldo.usadoTco2;
+        pendingCO2 = saldo.pendienteTco2;
+    }
     const noCO2 = limitCO2 === null || usedCO2 === null;
     return {
         quota: q || null,
@@ -75,7 +95,7 @@ window.renderGwpNotice = function(substanceNames) {
     return `
         <div class="mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-4 py-3 text-xs">
             <span><b>${missing.length} sustancia(s) sin factor TCO₂eq</b> (${list}). Sus equivalentes se muestran como «—» hasta que se capture el factor.</span>
-            <button onclick="switchTab('substances')" class="shrink-0 px-3 py-1.5 bg-amber-100 hover:bg-amber-200 rounded-lg font-bold">Ir al Catálogo de Sustancias</button>
+            <button data-accion="switchTab" data-tab="substances" class="shrink-0 px-3 py-1.5 bg-amber-100 hover:bg-amber-200 rounded-lg font-bold">Ir al Catálogo de Sustancias</button>
         </div>
     `;
 };

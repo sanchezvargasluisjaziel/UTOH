@@ -1,0 +1,872 @@
+[
+  {
+    "nombre": "R-22",
+    "fraccion": "2903.71.00.00",
+    "apartado": "1",
+    "pcg": 1810,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-141a",
+    "fraccion": "2903.73.00.00",
+    "apartado": "1",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": "Pendiente de confirmar con Honduras",
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-141b",
+    "fraccion": "2903.73.00.00",
+    "apartado": "1",
+    "pcg": 725,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-401 (MP-39)",
+    "fraccion": "3827.31.00.00",
+    "apartado": "1",
+    "pcg": 1182,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-409A",
+    "fraccion": "3827.32.00.00",
+    "apartado": "1",
+    "pcg": 1585,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-413 (MO49)",
+    "fraccion": "3827.64.00.00",
+    "apartado": "1",
+    "pcg": 2053,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-414A",
+    "fraccion": "3827.32.00.00",
+    "apartado": "1",
+    "pcg": 1478,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-414B",
+    "fraccion": "3827.32.00.00",
+    "apartado": "1",
+    "pcg": 1362,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-123",
+    "fraccion": "2903.72.00.00",
+    "apartado": "1",
+    "pcg": 77,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-410A",
+    "fraccion": "3827.63.00.00",
+    "apartado": "1",
+    "pcg": 2088,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "HFC R-422D",
+    "fraccion": "3827.62.00.00",
+    "apartado": "1",
+    "pcg": 2729,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-134a",
+    "fraccion": "2903.45.00.00",
+    "apartado": "1",
+    "pcg": 1430,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-404A",
+    "fraccion": "3827.61.00.00",
+    "apartado": "1",
+    "pcg": 3922,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-407A",
+    "fraccion": "3827.63.00.00",
+    "apartado": "1",
+    "pcg": 2107,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-407C",
+    "fraccion": "3827.64.00.00",
+    "apartado": "1",
+    "pcg": 1774,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-152a",
+    "fraccion": "2903.43.00.00",
+    "apartado": "1",
+    "pcg": 124,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-125",
+    "fraccion": "2903.44.00.00",
+    "apartado": "1",
+    "pcg": 3500,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-507A",
+    "fraccion": "3827.61.00.00",
+    "apartado": "1",
+    "pcg": 3985,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-227ea",
+    "fraccion": "2903.46.00.00",
+    "apartado": "1",
+    "pcg": 3220,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-417A",
+    "fraccion": "3827.63.00.00",
+    "apartado": "1",
+    "pcg": 2346,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-417C",
+    "fraccion": "3827.64.00.00",
+    "apartado": "1",
+    "pcg": 1809,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-507",
+    "fraccion": "3827.61.00.00",
+    "apartado": "1",
+    "pcg": 3985,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-507C",
+    "fraccion": "3827.61.00.00",
+    "apartado": "1",
+    "pcg": 3985,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-507F",
+    "fraccion": "3827.61.00.00",
+    "apartado": "1",
+    "pcg": 3985,
+    "pcg_confirmado": false,
+    "pcg_nota": "Valor por confirmar con Honduras",
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "OPTEON XP 30 (R-514A)",
+    "fraccion": "3827.90.00.00",
+    "apartado": "1",
+    "pcg": 2,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "HFC-223R",
+    "fraccion": "3827.63.00.00",
+    "apartado": "1",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": "Debe ser R-223ca o cb. Pendiente de confirmar con Honduras",
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "Bromuro de Metilo",
+    "fraccion": "2903.61.00.00",
+    "apartado": "1",
+    "pcg": 2,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "Poliol Premezclado con R-141b",
+    "fraccion": "3827.31.00.00",
+    "apartado": "1",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": "Composición. Pendiente de confirmar con Honduras",
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-134a Poliuretano Espuma",
+    "fraccion": "3909.50.00.00",
+    "apartado": "1",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": "Composición. Pendiente de confirmar con Honduras",
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "Poliol Premezclado con R-134a",
+    "fraccion": "3827.31.00.00",
+    "apartado": "1",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": "Composición. Pendiente de confirmar con Honduras",
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "Poliol Premezclado con HFC 365 mfc",
+    "fraccion": "3827.62.00.00",
+    "apartado": "1",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": "Composición. Pendiente de confirmar con Honduras",
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "Poliol Premezclado a base de HFC (932r-x)",
+    "fraccion": "3827.62.00.00",
+    "apartado": "1",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": "Composición. Pendiente de confirmar con Honduras",
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "TETRAFLUORETANO R-14",
+    "fraccion": "2903.49.00.00",
+    "apartado": "1",
+    "pcg": 1430,
+    "pcg_confirmado": false,
+    "pcg_nota": "Typo, es 134a. Valor por confirmar con Honduras",
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "PENTAFLUORETANO SOLKANE R-365/R-227/93/7",
+    "fraccion": "3827.68.00.00",
+    "apartado": "1",
+    "pcg": 964,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "FREON MO89",
+    "fraccion": "3827.62.00.00",
+    "apartado": "1",
+    "pcg": 3010,
+    "pcg_confirmado": false,
+    "pcg_nota": "se cuenta sólo la parte de HFC. Valor por confirmar con Honduras",
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-142b",
+    "fraccion": "2903.74.00.00",
+    "apartado": "1",
+    "pcg": 2310,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-23",
+    "fraccion": "2903.41.00.00",
+    "apartado": "1",
+    "pcg": 14800,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-32",
+    "fraccion": "2903.42.00.00",
+    "apartado": "1",
+    "pcg": 675,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-134",
+    "fraccion": "2903.45.00.00",
+    "apartado": "1",
+    "pcg": 1100,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-236cb",
+    "fraccion": "2903.46.00.00",
+    "apartado": "1",
+    "pcg": 1340,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-236ea",
+    "fraccion": "2903.46.00.00",
+    "apartado": "1",
+    "pcg": 1370,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-245ca",
+    "fraccion": "2903.47.00.00",
+    "apartado": "1",
+    "pcg": 693,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R43-10mee",
+    "fraccion": "2903.48.00.00",
+    "apartado": "1",
+    "pcg": 1640,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-365mfc",
+    "fraccion": "2903.48.00.00",
+    "apartado": "1",
+    "pcg": 794,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-407B",
+    "fraccion": "3827.62.00.00",
+    "apartado": "1",
+    "pcg": 2804,
+    "pcg_confirmado": true,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "RX-11 FLUSH",
+    "fraccion": "3814.00.10.00",
+    "apartado": "2",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "Mezcla limpiador interno de serpentina base R-134a",
+    "fraccion": "3814.00.10.00",
+    "apartado": "2",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-600a (Isobutano)",
+    "fraccion": "2901.10.00.00",
+    "apartado": "2",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-290 (Propano licuado)",
+    "fraccion": "2711.12.00.00",
+    "apartado": "2",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-290 (Propano Gaseoso)",
+    "fraccion": "2711.29.00.00",
+    "apartado": "2",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-728 (Nitrógeno)",
+    "fraccion": "2804.30.00.00",
+    "apartado": "2",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "Poliol Premezclado a base de Urespray C60270-26",
+    "fraccion": "3907.21.00.00",
+    "apartado": "2",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "URESPRAY PMX32",
+    "fraccion": "3907.21.00.00",
+    "apartado": "2",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-1234yf",
+    "fraccion": "2903.51.00.00",
+    "apartado": "2",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "HFO R-1233zd",
+    "fraccion": "2903.79.90.00",
+    "apartado": "2",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "SOLSTICE EZ FLUSH",
+    "fraccion": "2903.79.90.00",
+    "apartado": "2",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "CARB MEDIC CARBURATOR CLEANER (R-30)",
+    "fraccion": "3814.00.10.00",
+    "apartado": "2",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "GUNK BRAKE PARTS CLEANER (R-30)",
+    "fraccion": "3814.00.10.00",
+    "apartado": "2",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "ST-20-FLUSH",
+    "fraccion": "3827.90.00.00",
+    "apartado": "2",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "358-20 SPRAY",
+    "fraccion": "3402.50.00.00",
+    "apartado": "2",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "EF-134",
+    "fraccion": "2711.19.00.00",
+    "apartado": "2",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "ECO FREEZ MEZCLA HC",
+    "fraccion": "2711.19.00.00",
+    "apartado": "2",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "MDI POLIMERICO",
+    "fraccion": "3909.31.00.00",
+    "apartado": "2",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "TOUCH N FOAM MAX.",
+    "fraccion": "3909.50.00.00",
+    "apartado": "2",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "HFO-1234ze",
+    "fraccion": "2903.51.00.00",
+    "apartado": "2",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "HFO-1336mzz",
+    "fraccion": "2903.51.00.00",
+    "apartado": "2",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "HALOTRON BrX (BTP) (Diferente a extintor)",
+    "fraccion": "2903.79.90.00",
+    "apartado": "2",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-744 (Dióxido de Carbono)",
+    "fraccion": "2811.21.00.00",
+    "apartado": "2",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "R-717 (Amoniaco)",
+    "fraccion": "2814.10.00.00",
+    "apartado": "2",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": null,
+    "tipo": null
+  },
+  {
+    "nombre": "Equipos de aire acondicionado ventana/pared (un solo cuerpo)",
+    "fraccion": "8415.10.00.00",
+    "apartado": "3",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": "R-410A / R-32",
+    "tipo": "equipo"
+  },
+  {
+    "nombre": "Equipos de aire acondicionado tipo Split System",
+    "fraccion": "8415.10.00.00",
+    "apartado": "3",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": "R-410A / R-32",
+    "tipo": "equipo"
+  },
+  {
+    "nombre": "Equipos de aire acondicionado de techo (Roof-top) frío-calor",
+    "fraccion": "8415.81.00.00",
+    "apartado": "3",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": "R-410A",
+    "tipo": "equipo"
+  },
+  {
+    "nombre": "Equipos de aire acondicionado para vehículos",
+    "fraccion": "8415.20.00.00",
+    "apartado": "3",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": "R-134a / R-1234yf",
+    "tipo": "equipo"
+  },
+  {
+    "nombre": "Equipos de aire acondicionado de techo (Roof-top) solo frío",
+    "fraccion": "8415.82.00.00",
+    "apartado": "3",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": "R-410A",
+    "tipo": "equipo"
+  },
+  {
+    "nombre": "Combinación de refrigerador y congelador con puertas independientes",
+    "fraccion": "8418.10.00.00",
+    "apartado": "3",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": "R-600a / R-134a",
+    "tipo": "equipo"
+  },
+  {
+    "nombre": "Solo refrigerador doméstico de compresión",
+    "fraccion": "8418.21.00.00",
+    "apartado": "3",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": "R-600a / R-134a",
+    "tipo": "equipo"
+  },
+  {
+    "nombre": "Solo refrigerador doméstico de absorción",
+    "fraccion": "8418.29.10.00",
+    "apartado": "3",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": "R-717",
+    "tipo": "equipo"
+  },
+  {
+    "nombre": "Congeladores horizontales tipo arcón (cofre) <= 800 L",
+    "fraccion": "8418.30.00.00",
+    "apartado": "3",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": "R-290 / R-600a",
+    "tipo": "equipo"
+  },
+  {
+    "nombre": "Congeladores verticales tipo armario <= 900 L",
+    "fraccion": "8418.40.00.00",
+    "apartado": "3",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": "R-290 / R-134a",
+    "tipo": "equipo"
+  },
+  {
+    "nombre": "Muebles refrigerados para la exposición de productos",
+    "fraccion": "8418.50.00.00",
+    "apartado": "3",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": "R-290 / R-404A",
+    "tipo": "equipo"
+  },
+  {
+    "nombre": "Máquinas para enfriar agua (Chillers)",
+    "fraccion": "8418.69.10.00",
+    "apartado": "3",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": "R-410A / R-134a",
+    "tipo": "equipo"
+  },
+  {
+    "nombre": "Equipos de producción de frío para contenedores",
+    "fraccion": "8418.69.90.00",
+    "apartado": "3",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": "R-404A / R-134a",
+    "tipo": "equipo"
+  },
+  {
+    "nombre": "Equipos Frigoríficos comerciales/industriales",
+    "fraccion": "8418.69.90.00",
+    "apartado": "3",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": "R-404A / R-507A",
+    "tipo": "equipo"
+  },
+  {
+    "nombre": "Compresores para equipos de refrigeración",
+    "fraccion": "8414.30.00.00",
+    "apartado": "3",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": "R-134a / R-410A",
+    "tipo": "parte"
+  },
+  {
+    "nombre": "Unidad Evaporadora de equipo de aire acondicionado",
+    "fraccion": "8415.90.00.00",
+    "apartado": "3",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": "R-410A / R-32",
+    "tipo": "parte"
+  },
+  {
+    "nombre": "Unidad Condensadora de equipo de aire acondicionado",
+    "fraccion": "8415.90.00.00",
+    "apartado": "3",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": "R-410A / R-32",
+    "tipo": "parte"
+  },
+  {
+    "nombre": "HALOTRON BrX (BTP) (Presentado con el extintor)",
+    "fraccion": "8424.10.00.00",
+    "apartado": "3",
+    "pcg": null,
+    "pcg_confirmado": false,
+    "pcg_nota": null,
+    "refrigerante": "Halotron BrX",
+    "tipo": "equipo"
+  }
+]

@@ -1,0 +1,150 @@
+import { randomUUID } from 'node:crypto';
+import type { Writable } from 'node:stream';
+import cookie from '@fastify/cookie';
+import cors from '@fastify/cors';
+import helmet from '@fastify/helmet';
+import Fastify, { type FastifyInstance } from 'fastify';
+import type { Redis } from 'ioredis';
+import type { Kysely } from 'kysely';
+import { z } from 'zod';
+import type { ConfigApi } from '../config/index.js';
+import type { Cifrador } from '../cripto/cifrado.js';
+import type { BD } from '../db/tipos.js';
+import type { Firmador } from '../firma/firmador.js';
+import { registrarRutasAuth } from '../auth/rutas.js';
+import { registrarRutasConsultas } from '../modulos/consultas/rutas.js';
+import { registrarRutasCatalogo } from '../modulos/catalogo/rutas.js';
+import { registrarRutasCuotas } from '../modulos/cuotas/rutas.js';
+import { registrarRutasEmpresas } from '../modulos/empresas/rutas.js';
+import { registrarRutasHerramientas } from '../modulos/herramientas/rutas.js';
+import { registrarRutasImportaciones } from '../modulos/importaciones/rutas.js';
+import { registrarRutasRegistro } from '../modulos/registro/rutas.js';
+import { registrarRutasVerificacion } from '../modulos/verificacion/rutas.js';
+import { registrarFrontend } from './frontend.js';
+import { ErrorNegocio, mapearErrorPg, MENSAJE_DATOS_INVALIDOS, MENSAJE_INTERNO } from './errores.js';
+import { construirOpenApi } from './openapi.js';
+import { crearRevisionOrigen } from './origen.js';
+import { obtenerRutas, ruta } from './ruta.js';
+
+export interface DepsServidor {
+  config: ConfigApi;
+  db: Kysely<BD>;
+  redis: Redis;
+  cifrador: Cifrador;
+  firmador: Firmador;
+  reloj?: () => Date;
+  /** Destino del registro (por defecto la salida estándar; en pruebas se silencia salvo que se pase uno). */
+  flujoLog?: Writable;
+  /** Rutas adicionales que se registran antes de que arranque el servidor (las usan las pruebas). */
+  registrarRutasExtra?: (app: FastifyInstance) => void;
+}
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    deps: DepsServidor;
+  }
+}
+
+const LIMITE_CUERPO = 100 * 1024;
+
+const CAMPOS_REDACTADOS = ['contrasena', 'contrasenaActual', 'contrasenaNueva', 'codigoTotp', 'cookie', 'set-cookie', 'authorization', 'token', 'temporal'];
+
+function rutasRedaccion(): string[] {
+  const rutas: string[] = [];
+  for (const campo of CAMPOS_REDACTADOS) {
+    const acceso = campo.includes('-') ? `["${campo}"]` : `.${campo}`;
+    rutas.push(campo.includes('-') ? `["${campo}"]` : campo, `*${acceso}`);
+    rutas.push(`req.headers${acceso}`, `res.headers${acceso}`, `headers${acceso}`, `body${acceso}`, `req.body${acceso}`);
+  }
+  return rutas;
+}
+
+function opcionesLog(deps: DepsServidor) {
+  const silencioso = deps.flujoLog === undefined && deps.config.entorno === 'pruebas';
+  return {
+    level: silencioso ? 'silent' : 'info',
+    redact: { paths: rutasRedaccion(), censor: '[redactado]' },
+    ...(deps.flujoLog ? { stream: deps.flujoLog } : {}),
+  };
+}
+
+// Códigos de fastify para entradas mal formadas o excedidas: nunca se exponen sus textos.
+function respuestaDeErrorFastify(estado: number): { estado: number; mensaje: string } {
+  if (estado === 413) return { estado, mensaje: 'La petición es demasiado grande.' };
+  if (estado === 415) return { estado, mensaje: 'Tipo de contenido no admitido.' };
+  return { estado, mensaje: MENSAJE_DATOS_INVALIDOS };
+}
+
+export async function crearServidor(deps: DepsServidor): Promise<FastifyInstance> {
+  const app = Fastify({
+    bodyLimit: LIMITE_CUERPO,
+    genReqId: () => randomUUID(),
+    requestIdHeader: false,
+    trustProxy: deps.config.confiarProxy,
+    logger: opcionesLog(deps),
+  });
+  app.decorate('deps', deps);
+  app.decorate('rutasDef', []);
+
+  // Solo application/json: cualquier otro tipo de contenido es 415.
+  app.removeContentTypeParser('text/plain');
+
+  app.setErrorHandler((errorOriginal, req, reply) => {
+    const error = mapearErrorPg(errorOriginal);
+    if (error instanceof ErrorNegocio) return reply.status(error.estado).send({ error: error.message });
+    const estado = (error as { statusCode?: unknown }).statusCode;
+    if (typeof estado === 'number' && estado >= 400 && estado < 500) {
+      const r = respuestaDeErrorFastify(estado);
+      return reply.status(r.estado).send({ error: r.mensaje });
+    }
+    // La traza solo va al registro, nunca a la respuesta.
+    req.log.error({ err: error }, 'Error interno');
+    return reply.status(500).send({ error: MENSAJE_INTERNO, idPeticion: req.id });
+  });
+  app.setNotFoundHandler((_req, reply) => reply.status(404).send({ error: 'No encontrado.' }));
+
+  app.addHook('onSend', (req, reply, _carga, hecho) => {
+    reply.header('x-request-id', req.id);
+    hecho();
+  });
+
+  await app.register(helmet, {
+    contentSecurityPolicy: { useDefaults: false, directives: { 'default-src': ["'none'"], 'frame-ancestors': ["'none'"] } },
+    strictTransportSecurity: { maxAge: 31_536_000, includeSubDomains: true },
+  });
+  await app.register(cors, {
+    origin: deps.config.origenesPermitidos,
+    credentials: true,
+    methods: ['GET', 'POST', 'PATCH'],
+  });
+  await app.register(cookie);
+  app.addHook('onRequest', crearRevisionOrigen(deps.config.origenesPermitidos));
+
+  ruta(app, {
+    metodo: 'GET',
+    url: '/salud',
+    capacidad: 'publica',
+    respuesta: z.object({ ok: z.boolean() }),
+    manejar: () => Promise.resolve({ ok: true }),
+  });
+  ruta(app, {
+    metodo: 'GET',
+    url: '/openapi.json',
+    capacidad: 'publica',
+    respuesta: z.looseObject({}),
+    manejar: () => Promise.resolve(construirOpenApi(obtenerRutas(app))),
+  });
+
+  registrarRutasAuth(app);
+  registrarRutasRegistro(app);
+  registrarRutasImportaciones(app);
+  registrarRutasCuotas(app);
+  registrarRutasCatalogo(app);
+  registrarRutasEmpresas(app);
+  registrarRutasConsultas(app);
+  registrarRutasHerramientas(app);
+  registrarRutasVerificacion(app);
+  deps.registrarRutasExtra?.(app);
+  await registrarFrontend(app);
+  return app;
+}

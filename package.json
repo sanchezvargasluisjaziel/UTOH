@@ -1,0 +1,30 @@
+{
+  "name": "utoh",
+  "version": "1.0.0",
+  "description": "Sistema web de la Unidad Técnica de Ozono de Honduras (Protocolo de Montreal). Es solo la parte visual (HTML, CSS y JavaScript); los datos viven en el navegador.",
+  "scripts": {
+    "css:compilar": "tailwindcss -c tailwind.config.js -i css/tailwind.src.css -o css/app.css --minify",
+    "vendor:copiar": "node scripts/vendor-copiar.mjs",
+    "clases:revisar": "node scripts/revisar-clases.mjs",
+    "test": "node --test tests/*.test.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sanchezvargasluisjaziel/UTOH.git"
+  },
+  "bugs": {
+    "url": "https://github.com/sanchezvargasluisjaziel/UTOH/issues"
+  },
+  "homepage": "https://github.com/sanchezvargasluisjaziel/UTOH#readme",
+  "devDependencies": {
+    "jsdom": "31.0.1",
+    "tailwindcss": "3.4.19"
+  },
+  "dependencies": {
+    "@fontsource/inter": "5.3.1",
+    "qrcode-generator": "2.0.4",
+    "sweetalert2": "11.26.26",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  },
+  "private": true
+}

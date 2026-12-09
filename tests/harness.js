@@ -13,6 +13,7 @@ const DEFAULT_FILES = [
     'js/data/substances-catalog.js',
     'js/data/pcg-honduras.js',
     'js/data/demo-data.js',
+    'js/core/acciones.js',
     'js/core/storage.js',
     'js/core/migrate.js',
     'js/core/state.js',
@@ -24,6 +25,11 @@ const DEFAULT_FILES = [
     'js/core/receipt-link.js',
     'js/core/validators.js',
     'js/core/ui.js',
+    'js/datos/modo.js',
+    'js/datos/demo.js',
+    'js/datos/cliente.js',
+    'js/datos/traduccion.js',
+    'js/datos/api.js',
     'js/services/db.js',
     'js/services/requests.js',
     'js/services/export-xlsx.js',
@@ -67,7 +73,9 @@ function makeSwal(context, opts) {
 
 /**
  * loadApp(files = DEFAULT_FILES, opts) -> context
- * opts: { localStorage, sessionStorage, swalResult, now, noSwal }
+ * opts: { localStorage, sessionStorage, swalResult, now, noSwal, modo = 'demo', fetch }
+ * Al terminar de cargar elige la capa de datos (elegirDatos(modo)) y, en demo, la inicia con datosDemo.iniciar()
+ * (así las pruebas ven el estado hidratado como antes). En modo 'api' no se inicia nada.
  */
 function loadApp(files = DEFAULT_FILES, opts = {}) {
     const context = {};
@@ -92,6 +100,11 @@ function loadApp(files = DEFAULT_FILES, opts = {}) {
     context.console = console;
     context.setTimeout = setTimeout;
     context.clearTimeout = clearTimeout;
+    context.AbortController = AbortController;
+    context.URL = URL;
+    context.URLSearchParams = URLSearchParams;
+    context.Blob = Blob;
+    if (opts.fetch) context.fetch = opts.fetch;
     context.setInterval = setInterval;
     context.clearInterval = clearInterval;
     context.__swalCalls = [];
@@ -110,6 +123,10 @@ function loadApp(files = DEFAULT_FILES, opts = {}) {
         const full = path.isAbsolute(f) ? f : path.join(ROOT, f);
         vm.runInContext(fs.readFileSync(full, 'utf8'), context, { filename: full });
     }
+    const modo = opts.modo || 'demo';
+    context.elegirDatos(modo);
+    // iniciar() es síncrona en lo que importa: hidrata el estado antes de devolver el contexto
+    if (modo === 'demo' && context.datosDemo) context.datosDemo.iniciar();
     return context;
 }
 

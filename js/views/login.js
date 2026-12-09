@@ -26,17 +26,35 @@ function authShell(innerHtml) {
     </div>`;
 }
 
-function renderLoginForm() {
+// Bloque de usuarios de demostración: solo en modo demo.
+function renderDemoUsersBlock() {
     const demoUsers = (window.appState.users || []).filter(u => u.active !== false);
     const rows = demoUsers.map(u => `
         <tr class="border-t border-slate-100">
             <td class="py-1 pr-2 font-mono text-slate-800">${escapeHtml(u.username)}</td>
             <td class="py-1 text-slate-500">${escapeHtml((window.ROLE_LABELS || {})[u.role] || u.role)}</td>
         </tr>`).join('');
+    return `
+        <div class="mt-5 pt-4 border-t border-slate-200">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Usuarios de demostración</div>
+            <div class="max-h-40 overflow-y-auto">
+                <table class="w-full text-[11px]">
+                    <thead><tr class="text-left text-slate-400"><th class="font-semibold pb-1">Usuario</th><th class="font-semibold pb-1">Rol</th></tr></thead>
+                    <tbody>${rows}</tbody>
+                </table>
+            </div>
+            <p class="text-[11px] text-slate-600 mt-2">Contraseña: <code class="font-mono font-bold bg-slate-100 px-1 rounded">${escapeHtml(LOGIN_DEMO_PASSWORD)}</code></p>
+        </div>`;
+}
+
+function renderLoginForm(aviso) {
+    const esApi = !!(window.esModoApi && window.esModoApi());
+    const avisoHtml = aviso ? `<div id="login_aviso" role="alert" class="mb-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900">${escapeHtml(aviso)}</div>` : '';
     return authShell(`
         <h1 class="text-xl font-bold text-slate-900 mb-1">Iniciar sesión</h1>
         <p class="text-xs text-slate-500 mb-5">Ingresa con tu usuario o correo.</p>
-        <form onsubmit="handleLoginSubmit(event)" class="space-y-4" novalidate>
+        ${avisoHtml}
+        <form data-al-enviar="handleLoginSubmit" class="space-y-4" novalidate>
             <div>
                 <label for="login_identifier" class="block text-xs font-bold text-slate-700 mb-1">Usuario o correo</label>
                 <input type="text" id="login_identifier" autocomplete="username" autofocus class="${LOGIN_INPUT_CLASS}" placeholder="jefe">
@@ -49,18 +67,9 @@ function renderLoginForm() {
         </form>
         <div class="mt-4 text-center text-xs">
             <span class="text-slate-500">¿Tu empresa no está registrada?</span>
-            <a href="#" onclick="renderAuthScreen('register'); return false;" class="font-bold text-indigo-600 hover:underline">Solicita tu registro</a>
+            <a href="#" data-accion="mostrarRegistro" class="font-bold text-indigo-600 hover:underline">Solicita tu registro</a>
         </div>
-        <div class="mt-5 pt-4 border-t border-slate-200">
-            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Usuarios de demostración</div>
-            <div class="max-h-40 overflow-y-auto">
-                <table class="w-full text-[11px]">
-                    <thead><tr class="text-left text-slate-400"><th class="font-semibold pb-1">Usuario</th><th class="font-semibold pb-1">Rol</th></tr></thead>
-                    <tbody>${rows}</tbody>
-                </table>
-            </div>
-            <p class="text-[11px] text-slate-600 mt-2">Contraseña: <code class="font-mono font-bold bg-slate-100 px-1 rounded">${escapeHtml(LOGIN_DEMO_PASSWORD)}</code></p>
-        </div>`);
+        ${esApi ? '' : renderDemoUsersBlock()}`);
 }
 
 function renderRegisterForm() {
@@ -80,7 +89,7 @@ function renderRegisterForm() {
     return authShell(`
         <h1 class="text-xl font-bold text-slate-900 mb-1">Registro de empresa</h1>
         <p class="text-xs text-slate-500 mb-4">Un administrador verificará tu solicitud antes de que puedas entrar.</p>
-        <form onsubmit="handleRegisterSubmit(event)" class="space-y-3" novalidate>
+        <form data-al-enviar="handleRegisterSubmit" class="space-y-3" novalidate>
             ${field('reg_name', 'Razón social', 'text', 'maxlength="120" autocomplete="organization"')}
             ${field('reg_rtn', 'RTN (14 dígitos)', 'text', 'maxlength="20" placeholder="0801-1999-123456"')}
             ${field('reg_legal_rep', 'Representante legal', 'text', 'maxlength="120"')}
@@ -98,15 +107,15 @@ function renderRegisterForm() {
             <button type="submit" id="register_submit" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-bold shadow-sm transition-colors">Enviar solicitud</button>
         </form>
         <div class="mt-4 text-center text-xs">
-            <a href="#" onclick="renderAuthScreen('login'); return false;" class="font-bold text-indigo-600 hover:underline">Volver a iniciar sesión</a>
+            <a href="#" data-accion="mostrarAcceso" class="font-bold text-indigo-600 hover:underline">Volver a iniciar sesión</a>
         </div>`);
 }
 
-window.renderAuthScreen = function(mode = 'login') {
+window.renderAuthScreen = function(mode = 'login', aviso) {
     const el = document.getElementById('auth-screen');
     if (!el) return;
     el.classList.remove('hidden');
-    el.innerHTML = mode === 'register' ? renderRegisterForm() : renderLoginForm();
+    el.innerHTML = mode === 'register' ? renderRegisterForm() : renderLoginForm(aviso);
     const first = el.querySelector('input');
     if (first) first.focus();
 };
@@ -151,10 +160,15 @@ window.handleLoginSubmit = async function(e) {
     try {
         const res = await window.login(identifier, password);
         if (!res.ok) {
-            await explainLoginFailure(res);
+            if (res.reason === 'sesion_terminada') return; // ya se avisó que la sesión terminó
+            // Modo API: el texto lo da la API (usuario o contraseña incorrectos, bloqueo por intentos, etc.)
+            if (res.reason === 'api') await customAlert('No se pudo iniciar sesión', res.error, 'error');
+            else await explainLoginFailure(res);
             if (pwEl) { pwEl.value = ''; pwEl.focus(); }
             return;
         }
+        // Modo API: puede faltar el segundo factor o cambiar la contraseña antes de entrar.
+        if (res.estado && res.estado !== 'completa') { await window.renderPantallaSesion(res.estado); return; }
         window.appState.activeTab = window.landingTab(res.user);
         window.renderAll();
         if (typeof window.notifyOnLogin === 'function') window.notifyOnLogin(res.user);
@@ -192,7 +206,7 @@ window.handleRegisterSubmit = async function(e) {
     if (typeof window.submitRegistration !== 'function') {
         return customAlert('Registro no disponible', 'El registro se habilita en la siguiente versión.', 'info');
     }
-    if (!window.hasSecureCrypto()) return customAlert('No se puede registrar aquí', SIN_CRYPTO_MSG, 'warning');
+    if (!window.esModoApi() && !window.hasSecureCrypto()) return customAlert('No se puede registrar aquí', SIN_CRYPTO_MSG, 'warning');
 
     const btn = document.getElementById('register_submit');
     if (btn) btn.disabled = true;
@@ -208,9 +222,19 @@ window.handleRegisterSubmit = async function(e) {
         }
         const times = (res.requests || []).map(r => new Date(r.expiresAt).getTime()).filter(t => !isNaN(t));
         const when = times.length ? ` Tienes hasta el ${window.formatDateTimeMX(new Date(Math.min(...times)).toISOString())} (5 días).` : '';
-        await customAlert('Solicitud enviada', 'Un administrador debe verificar tu registro.' + when, 'success');
+        // En modo API el mensaje y el usuario salen de la respuesta; el texto de la API se muestra tal cual.
+        const detalle = window.esModoApi()
+            ? (res.mensaje || ('Un administrador debe verificar tu registro.' + (res.usuario ? ` Tu usuario es ${res.usuario}.` : '')))
+            : 'Un administrador debe verificar tu registro.' + when;
+        await customAlert('Solicitud enviada', detalle, 'success');
         window.renderAuthScreen('login');
     } finally {
         if (btn) btn.disabled = false;
     }
 };
+
+// Acciones de las plantillas de este archivo.
+window.registrarAccion('handleLoginSubmit', (el, e) => window.handleLoginSubmit(e));
+window.registrarAccion('handleRegisterSubmit', (el, e) => window.handleRegisterSubmit(e));
+window.registrarAccion('mostrarRegistro', (el, e) => { e.preventDefault(); window.renderAuthScreen('register'); });
+window.registrarAccion('mostrarAcceso', (el, e) => { e.preventDefault(); window.renderAuthScreen('login'); });

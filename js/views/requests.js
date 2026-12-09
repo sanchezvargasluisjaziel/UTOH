@@ -156,7 +156,7 @@ function renderInboxSection(title, items, kind, canDecide) {
             <td class="p-3 text-xs text-gray-500 whitespace-nowrap">${escapeHtml(reqDate(it.createdAt))}</td>
             ${kind === 'registro' ? `<td class="p-3 text-xs">${remaining}</td>` : ''}
             <td class="p-3">${reqBadge(it.status)}</td>
-            <td class="p-3 text-right"><button onclick="openRequestDetail(${jsArg(it.kind)}, ${jsArg(it.id)})" class="px-3 py-1 rounded-lg text-xs font-bold ${canDecide && it.status === 'pendiente' ? 'bg-indigo-600 text-white hover:bg-indigo-700' : 'bg-white border border-gray-300 text-gray-700 hover:bg-gray-50'}">${canDecide && it.status === 'pendiente' ? 'Revisar' : 'Ver detalle'}</button></td>
+            <td class="p-3 text-right"><button data-accion="openRequestDetail" data-tipo="${escapeHtml(it.kind)}" data-id="${escapeHtml(it.id)}" class="px-3 py-1 rounded-lg text-xs font-bold ${canDecide && it.status === 'pendiente' ? 'bg-indigo-600 text-white hover:bg-indigo-700' : 'bg-white border border-gray-300 text-gray-700 hover:bg-gray-50'}">${canDecide && it.status === 'pendiente' ? 'Revisar' : 'Ver detalle'}</button></td>
         </tr>`;
     }).join('');
     const cols = kind === 'registro' ? 7 : 6;
@@ -194,12 +194,12 @@ window.renderRequests = function() {
             </div>
             <div class="flex flex-wrap gap-2 text-xs">
                 <label class="font-semibold text-gray-600">Apartado
-                    <select onchange="setInboxFilter('module', this.value)" class="ml-1 p-1.5 border border-gray-300 rounded-lg bg-white">
+                    <select data-al-cambiar="setInboxFilter" data-campo="module" class="ml-1 p-1.5 border border-gray-300 rounded-lg bg-white">
                         <option value="">Todos</option>
                         ${modules.map(m => `<option value="${m}" ${f.module === m ? 'selected' : ''}>${escapeHtml(window.moduleName(m))}</option>`).join('')}
                     </select></label>
                 <label class="font-semibold text-gray-600">Estado
-                    <select onchange="setInboxFilter('status', this.value)" class="ml-1 p-1.5 border border-gray-300 rounded-lg bg-white">
+                    <select data-al-cambiar="setInboxFilter" data-campo="status" class="ml-1 p-1.5 border border-gray-300 rounded-lg bg-white">
                         <option value="todas" ${f.status === 'todas' ? 'selected' : ''}>Todos</option>
                         ${statuses.map(s => `<option value="${s}" ${f.status === s ? 'selected' : ''}>${escapeHtml(REQ_STATUS_LABEL[s])}</option>`).join('')}
                     </select></label>
@@ -284,8 +284,8 @@ window.openRequestDetail = function(kind, id) {
     const canDecide = item.status === 'pendiente' && window.can(user, 'decide', item.module);
     if (actions) {
         actions.innerHTML = canDecide ? `
-            <button type="button" id="request-detail-reject" onclick="decideRequest(${jsArg(kind)}, ${jsArg(id)}, 'rechazada')" class="px-4 py-2 bg-red-600 text-white rounded-lg text-xs font-bold hover:bg-red-700 shadow-sm disabled:opacity-50">Rechazar</button>
-            <button type="button" id="request-detail-approve" onclick="decideRequest(${jsArg(kind)}, ${jsArg(id)}, 'aprobada')" class="px-4 py-2 bg-emerald-600 text-white rounded-lg text-xs font-bold hover:bg-emerald-700 shadow-sm disabled:opacity-50">Aprobar</button>` : '';
+            <button type="button" id="request-detail-reject" data-accion="decideRequest" data-tipo="${escapeHtml(kind)}" data-id="${escapeHtml(id)}" data-decision="rechazada" class="px-4 py-2 bg-red-600 text-white rounded-lg text-xs font-bold hover:bg-red-700 shadow-sm disabled:opacity-50">Rechazar</button>
+            <button type="button" id="request-detail-approve" data-accion="decideRequest" data-tipo="${escapeHtml(kind)}" data-id="${escapeHtml(id)}" data-decision="aprobada" class="px-4 py-2 bg-emerald-600 text-white rounded-lg text-xs font-bold hover:bg-emerald-700 shadow-sm disabled:opacity-50">Aprobar</button>` : '';
     }
     modal.classList.remove('hidden');
 };
@@ -333,10 +333,17 @@ window.decideRequest = async function(kind, id, decision) {
             return;
         }
         const rec = kind === 'registro' ? res.request : res.imp;
+        const corto = res.codigoCorto || (rec && rec.resolution && rec.resolution.short) || '';
         window.closeRequestDetail();
-        window.showToast(`Solicitud ${approve ? 'aprobada' : 'rechazada'} · ${rec.resolution.short}`, approve ? 'success' : 'error');
+        window.showToast(`Solicitud ${approve ? 'aprobada' : 'rechazada'} · ${corto}`, approve ? 'success' : 'error');
         window.renderAll();
     } finally {
         deciding = false;
     }
 };
+
+// Acciones de las plantillas de este archivo.
+window.registrarAccion('openRequestDetail', el => window.openRequestDetail(el.dataset.tipo, el.dataset.id));
+window.registrarAccion('setInboxFilter', el => window.setInboxFilter(el.dataset.campo, el.value));
+window.registrarAccion('decideRequest', el => window.decideRequest(el.dataset.tipo, el.dataset.id, el.dataset.decision));
+window.registrarAccion('closeRequestDetail', () => window.closeRequestDetail());

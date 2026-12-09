@@ -7,20 +7,31 @@ const UI_OTRO = 'Otro';
 
 let _toastMixin = null;
 
+// Un Swal.fire nuevo cierra el diálogo abierto: mientras se pide el código de confirmación (js/modals/confirmar-firma.js)
+// los demás avisos esperan a que termine.
+function uiEsperarConfirmacion() {
+    const p = window.confirmacionPendiente;
+    return p ? p.then(() => undefined, () => undefined) : Promise.resolve();
+}
+// Ejecuta fn de inmediato si no hay diálogo de confirmación abierto; si lo hay, cuando cierre.
+function uiDespuesDeConfirmacion(fn) {
+    return window.confirmacionPendiente ? uiEsperarConfirmacion().then(fn) : fn();
+}
+
 // Aviso informativo con un solo botón. Devuelve Promise<void>.
 window.customAlert = function(title, message, icon = 'info', customClass) {
     if (!window.Swal) {
         window.alert(title + '\n\n' + message);
         return Promise.resolve();
     }
-    return window.Swal.fire({
+    return uiDespuesDeConfirmacion(() => window.Swal.fire({
         titleText: title,
         text: message,
         icon,
         confirmButtonText: 'Entendido',
         confirmButtonColor: UI_COLOR_CONFIRM,
         ...(customClass ? { customClass } : {})
-    }).then(() => undefined);
+    })).then(() => undefined);
 };
 
 // Confirmación. Devuelve Promise<boolean>; si se pasa onConfirm, se llama al confirmar.
@@ -33,7 +44,7 @@ window.customConfirm = function(title, message, onConfirm, opts = {}) {
     if (!window.Swal) {
         return Promise.resolve(finish(window.confirm(title + '\n\n' + message)));
     }
-    return window.Swal.fire({
+    return uiDespuesDeConfirmacion(() => window.Swal.fire({
         titleText: title,
         text: message,
         icon: opts.icon || 'warning',
@@ -42,7 +53,7 @@ window.customConfirm = function(title, message, onConfirm, opts = {}) {
         cancelButtonText: 'Cancelar',
         confirmButtonColor: opts.danger ? UI_COLOR_DANGER : UI_COLOR_CONFIRM,
         reverseButtons: true
-    }).then(r => finish(!!(r && r.isConfirmed)));
+    })).then(r => finish(!!(r && r.isConfirmed)));
 };
 
 // Notificación breve. El mixin se crea una sola vez y se reutiliza.
@@ -61,12 +72,15 @@ window.showToast = function(msg, icon = 'success') {
             }
         });
     }
-    _toastMixin.fire({ icon, titleText: msg });
+    // Sin diálogo de confirmación abierto se muestra de inmediato.
+    if (window.confirmacionPendiente) uiEsperarConfirmacion().then(() => _toastMixin.fire({ icon, titleText: msg }));
+    else _toastMixin.fire({ icon, titleText: msg });
 };
 
 // Pide un motivo obligatorio. Devuelve Promise<string|null> (null si se cancela).
 // options: lista de motivos sugeridos; se ofrecen en un select más "Otro", que abre un textarea.
 window.askReason = async function(title, { suggested = '', label = 'Motivo', confirmText = 'Confirmar', options = null } = {}) {
+    if (window.confirmacionPendiente) await uiEsperarConfirmacion();
     const validator = v => (!v || !String(v).trim() ? 'Escribe un motivo para continuar.' : undefined);
 
     if (!window.Swal) {

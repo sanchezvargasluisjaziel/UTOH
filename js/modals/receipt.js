@@ -3,6 +3,25 @@
 // =========================================================================
 // 12. COMPROBANTE DIGITAL BANCARIO CON QR Y ENTREGA DUAL (ADMIN + EMPRESA)
 // =========================================================================
+// Muestra el QR de consulta; sin liga (rechazada, anulada o sin código de firma) oculta la caja y borra
+// el dibujo y la liga anteriores para no dejar el QR de otro comprobante.
+window.mostrarQrComprobante = function(verifyUrl) {
+    const caja = document.getElementById('rec_qr_box');
+    const canvas = document.getElementById('receipt-qr-canvas');
+    const enlace = document.getElementById('rec_qr_link');
+    if (caja) caja.classList.toggle('hidden', !verifyUrl);
+    if (verifyUrl) {
+        if (canvas) window.dibujarQr(canvas, verifyUrl, 180);
+        if (enlace) enlace.href = verifyUrl;
+        return;
+    }
+    if (canvas && canvas.getContext) {
+        const ctx = canvas.getContext('2d');
+        if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    if (enlace) enlace.removeAttribute('href');
+};
+
 window.openReceiptById = function(impId, mode = 'both') {
     const imp = window.appState.imports.find(x => x.id === impId);
     if (!imp) return;
@@ -28,7 +47,6 @@ window.openReceiptById = function(impId, mode = 'both') {
     document.getElementById('rec_annulled_banner').classList.toggle('hidden', !annulled);
     document.getElementById('rec_dual_banner').classList.toggle('hidden', rejected || annulled);
     document.getElementById('rec_seal_box').classList.toggle('hidden', rejected);
-    document.getElementById('rec_qr_box').classList.toggle('hidden', rejected || annulled);
     renderResolutionBlock(imp, status);
 
     document.getElementById('rec_tracking_number').innerText = rejected ? (imp.requestFolio || '---') : (imp.trackingNumber || 'UTOH-2026-M1-000000');
@@ -42,7 +60,7 @@ window.openReceiptById = function(impId, mode = 'both') {
     document.getElementById('rec_qty').innerText = imp.module === '3' ? fmtNum(imp.qty, 0) : fmtNum(imp.qty);
     const co2Row = document.getElementById('rec_qty_co2_row');
     co2Row.classList.toggle('hidden', String(imp.module) === '3');
-    document.getElementById('rec_qty_co2').innerText = fmtCO2Num(calcCO2(imp.qty, imp.type));
+    document.getElementById('rec_qty_co2').innerText = fmtCO2Num(calcImpCO2(imp));
     document.getElementById('rec_order_date').innerText = `${imp.orderDate} (AF ${imp.fiscalYear})`;
     document.getElementById('rec_arrival_date').innerText = imp.arrivalDate || 'Pendiente';
     document.getElementById('rec_user').innerText = imp.registeredBy || 'Admin 1 (Sistema)';
@@ -64,18 +82,7 @@ window.openReceiptById = function(impId, mode = 'both') {
     }
 
     // Código QR: liga a verificar.html con los datos del comprobante
-    const qrCanvas = document.getElementById('receipt-qr-canvas');
-    const verifyUrl = rejected || annulled ? '' : buildVerifyUrl(imp);
-    if (verifyUrl && qrCanvas && window.QRious) {
-        new QRious({
-            element: qrCanvas,
-            value: verifyUrl,
-            size: 180,
-            level: 'L'
-        });
-    }
-    const qrLink = document.getElementById('rec_qr_link');
-    if (qrLink && verifyUrl) qrLink.href = verifyUrl;
+    window.mostrarQrComprobante(rejected || annulled ? '' : buildVerifyUrl(imp));
     // Desde file:// (doble clic) la liga no abre en un celular: solo funciona publicada en un sitio web.
     const qrNote = document.getElementById('rec_qr_note');
     if (qrNote) qrNote.classList.toggle('hidden', /^https?:$/.test(window.location.protocol));
@@ -103,14 +110,18 @@ window.renderResolutionBlock = function(imp, status) {
         wrap.append(row('Motivo:', r.reason || '---'));
         wrap.append(row('Resuelto por:', r.by || '---'));
         wrap.append(row('Fecha:', r.at ? window.formatDateTimeMX(r.at) : '---'));
-        if (r.migrated || !r.signature) {
+        const apiMode = !!(window.esModoApi && window.esModoApi());
+        // En modo API la firma completa vive en el servidor: solo se muestra el código corto.
+        if (apiMode ? r.migrated : (r.migrated || !r.signature)) {
             wrap.append(mk('div', 'text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded p-2', 'Registro migrado de la versión anterior (sin firma)'));
         } else {
             wrap.append(row('Firma digital:', r.short || '---', true));
-            const btn = mk('button', 'px-2.5 py-1 bg-white border border-gray-300 rounded text-[11px] font-bold text-gray-700 hover:bg-gray-100', 'Copiar firma completa');
-            btn.type = 'button';
-            btn.addEventListener('click', () => window.copyResolutionSignature(r.signature));
-            wrap.append(btn);
+            if (!apiMode) {
+                const btn = mk('button', 'px-2.5 py-1 bg-white border border-gray-300 rounded text-[11px] font-bold text-gray-700 hover:bg-gray-100', 'Copiar firma completa');
+                btn.type = 'button';
+                btn.addEventListener('click', () => window.copyResolutionSignature(r.signature));
+                wrap.append(btn);
+            }
         }
         return wrap;
     };
@@ -235,8 +246,15 @@ window.verifyTrackingFolio = function() {
                 <div><b>Empresa:</b> ${escapeHtml(found.company)}</div>
                 <div><b>Sustancia/Equipo:</b> ${escapeHtml(found.type)} (${escapeHtml(found.tariff)})</div>
                 <div><b>Cantidad:</b> ${found.qty} ${found.module === '3' ? 'Unidades' : 'Ton'} | <b>AF:</b> ${found.fiscalYear}</div>
-                <button onclick="closeVerifyFolioModal(); openReceiptById(${jsArg(found.id)})" class="mt-2 w-full py-1.5 bg-emerald-600 text-white rounded font-bold">Abrir Comprobante Completo</button>
+                <button data-accion="abrirComprobanteDesdeVerificacion" data-id="${escapeHtml(found.id)}" class="mt-2 w-full py-1.5 bg-emerald-600 text-white rounded font-bold">Abrir Comprobante Completo</button>
             </div>
         `;
     }
 };
+
+// Acciones de las plantillas de este archivo y de index.html.
+window.registrarAccion('openReceiptById', el => window.openReceiptById(el.dataset.id, el.dataset.modo));
+window.registrarAccion('abrirComprobanteDesdeVerificacion', el => { window.closeVerifyFolioModal(); window.openReceiptById(el.dataset.id); });
+window.registrarAccion('switchReceiptCopyMode', el => window.switchReceiptCopyMode(el.dataset.modo));
+window.registrarAccion('imprimirPagina', () => window.print());
+window.registrarAccionesSimples(['closeReceiptModal', 'copyTrackingFolio', 'openVerifyFolioModal', 'closeVerifyFolioModal', 'verifyTrackingFolio']);

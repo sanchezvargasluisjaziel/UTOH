@@ -40,7 +40,7 @@ function renderQuotas() {
             </div>
             <div class="flex items-center gap-2 shrink-0">
                 ${renderBajasToggle('quotas')}
-                ${showQuotaTable ? `<button onclick="switchTab('mod1')" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shadow-sm whitespace-nowrap">
+                ${showQuotaTable ? `<button data-accion="switchTab" data-tab="mod1" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold shadow-sm whitespace-nowrap">
                     Ver Balance de Cuotas →
                 </button>` : ''}
             </div>
@@ -50,7 +50,7 @@ function renderQuotas() {
 
         <!-- Formulario de asignación (una fila): solo quien puede editar cuotas -->
         ${canQuota ? `<div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5 mb-6">
-            <form onsubmit="handleQuotaSubmit(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+            <form data-al-enviar="handleQuotaSubmit" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Empresa Importadora</label>
                     <select id="quota_company" required class="w-full p-2.5 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
@@ -60,7 +60,7 @@ function renderQuotas() {
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-gray-700 mb-1">Apartado</label>
-                    <select id="quota_module" onchange="onAssignModuleChange()" class="w-full p-2.5 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                    <select id="quota_module" data-al-cambiar="onAssignModuleChange" class="w-full p-2.5 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
                         ${formMods.map(m => `<option value="${m}" ${m === formMod ? 'selected' : ''}>${moduleName(m)}</option>`).join('')}
                     </select>
                 </div>
@@ -142,9 +142,9 @@ function renderQuotas() {
                     <td class="p-3.5 text-right ${bal.availTM < 0 ? 'text-red-600' : 'text-emerald-700'} font-bold">${fmtNum(bal.availTM)}</td>
                     <td class="p-3.5 text-right whitespace-nowrap">
                         ${window.can(user, 'editQuotas', '1') ? (isActive(q)
-                            ? `<button onclick="openEditQuotaModal(${jsArg(q.id)})" class="px-2.5 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded font-bold text-xs mr-1.5">Editar Cuota</button>
-                        <button onclick="deactivateQuota(${jsArg(q.id)})" class="px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded font-bold text-xs">Dar de baja</button>`
-                            : `<button onclick="reactivateQuota(${jsArg(q.id)})" class="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded font-bold text-xs">Reactivar</button>`) : ''}
+                            ? `<button data-accion="openEditQuotaModal" data-id="${escapeHtml(q.id)}" class="px-2.5 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded font-bold text-xs mr-1.5">Editar Cuota</button>
+                        <button data-accion="deactivateQuota" data-id="${escapeHtml(q.id)}" class="px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded font-bold text-xs">Dar de baja</button>`
+                            : `<button data-accion="reactivateQuota" data-id="${escapeHtml(q.id)}" class="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded font-bold text-xs">Reactivar</button>`) : ''}
                     </td>
                 </tr>
             `;
@@ -193,8 +193,8 @@ function renderQuotas() {
                     <td class="p-3.5 font-mono text-xs text-gray-600">${escapeHtml(subObj ? subObj.tariff : 'S/N')}</td>
                     <td class="p-3.5 text-right whitespace-nowrap">
                         ${window.can(user, 'editQuotas', r.module) ? (isActive(r.obj)
-                            ? `<button onclick="deactivateAssignment(${jsArg(r.companyId)}, ${jsArg(r.module)}, ${jsArg(r.substance)})" class="px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded font-bold text-xs">Dar de baja</button>`
-                            : `<button onclick="reactivateAssignment(${jsArg(r.companyId)}, ${jsArg(r.module)}, ${jsArg(r.substance)})" class="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded font-bold text-xs">Reactivar</button>`) : ''}
+                            ? `<button data-accion="deactivateAssignment" data-empresa="${escapeHtml(r.companyId)}" data-modulo="${escapeHtml(r.module)}" data-sustancia="${escapeHtml(r.substance)}" class="px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded font-bold text-xs">Dar de baja</button>`
+                            : `<button data-accion="reactivateAssignment" data-empresa="${escapeHtml(r.companyId)}" data-modulo="${escapeHtml(r.module)}" data-sustancia="${escapeHtml(r.substance)}" class="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded font-bold text-xs">Reactivar</button>`) : ''}
                     </td>
                 </tr>
             `;
@@ -228,7 +228,7 @@ function onAssignModuleChange() {
     document.getElementById('quota_form_hint').classList.toggle('hidden', isQuota);
 }
 
-function handleQuotaSubmit(e) {
+async function handleQuotaSubmit(e) {
     e.preventDefault();
     const company = document.getElementById('quota_company').value;
     const mod = document.getElementById('quota_module').value;
@@ -238,12 +238,21 @@ function handleQuotaSubmit(e) {
         return;
     }
     if (mod !== '1') {
-        window.saveAssignmentToDB(company, mod, substance);
+        await window.saveAssignmentToDB(company, mod, substance);
         return;
     }
     const limit = parseFloat(document.getElementById('quota_limit').value);
     const co2Raw = document.getElementById('quota_limit_co2').value;
     const limitCO2 = co2Raw === '' ? null : parseFloat(co2Raw);
     const year = getActiveFiscalYear();
-    window.saveQuotaToDB(company, substance, limit, year, limitCO2);
+    await window.saveQuotaToDB(company, substance, limit, year, limitCO2);
 }
+
+// Acciones de las plantillas de este archivo (también las usa el apartado 1).
+window.registrarAccion('handleQuotaSubmit', (el, e) => handleQuotaSubmit(e));
+window.registrarAccion('onAssignModuleChange', () => onAssignModuleChange());
+window.registrarAccion('openEditQuotaModal', el => window.openEditQuotaModal(el.dataset.id));
+window.registrarAccion('deactivateQuota', el => window.deactivateQuota(el.dataset.id));
+window.registrarAccion('reactivateQuota', el => window.reactivateQuota(el.dataset.id));
+window.registrarAccion('deactivateAssignment', el => window.deactivateAssignment(el.dataset.empresa, el.dataset.modulo, el.dataset.sustancia));
+window.registrarAccion('reactivateAssignment', el => window.reactivateAssignment(el.dataset.empresa, el.dataset.modulo, el.dataset.sustancia));

@@ -102,7 +102,7 @@ function renderModule2(activeImports) {
             html += `
                 <tr class="hover:bg-gray-50">
                     <td class="p-3.5">
-                        <button onclick="openReceiptById(${jsArg(imp.id)})" class="font-mono text-xs font-bold text-emerald-700 hover:underline bg-emerald-50 px-2 py-1 rounded">
+                        <button data-accion="openReceiptById" data-id="${escapeHtml(imp.id)}" class="font-mono text-xs font-bold text-emerald-700 hover:underline bg-emerald-50 px-2 py-1 rounded">
                             ${escapeHtml(imp.trackingNumber || imp.requestFolio || 'VER-QR')}
                         </button>
                     </td>
@@ -114,10 +114,10 @@ function renderModule2(activeImports) {
                     <td class="p-3.5 font-semibold text-emerald-700">${escapeHtml(imp.type)}</td>
                     <td class="p-3.5 font-mono text-xs text-gray-600">${escapeHtml(imp.tariff)}</td>
                     <td class="p-3.5 text-right font-bold text-gray-900">${fmtNum(imp.qty)}</td>
-                    <td class="p-3.5 text-right font-semibold text-gray-600">${fmtCO2Num(calcCO2(imp.qty, imp.type))}</td>
+                    <td class="p-3.5 text-right font-semibold text-gray-600">${fmtCO2Num(calcImpCO2(imp))}</td>
                     <td class="p-3.5">${statusBadge(importStatus(imp), imp)}</td>
                     <td class="p-3.5 text-right whitespace-nowrap">
-                        <button onclick="openReceiptById(${jsArg(imp.id)})" class="text-emerald-600 hover:text-emerald-800 font-bold text-xs mr-2">Recibo/QR</button>
+                        <button data-accion="openReceiptById" data-id="${escapeHtml(imp.id)}" class="text-emerald-600 hover:text-emerald-800 font-bold text-xs mr-2">Recibo/QR</button>
                         ${renderImportActions(imp)}
                     </td>
                 </tr>

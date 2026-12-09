@@ -22,25 +22,41 @@ const PORTAL_STATE_BADGE = {
     sin_solicitud: ['No solicitado', 'bg-gray-100 text-gray-600']
 };
 
-window.portalRequestModule = function(companyId, mod) {
-    const res = window.requestAdditionalModule(companyId, mod);
-    if (res.ok) showToast('Solicitud enviada. La Jefatura la revisará en un plazo de 5 días.');
-    else customAlert('No se pudo solicitar', res.error, 'error');
-    window.renderAll();
+// Una operación de registro a la vez: evita doble envío mientras la petición está en vuelo.
+let portalRegistroEnVuelo = false;
+
+window.portalRequestModule = async function(companyId, mod) {
+    if (portalRegistroEnVuelo) return;
+    portalRegistroEnVuelo = true;
+    document.querySelectorAll('[data-accion="portalRequestModule"]').forEach(b => { b.disabled = true; });
+    try {
+        const res = await window.requestAdditionalModule(companyId, mod);
+        if (res.ok) showToast('Solicitud enviada. La Jefatura la revisará en un plazo de 5 días.');
+        else customAlert('No se pudo solicitar', res.error, 'error');
+    } finally {
+        portalRegistroEnVuelo = false;
+        window.renderAll();
+    }
 };
 
 window.portalCancelRegistration = function(requestId) {
-    customConfirm('Cancelar solicitud', '¿Desea cancelar esta solicitud de apartado?', () => {
-        const res = window.cancelRegistrationRequest(requestId);
-        if (res.ok) showToast('Solicitud cancelada.', 'info');
-        else customAlert('No se pudo cancelar', res.error, 'error');
-        window.renderAll();
+    customConfirm('Cancelar solicitud', '¿Desea cancelar esta solicitud de apartado?', async () => {
+        if (portalRegistroEnVuelo) return;
+        portalRegistroEnVuelo = true;
+        try {
+            const res = await window.cancelRegistrationRequest(requestId);
+            if (res.ok) showToast('Solicitud cancelada.', 'info');
+            else customAlert('No se pudo cancelar', res.error, 'error');
+        } finally {
+            portalRegistroEnVuelo = false;
+            window.renderAll();
+        }
     }, { danger: true, confirmText: 'Cancelar solicitud' });
 };
 
 window.portalCancelImport = function(impId) {
-    customConfirm('Cancelar solicitud de importación', '¿Desea cancelar esta solicitud pendiente?', () => {
-        const res = window.cancelImportRequest(impId);
+    customConfirm('Cancelar solicitud de importación', '¿Desea cancelar esta solicitud pendiente?', async () => {
+        const res = await window.cancelImportRequest(impId);
         if (res.ok) showToast('Solicitud cancelada.', 'info');
         else customAlert('No se pudo cancelar', res.error, 'error');
         window.renderAll();
@@ -53,13 +69,13 @@ function portalModuleCard(company, mod) {
     const blocked = company.status === 'baja';
     let body = '';
     if (state === 'aprobado') {
-        body = `<button onclick="openModuleImportModal(${jsArg(mod)})" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold">Solicitar importación</button>`;
+        body = `<button data-accion="openModuleImportModal" data-id="${escapeHtml(mod)}" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold">Solicitar importación</button>`;
     } else if (state === 'pendiente') {
         const left = typeof window.formatRemaining === 'function' ? window.formatRemaining(Date.parse(req.expiresAt) - Date.now()) : '';
         body = `<div class="text-xs text-gray-600 mb-2">Vence en <span class="font-semibold">${escapeHtml(left)}</span> · ${escapeHtml(req.folio)}</div>
-            <button onclick="portalCancelRegistration(${jsArg(req.id)})" class="px-3 py-1.5 bg-red-50 text-red-600 hover:bg-red-100 rounded-lg text-xs font-bold">Cancelar solicitud</button>`;
+            <button data-accion="portalCancelRegistration" data-id="${escapeHtml(req.id)}" class="px-3 py-1.5 bg-red-50 text-red-600 hover:bg-red-100 rounded-lg text-xs font-bold">Cancelar solicitud</button>`;
     } else if (!blocked) {
-        body = `<button onclick="portalRequestModule(${jsArg(company.id)}, ${jsArg(mod)})" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-bold">Solicitar este apartado</button>`;
+        body = `<button data-accion="portalRequestModule" data-id="${escapeHtml(company.id)}" data-modulo="${escapeHtml(mod)}" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-bold">Solicitar este apartado</button>`;
     }
     return `
         <div class="p-4 rounded-xl border border-gray-200 bg-white shadow-sm">
@@ -121,8 +137,8 @@ function portalRequestsHtml(company) {
                         <td class="p-3.5">${statusBadge(st, imp)}</td>
                         <td class="p-3.5 text-xs">${escapeHtml(imp.orderDate)}</td>
                         <td class="p-3.5 text-right whitespace-nowrap">
-                            ${canReceipt ? `<button onclick="openReceiptById(${jsArg(imp.id)}, 'company')" class="px-3 py-1 bg-indigo-600 text-white rounded text-xs font-bold hover:bg-indigo-700">Ver comprobante</button>` : ''}
-                            ${st === 'pendiente' ? `<button onclick="portalCancelImport(${jsArg(imp.id)})" class="px-3 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded text-xs font-bold">Cancelar</button>` : ''}
+                            ${canReceipt ? `<button data-accion="openReceiptById" data-id="${escapeHtml(imp.id)}" data-modo="company" class="px-3 py-1 bg-indigo-600 text-white rounded text-xs font-bold hover:bg-indigo-700">Ver comprobante</button>` : ''}
+                            ${st === 'pendiente' ? `<button data-accion="portalCancelImport" data-id="${escapeHtml(imp.id)}" class="px-3 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded text-xs font-bold">Cancelar</button>` : ''}
                         </td></tr>`;
                 }).join('')}
                 </tbody></table></div>
@@ -146,7 +162,7 @@ function renderCompanyPortal() {
                     ${companyStatusBadge(company)}
                 </div>
             </div>
-            <button onclick="switchTab('history')" class="px-4 py-2 bg-white/10 hover:bg-white/20 rounded-lg text-xs font-bold">Mi historial</button>
+            <button data-accion="switchTab" data-tab="history" class="px-4 py-2 bg-white/10 hover:bg-white/20 rounded-lg text-xs font-bold">Mi historial</button>
         </div>
 
         <h3 class="font-bold text-gray-800 text-sm mb-3">Mis apartados</h3>
@@ -158,3 +174,9 @@ function renderCompanyPortal() {
         ${portalRequestsHtml(company)}
     `;
 }
+
+// Acciones de las plantillas de este archivo.
+window.registrarAccion('openModuleImportModal', el => window.openModuleImportModal(el.dataset.id));
+window.registrarAccion('portalCancelRegistration', el => window.portalCancelRegistration(el.dataset.id));
+window.registrarAccion('portalCancelImport', el => window.portalCancelImport(el.dataset.id));
+window.registrarAccion('portalRequestModule', el => window.portalRequestModule(el.dataset.id, el.dataset.modulo));

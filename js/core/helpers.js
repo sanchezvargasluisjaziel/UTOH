@@ -45,7 +45,7 @@ window.toggleShowBajas = function(cat) {
     window.renderAll();
 };
 window.renderBajasToggle = function(cat) {
-    return `<label class="text-xs font-bold text-gray-600 flex items-center gap-2 cursor-pointer"><input type="checkbox" ${window.showBajas(cat) ? 'checked' : ''} onchange="toggleShowBajas(${window.jsArg(cat)})" class="rounded h-3.5 w-3.5">Mostrar bajas</label>`;
+    return `<label class="text-xs font-bold text-gray-600 flex items-center gap-2 cursor-pointer"><input type="checkbox" ${window.showBajas(cat) ? 'checked' : ''} data-al-cambiar="toggleShowBajas" data-cat="${window.escapeHtml(cat)}" class="rounded h-3.5 w-3.5">Mostrar bajas</label>`;
 };
 // Filtra una lista del catálogo: oculta las bajas salvo que el filtro esté activo.
 window.visibleByBaja = function(list, cat) {
@@ -65,10 +65,10 @@ window.bajaRowClass = function(x) {
 // Botón de acción de una fila de importación: Anular (solo Jefe, solo aprobadas). No se editan (spec §6.4). Nada se borra físicamente.
 window.renderImportActions = function(imp) {
     const user = typeof window.currentUser === 'function' ? window.currentUser() : null;
-    const id = window.jsArg(imp.id);
+    const id = window.escapeHtml(imp.id);
     let html = '';
     if (window.importStatus(imp) === 'aprobada' && window.can(user, 'annul', imp.module)) {
-        html += `<button onclick="annulImportPrompt(${id})" class="text-red-500 hover:text-red-700 font-bold text-xs">Anular</button>`;
+        html += `<button data-accion="annulImportPrompt" data-id="${id}" class="text-red-500 hover:text-red-700 font-bold text-xs">Anular</button>`;
     }
     return html;
 };
@@ -117,6 +117,7 @@ window.generateAuthHash = function() {
 
 // meta: { kind, companyId, module, user } — meta.user reemplaza la etiqueta del usuario en sesión (p. ej. 'Sistema').
 window.logAudit = function(actionText, moduleName = 'Sistema', meta = {}) {
+    if (window.esModoApi && window.esModoApi()) return; // en modo API la bitácora la escribe la API
     meta = meta || {};
     const user = meta.user ? String(meta.user) : (typeof window.currentUserLabel === 'function' ? window.currentUserLabel() : 'Sistema');
     const now = new Date();
@@ -179,8 +180,8 @@ window.statusBadge = function(status, imp) {
     const cls = known ? window.STATUS_CLASSES[status] : 'bg-gray-100 text-gray-600';
     const reason = imp ? window.statusReason(imp) : '';
     const title = reason ? ` title="${esc(reason)}"` : '';
-    const click = imp && imp.id ? ` onclick="showResolutionDetail(${esc(JSON.stringify(String(imp.id)))})" style="cursor:pointer"` : '';
-    return `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${cls}"${title}${click}>${esc(label)}</span>`;
+    const click = imp && imp.id ? ` data-accion="showResolutionDetail" data-id="${esc(String(imp.id))}"` : '';
+    return `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${cls}${click ? ' cursor-pointer' : ''}"${title}${click}>${esc(label)}</span>`;
 };
 
 // Filtro de estado por apartado (estado de interfaz, no se guarda).
@@ -201,10 +202,16 @@ window.renderStatusFilter = function(mod) {
     const f = window.getStatusFilter(mod);
     const opts = [['todos', 'Todos']].concat(window.IMPORT_STATUSES.map(s => [s, window.STATUS_LABELS[s]]));
     return `<label class="text-xs font-bold text-gray-600 flex items-center gap-2">Estado
-        <select onchange="setStatusFilter(${window.jsArg(String(mod))}, this.value)" class="p-2 border border-gray-300 rounded-lg text-xs bg-white">
+        <select data-al-cambiar="setStatusFilter" data-mod="${window.escapeHtml(String(mod))}" class="p-2 border border-gray-300 rounded-lg text-xs bg-white">
             ${opts.map(([v, l]) => `<option value="${v}" ${f === v ? 'selected' : ''}>${l}</option>`).join('')}
         </select></label>`;
 };
 window.countPending = function(list) {
     return list.filter(i => i.status === 'pendiente').length;
 };
+
+// Acciones de las plantillas de este archivo.
+window.registrarAccion('toggleShowBajas', el => window.toggleShowBajas(el.dataset.cat));
+window.registrarAccion('annulImportPrompt', el => window.annulImportPrompt(el.dataset.id));
+window.registrarAccion('showResolutionDetail', el => window.showResolutionDetail(el.dataset.id));
+window.registrarAccion('setStatusFilter', el => window.setStatusFilter(el.dataset.mod, el.value));

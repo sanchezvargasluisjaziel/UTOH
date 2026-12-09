@@ -6,8 +6,8 @@ window.appState = Object.assign({
     selectedPortalCompany: 'FrioMax S.A.'
 }, window.buildDemoStateV2());
 
-// Hidratación: si hay v2 se usa; si no y hay v1 se migra y se guarda la v2 (la v1 no se toca); si no, demo v2.
-(function hydrateFromStorage() {
+// Hidratación (solo modo demo; la llama datosDemo.iniciar al arrancar): si hay v2 se usa; si no y hay v1 se migra y se guarda la v2 (la v1 no se toca); si no, demo v2.
+window.hydrateFromStorage = function hydrateFromStorage() {
     const saved = window.loadPersistedState();
     if (saved) {
         window.PERSISTED_KEYS.forEach(k => { window.appState[k] = saved[k]; });
@@ -30,10 +30,12 @@ window.appState = Object.assign({
                     customAlert('No se pudieron migrar los datos anteriores', 'Tus datos anteriores siguen intactos en este navegador. Por ahora se muestran los datos de demostración y ningún cambio se guardará. Ing. en Sistemas puede reintentar la migración desde Herramientas.', 'warning');
                 }
             };
-            if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('DOMContentLoaded', warn);
+            // La hidratación corre dentro de DOMContentLoaded: si la página ya cargó, el aviso sale enseguida.
+            if (typeof document !== 'undefined' && document.readyState && document.readyState !== 'loading') setTimeout(warn, 0);
+            else if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('DOMContentLoaded', warn);
         }
     }
-})();
+};
 
 // Carga los PCG oficiales (js/data/pcg-honduras.js) en el catálogo, también sobre datos ya guardados.
 // Solo llena factores vacíos: un factor capturado a mano distinto al oficial no se toca.

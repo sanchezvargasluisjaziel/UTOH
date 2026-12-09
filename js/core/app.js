@@ -24,9 +24,12 @@ window.landingTab = function(user) {
 };
 
 let authScreenShown = false;
+// Las pantallas de sesión (modo API) dibujan #auth-screen por su cuenta: renderAll no debe borrarlas.
+window.fijarAuthMostrada = function(valor) { authScreenShown = !!valor; };
 
 window.renderAll = function() {
-    if (typeof window.expireRegistrationRequests === 'function') window.expireRegistrationRequests();
+    // En modo API el servidor vence las solicitudes: aquí no se hace ninguna petición por dibujar.
+    if (!(window.esModoApi && window.esModoApi()) && typeof window.expireRegistrationRequests === 'function') window.expireRegistrationRequests();
     const user = typeof window.currentUser === 'function' ? window.currentUser() : null;
     const shell = document.getElementById('app-shell');
     const auth = document.getElementById('auth-screen');
@@ -91,10 +94,10 @@ function updateShellForUser(user) {
         mobSel.value = active;
     }
     const resetBtn = document.getElementById('sidebar-reset-btn');
-    if (resetBtn) resetBtn.style.display = window.can(user, 'techTools') ? '' : 'none';
+    if (resetBtn) resetBtn.classList.toggle('hidden', !window.can(user, 'techTools'));
 
     const exportBtn = document.getElementById('top-export-btn');
-    if (exportBtn) exportBtn.style.display = window.can(user, 'export') ? '' : 'none';
+    if (exportBtn) exportBtn.classList.toggle('hidden', !window.can(user, 'export'));
 
     const nameEl = document.getElementById('top-user-name');
     const roleEl = document.getElementById('top-user-role');
@@ -120,15 +123,15 @@ function populateDemoUserSwitch(user) {
     sel.value = user.id;
 }
 
-window.onDemoUserChange = function(userId) {
-    if (!window.switchDemoUser(userId)) return;
+window.onDemoUserChange = async function(userId) {
+    if (!await window.switchDemoUser(userId)) return;
     window.appState.activeTab = window.landingTab(window.currentUser());
     window.renderAll();
     if (typeof window.notifyOnLogin === 'function') window.notifyOnLogin(window.currentUser());
 };
 
-window.doLogout = function() {
-    window.logout();
+window.doLogout = async function() {
+    await window.logout();
     window.appState.activeTab = 'quotas';
     window.renderAll();
 };
@@ -221,12 +224,93 @@ function renderActiveTab() {
     contentDiv.innerHTML = html;
 }
 
+// Si el arranque falla, el usuario ve un aviso en lugar de una página en blanco.
+function mostrarFalloDeArranque(err) {
+    console.error('No se pudo iniciar el sistema:', err);
+    const shell = document.getElementById('app-shell');
+    if (shell) { shell.classList.add('hidden'); shell.classList.remove('flex'); }
+    const auth = document.getElementById('auth-screen');
+    if (!auth) return;
+    auth.classList.remove('hidden');
+    auth.innerHTML = '';
+    const aviso = document.createElement('div');
+    aviso.className = 'p-10 text-center text-red-600 font-bold';
+    aviso.textContent = 'No se pudo iniciar el sistema. Recarga la página; si el problema continúa, avisa a Sistemas.';
+    auth.appendChild(aviso);
+}
+
+// La API no respondió (red, espera, 5xx, 429…): se avisa y se ofrece reintentar. No se entra a la
+// demostración, no se siembran datos y no se escribe nada en el navegador.
+function mostrarSinConexion() {
+    const shell = document.getElementById('app-shell');
+    if (shell) { shell.classList.add('hidden'); shell.classList.remove('flex'); }
+    const auth = document.getElementById('auth-screen');
+    if (!auth) return;
+    auth.classList.remove('hidden');
+    auth.innerHTML = '';
+    const caja = document.createElement('div');
+    caja.className = 'p-10 text-center';
+    const aviso = document.createElement('p');
+    aviso.className = 'text-white font-bold mb-4';
+    aviso.textContent = window.clienteApi.MENSAJE_RED;
+    const boton = document.createElement('button');
+    boton.type = 'button';
+    boton.className = 'bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-6 rounded-lg';
+    boton.setAttribute('data-accion', 'reintentarConexion');
+    boton.textContent = 'Reintentar';
+    caja.appendChild(aviso);
+    caja.appendChild(boton);
+    auth.appendChild(caja);
+}
+
+// Primero se elige el modo (demo o conectado a la API) y se inicia su capa de datos; recién entonces se dibuja.
+let arrancando = false;
+let estadoVaciado = false;
+async function arrancar() {
+    if (arrancando) return;
+    arrancando = true;
+    try {
+        const modo = await window.detectarModo();
+        if (modo === 'sin-conexion') {
+            // Los datos de demostración que state.js arma en memoria no deben quedar a la vista.
+            if (window.datosApi && typeof window.datosApi.vaciar === 'function') { window.datosApi.vaciar(); estadoVaciado = true; }
+            mostrarSinConexion();
+            return;
+        }
+        // Un reintento que termina en demostración vuelve a armar en memoria lo que se vació.
+        if (modo === 'demo' && estadoVaciado) { Object.assign(window.appState, window.buildDemoStateV2()); estadoVaciado = false; }
+        window.elegirDatos(modo);
+        if (!window.datos) throw new Error('Modo API no disponible');
+        if (window.esModoApi() && typeof window.prepararShellApi === 'function') window.prepararShellApi();
+        if (!window.esModoApi()) {
+            const banda = document.getElementById('demo-band');
+            if (banda) banda.classList.remove('hidden');
+        }
+        const inicio = await window.datos.iniciar();
+        if (inicio && inicio.ok === false && inicio.reason !== 'sesion_terminada') throw new Error(inicio.error || 'No se pudo iniciar la sesión');
+        if (!window.esModoApi() && typeof window.expireRegistrationRequests === 'function') await window.expireRegistrationRequests();
+        // Modo API: una sesión a medias (segundo factor o cambio de contraseña) continúa en su pantalla.
+        const pendiente = window.esModoApi() && window.datosApi.estadoPendiente();
+        if (pendiente) await window.renderPantallaSesion(pendiente);
+        else window.renderAll();
+    } catch (err) {
+        mostrarFalloDeArranque(err);
+        return;
+    } finally {
+        arrancando = false;
+    }
+    // Revisa vencimientos cada minuto; vuelve a dibujar solo si venció algo (en modo API lo hace el servidor)
+    if (!window.esModoApi()) {
+        setInterval(async () => {
+            if (typeof window.expireRegistrationRequests === 'function' && await window.expireRegistrationRequests() > 0) window.renderAll();
+        }, 60000);
+    }
+}
+
 // Inicializar al cargar la ventana
-window.addEventListener('DOMContentLoaded', () => {
-    if (typeof window.expireRegistrationRequests === 'function') window.expireRegistrationRequests();
-    window.renderAll();
-    // Revisa vencimientos cada minuto; vuelve a dibujar solo si venció algo
-    setInterval(() => {
-        if (typeof window.expireRegistrationRequests === 'function' && window.expireRegistrationRequests() > 0) window.renderAll();
-    }, 60000);
-});
+window.addEventListener('DOMContentLoaded', arrancar);
+
+// Acciones de index.html (barra lateral y barra superior).
+window.registrarAccion('onDemoUserChangeDesdeSelect', el => window.onDemoUserChange(el.value));
+window.registrarAccionesSimples(['renderAll', 'doLogout']);
+window.registrarAccion('reintentarConexion', () => arrancar());

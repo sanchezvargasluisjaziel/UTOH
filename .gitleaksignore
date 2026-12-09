@@ -1,0 +1,30 @@
+# Hallazgos aceptados de gitleaks (revisados el 2026-12-06).
+# Son datos de demostracion del prototipo del frontend: hashes de la contrasena de demo
+# documentada en el README (con sal literal por usuario) y codigos de autorizacion de ejemplo.
+# No hay secretos reales. Se aceptan por huella exacta (commit:archivo:regla:linea), no por ruta,
+# para que un secreto nuevo en esos mismos archivos se siga detectando.
+0b0e9311607482445efaea148c586eba8517a1a5:indetex.html:generic-api-key:791
+0b0e9311607482445efaea148c586eba8517a1a5:indetex.html:generic-api-key:792
+0b0e9311607482445efaea148c586eba8517a1a5:indetex.html:generic-api-key:793
+0b0e9311607482445efaea148c586eba8517a1a5:indetex.html:generic-api-key:794
+33d27dd9034839ab4f7756ef5d69f33f6c9d78f5:js/core/migrate.js:generic-api-key:13
+33d27dd9034839ab4f7756ef5d69f33f6c9d78f5:js/core/migrate.js:generic-api-key:14
+33d27dd9034839ab4f7756ef5d69f33f6c9d78f5:js/core/migrate.js:generic-api-key:15
+33d27dd9034839ab4f7756ef5d69f33f6c9d78f5:js/core/migrate.js:generic-api-key:16
+33d27dd9034839ab4f7756ef5d69f33f6c9d78f5:js/core/migrate.js:generic-api-key:17
+e98ef25feb5f36677c9ccd465f958919935d2b89:js/data/demo-data.js:generic-api-key:34
+e98ef25feb5f36677c9ccd465f958919935d2b89:js/data/demo-data.js:generic-api-key:35
+e98ef25feb5f36677c9ccd465f958919935d2b89:js/data/demo-data.js:generic-api-key:36
+e98ef25feb5f36677c9ccd465f958919935d2b89:js/data/demo-data.js:generic-api-key:37
+# Los mismos datos de demostracion en el arbol de trabajo (gitleaks dir, revisado el 2026-12-06).
+# La huella de "gitleaks dir" es ruta:regla:linea, con la ruta del montaje fijo /arbol de
+# scripts/seguridad.mjs. demo-data.js cambio de lineas respecto del commit de arriba.
+/arbol/js/core/migrate.js:generic-api-key:13
+/arbol/js/core/migrate.js:generic-api-key:14
+/arbol/js/core/migrate.js:generic-api-key:15
+/arbol/js/core/migrate.js:generic-api-key:16
+/arbol/js/core/migrate.js:generic-api-key:17
+/arbol/js/data/demo-data.js:generic-api-key:48
+/arbol/js/data/demo-data.js:generic-api-key:49
+/arbol/js/data/demo-data.js:generic-api-key:50
+/arbol/js/data/demo-data.js:generic-api-key:51

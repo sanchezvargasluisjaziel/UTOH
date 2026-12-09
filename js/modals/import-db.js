@@ -11,26 +11,6 @@ window.closeImportDBModal = function() {
     document.getElementById('import-db-modal').classList.add('hidden');
 };
 
-// Fusiona el catálogo oficial: agrega las sustancias oficiales que falten (por id) y no toca las existentes
-// (se conservan bajas, nombres editados y PCG confirmados). Después aplica los PCG oficiales.
-window.restoreUTOHCatalog = async function() {
-    if (!window.can(window.currentUser(), 'techTools')) {
-        customAlert('Sin permiso', 'Solo Ing. en Sistemas puede restaurar el catálogo.', 'warning');
-        return;
-    }
-    const ok = await window.customConfirm('Restaurar catálogo oficial', 'Se agregarán las sustancias y equipos oficiales que falten en el catálogo. Las existentes no se modifican: se conservan sus bajas y los PCG confirmados. ¿Continuar?', null, { danger: true, confirmText: 'Restaurar' });
-    if (!ok || !window.can(window.currentUser(), 'techTools')) return;
-    const subs = window.appState.substances;
-    const ids = new Set(subs.map(s => s && s.id));
-    const missing = (window.OFFICIAL_UTOH_SUBSTANCES || []).filter(s => !ids.has(s.id));
-    missing.forEach(s => subs.push(JSON.parse(JSON.stringify(s))));
-    window.applyOfficialPcg(subs);
-    window.logAudit(`Restauró el catálogo oficial UTOH (${missing.length} agregadas)`, 'Sistema', { kind: 'respaldo' });
-    window.savePersistedState();
-    window.renderAll();
-    closeImportDBModal();
-    showToast(missing.length ? `Catálogo oficial restaurado: ${missing.length} agregadas` : 'El catálogo ya tenía todas las sustancias oficiales');
-};
 
 // Revisa la forma de cada registro del archivo antes de tocar el estado. Devuelve un mensaje o null.
 window.validateDatabasePayload = function(data, opts) {
@@ -169,23 +149,6 @@ window.buildStateFromBackup = function(data) {
     return { state: prepareBackupState(st), version: 1 };
 };
 
-// Reemplaza el estado, guarda y deja constancia en la bitácora.
-window.applyBackupState = function(st, version) {
-    // Copia del estado actual por si el respaldo no era el correcto (nunca se toca utoh_state_v1)
-    try {
-        const prev = {};
-        window.PERSISTED_KEYS.forEach(k => { prev[k] = window.appState[k]; });
-        localStorage.setItem('utoh_state_v2_before_restore', JSON.stringify(prev));
-    } catch (e) { /* sin acceso a localStorage */ }
-    window.PERSISTED_KEYS.forEach(k => { window.appState[k] = st[k]; });
-    // Cargar un respaldo es un reemplazo explícito: ya se puede guardar aunque la migración automática haya fallado
-    window._migrationFailed = false;
-    window.logAudit(`Cargó un respaldo JSON (versión ${version === 2 ? 'actual' : 'anterior, migrado'})`, 'Sistema', { kind: 'respaldo' });
-    window.savePersistedState();
-    // Si la sesión ya no existe en el respaldo, se vuelve a la pantalla de inicio de sesión
-    if (!window.currentUser() && typeof window.logout === 'function') window.logout();
-    window.renderAll();
-};
 
 window.processRealDatabaseUpload = function() {
     if (!window.can(window.currentUser(), 'techTools')) {
@@ -223,9 +186,9 @@ window.processRealDatabaseUpload = function() {
             customAlert('Archivo no válido', built.error);
             return;
         }
-        customConfirm('Reemplazar datos', 'Los datos actuales serán reemplazados por los del respaldo. Se guardará una copia del estado actual en este navegador. ¿Continuar?', () => {
+        customConfirm('Reemplazar datos', 'Los datos actuales serán reemplazados por los del respaldo. Se guardará una copia del estado actual en este navegador. ¿Continuar?', async () => {
             if (!window.can(window.currentUser(), 'techTools')) return;
-            window.applyBackupState(built.state, built.version);
+            await window.applyBackupState(built.state, built.version);
             closeImportDBModal();
             fileInput.value = '';
             showToast('Respaldo cargado con éxito');
@@ -233,3 +196,10 @@ window.processRealDatabaseUpload = function() {
     };
     reader.readAsText(file);
 };
+
+// Acciones de index.html (modal de carga de respaldo).
+window.registrarAccionesSimples(['closeImportDBModal', 'restoreUTOHCatalog', 'processRealDatabaseUpload']);
+
+// Delegadores: la lógica vive en la capa de datos del modo elegido (js/datos/).
+window.restoreUTOHCatalog = (...a) => window.datos.restoreUTOHCatalog(...a);
+window.applyBackupState = (...a) => window.datos.applyBackupState(...a);

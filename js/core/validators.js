@@ -7,11 +7,6 @@ window.escapeHtml = function(value) {
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 };
 
-// Valor seguro para pasar como argumento de texto en un atributo onclick="fn(${jsArg(valor)})".
-window.jsArg = function(value) {
-    return window.escapeHtml(JSON.stringify(String(value === null || value === undefined ? '' : value)));
-};
-
 // Normaliza un RTN para compararlo: solo dígitos (se quitan espacios y guiones).
 window.normalizeRTN = function(rtn) {
     return String(rtn === null || rtn === undefined ? '' : rtn).replace(/[\s-]/g, '');

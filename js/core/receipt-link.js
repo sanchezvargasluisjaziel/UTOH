@@ -1,6 +1,6 @@
 /* Liga del QR del comprobante: codifica los datos en la URL de verificar.html y los decodifica allá.
    Mientras no haya backend, la liga solo transporta los datos: NO prueba que el comprobante sea real.
-   Con backend, el QR debe llevar solo el folio y verificar.html debe consultarlo en el servidor. */
+   Conectado a la API, el QR lleva solo el código corto (?c=) y verificar.html lo consulta y comprueba la firma. */
 
 window.FOLIO_PATTERN = /^UTOH-\d{4}-M[123]-\d{6}$/;
 window.MAX_RECEIPT_PARAM = 2000;
@@ -22,7 +22,7 @@ function fromBase64Url(str) {
 
 // Datos mínimos del comprobante con claves cortas (el QR es más chico y fácil de escanear).
 window.encodeReceiptPayload = function(imp) {
-    const co2 = String(imp.module) === '3' ? null : calcCO2(imp.qty, imp.type);
+    const co2 = String(imp.module) === '3' ? null : calcImpCO2(imp);
     const data = {
         f: imp.trackingNumber,
         e: imp.company,
@@ -78,6 +78,13 @@ window.buildVerifyUrl = function(imp) {
     const url = new URL('verificar.html', window.location.href);
     url.search = '';
     url.hash = '';
-    url.searchParams.set('d', encodeReceiptPayload(imp));
+    // Conectado a la API el QR lleva solo el código corto de la firma; verificar.html lo consulta y la comprueba.
+    if (typeof window.esModoApi === 'function' && window.esModoApi()) {
+        // Sin código corto no hay nada que consultar: no se genera QR (nunca un QR con datos sueltos).
+        if (!imp.resolution || !imp.resolution.short) return null;
+        url.searchParams.set('c', imp.resolution.short);
+    } else {
+        url.searchParams.set('d', encodeReceiptPayload(imp));
+    }
     return url.toString();
 };

@@ -12,6 +12,7 @@ const isPlainObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
 
 // Lee el estado guardado. Devuelve null si no existe, está dañado o no tiene la forma esperada.
 window.loadPersistedState = function() {
+    if (window.esModoApi && window.esModoApi()) return null; // en modo API no se lee nada del navegador
     try {
         const raw = localStorage.getItem(window.STORAGE_KEY);
         if (!raw) return null;
@@ -47,6 +48,7 @@ window.loadLegacyV1State = function() {
 // Guarda solo los datos (no la pestaña activa ni estado de la interfaz).
 // Si la migración de la v1 falló no se guarda nada: así la demo en memoria no queda encima de los datos anteriores.
 window.savePersistedState = function() {
+    if (window.esModoApi && window.esModoApi()) return false; // en modo API no se guarda nada en el navegador
     if (window._migrationFailed) return false;
     try {
         const out = {};
@@ -64,18 +66,9 @@ window.savePersistedState = function() {
     }
 };
 
-// Borra lo guardado y recarga con los datos de demostración.
-window.resetToDemoData = function() {
-    if (typeof window.can === 'function' && !window.can(window.currentUser(), 'techTools')) {
-        customAlert('Sin permiso', 'Solo Ing. en Sistemas puede restaurar los datos de demostración.', 'warning');
-        return;
-    }
-    customConfirm('Restaurar datos de demostración', 'Se perderán todos los datos actuales y se cargarán de nuevo los datos de ejemplo. ¿Continuar?', () => {
-        // Solo se borra la v2 (la v1 queda de respaldo); la marca evita volver a migrarla.
-        try {
-            localStorage.removeItem(window.STORAGE_KEY);
-            localStorage.setItem(window.DEMO_RESET_KEY, '1');
-        } catch (err) { /* sin acceso a localStorage */ }
-        location.reload();
-    }, { danger: true, confirmText: 'Restaurar' });
-};
+
+// Acción de index.html y de Herramientas.
+window.registrarAccionesSimples(['resetToDemoData']);
+
+// Delegadores: la lógica vive en la capa de datos del modo elegido (js/datos/).
+window.resetToDemoData = (...a) => window.datos.resetToDemoData(...a);
