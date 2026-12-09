@@ -663,3 +663,205 @@ test('bajas: deactivationBlocker avisa con los datos traducidos antes de pedir e
     const b = ctx.deactivationBlocker('quota', CUO);
     assert.ok(typeof b === 'string' && b.includes('Anule primero'), String(b));
 });
+
+// ---- consultas: historial, bitácora, exportar y herramientas ----
+const mov = (n, extra = {}) => ({ n, creadaEn: '2026-03-01T10:00:00Z', usuario: 'jefe', empresaId: EMP, empresaNombre: 'Empresa Uno', apartado: '1', tipo: 'cuota', accion: `Movimiento ${n}`, ...extra });
+
+// fetch que además guarda la URL completa (con cadena de consulta).
+function conUrls(rutasFalsas) {
+    const base = crearFetchFalso(rutasFalsas);
+    const urls = [];
+    const f = (entrada, init) => { urls.push(String(entrada)); return base(entrada, init); };
+    f.llamadas = base.llamadas;
+    f.urls = urls;
+    return f;
+}
+const JEFE_API = { id: 'u1', usuario: 'jefe', rol: 'jefe', empresaId: null };
+const ING_API = { id: 'u2', usuario: 'ing', rol: 'ing', empresaId: null };
+
+test('consultas: cargarHistorial pide la URL exacta con filtros y guarda lo traducido', async () => {
+    const fetch = conUrls({
+        [`GET ${A}/historial/empresas/${EMP}`]: {
+            estado: 200,
+            cuerpo: {
+                movimientos: [mov(5)], siguiente: null,
+                firmas: [{ folio: 'REG-1', tipo: 'Registro', decision: 'aprobada', creadaEn: '2026-03-01T10:00:00Z', codigoCorto: 'AB12-CD34', motivo: 'Cumple' }]
+            }
+        }
+    });
+    const ctx = loadApp(undefined, { modo: 'api', fetch });
+    ctx.appState.usuarioSesion = ctx.traduccion.usuarioSesion(JEFE_API);
+    const r = await ctx.datosApi.cargarHistorial(EMP, { kind: 'cuota', from: '2026-01-01', to: '2026-03-31' });
+    assert.strictEqual(r.ok, true);
+    assert.deepStrictEqual(fetch.urls, [`${A}/historial/empresas/${EMP}?tipo=cuota&desde=2026-01-01&hasta=2026-03-31&limite=200`]);
+    const h = ctx.appState.historial[EMP];
+    assert.strictEqual(h.movimientos[0].action, 'Movimiento 5');
+    assert.strictEqual(h.firmas[0].short, 'AB12-CD34');
+    assert.strictEqual(h.firmas[0].label, 'Registro');
+    // 'todos' y fechas vacías no se mandan
+    await ctx.datosApi.cargarHistorial(EMP, { kind: 'todos', from: '', to: '' });
+    assert.strictEqual(fetch.urls[1], `${A}/historial/empresas/${EMP}?limite=200`);
+});
+
+test('consultas: cargarBitacora con antesDe agrega la página siguiente y guarda el cursor', async () => {
+    const fetch = conUrls({
+        [`GET ${A}/bitacora`]: { estado: 200, cuerpo: { movimientos: [mov(99), mov(98)], siguiente: 98 } }
+    });
+    const ctx = loadApp(undefined, { modo: 'api', fetch });
+    ctx.appState.usuarioSesion = ctx.traduccion.usuarioSesion(JEFE_API);
+    ctx.appState.auditLogs = [ctx.traduccion.movimiento(mov(100))];
+    const r = await ctx.datosApi.cargarBitacora({ antesDe: 100 });
+    assert.strictEqual(r.ok, true);
+    assert.deepStrictEqual(fetch.urls, [`${A}/bitacora?antesDe=100&limite=200`]);
+    assert.deepStrictEqual(ctx.appState.auditLogs.map(a => a.id), ['n100', 'n99', 'n98']);
+    assert.strictEqual(ctx.appState.bitacoraSiguiente, 98);
+});
+
+test('consultas: un error al pedir más bitácora no toca lo cargado', async () => {
+    const fetch = conUrls({ [`GET ${A}/bitacora`]: { estado: 500, cuerpo: { error: 'Falla.', idPeticion: 'p1' } } });
+    const ctx = loadApp(undefined, { modo: 'api', fetch });
+    ctx.appState.auditLogs = [ctx.traduccion.movimiento(mov(100))];
+    const r = await ctx.datosApi.cargarBitacora({ antesDe: 100 });
+    assert.strictEqual(r.ok, false);
+    assert.strictEqual(ctx.appState.auditLogs.length, 1);
+});
+
+test('consultas: la vista de auditoría ofrece "Ver más" solo si hay cursor', () => {
+    const ctx = loadApp([...DEFAULT_FILES, 'js/core/reports.js', 'js/views/audit.js'], { modo: 'api', fetch: crearFetchFalso({}) });
+    ctx.appState.usuarioSesion = ctx.traduccion.usuarioSesion(JEFE_API);
+    ctx.appState.auditLogs = [ctx.traduccion.movimiento(mov(3))];
+    assert.ok(!ctx.renderAudit().includes('cargarMasBitacora'));
+    ctx.appState.bitacoraSiguiente = 3;
+    assert.ok(ctx.renderAudit().includes('cargarMasBitacora'));
+});
+
+const HTML_DESCARGA = '<!doctype html><html><body></body></html>';
+
+test('consultas: exportToExcel descarga el respaldo del servidor con el nombre de content-disposition y sin tocar XLSX', async () => {
+    const fetch = conUrls({
+        [`GET ${A}/exportar/respaldo`]: {
+            estado: 200, cuerpo: 'contenido',
+            encabezados: { 'content-type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'content-disposition': 'attachment; filename="respaldo-2026-03-01.xlsx"' }
+        }
+    });
+    const { window, document } = cargarConDom(HTML_DESCARGA, [...DEFAULT_FILES]);
+    window.fetch = fetch;
+    window.elegirDatos('api');
+    window.appState.usuarioSesion = window.traduccion.usuarioSesion(ING_API);
+    let tocoXlsx = false;
+    window.XLSX = new Proxy({}, { get() { tocoXlsx = true; return undefined; } });
+    const creados = [];
+    window.URL.createObjectURL = blob => { creados.push(blob); return 'blob:prueba'; };
+    window.URL.revokeObjectURL = () => {};
+    const clics = [];
+    window.HTMLAnchorElement.prototype.click = function() { clics.push({ href: this.href, download: this.download }); };
+    await window.exportToExcel();
+    assert.deepStrictEqual(fetch.urls, [`${A}/exportar/respaldo`]);
+    assert.strictEqual(creados.length, 1);
+    assert.deepStrictEqual(clics, [{ href: 'blob:prueba', download: 'respaldo-2026-03-01.xlsx' }]);
+    assert.strictEqual(tocoXlsx, false);
+    assert.strictEqual(document.querySelectorAll('a[download]').length, 0, 'el enlace temporal se retira');
+});
+
+test('consultas: exportToExcel muestra el error de la API y no descarga', async () => {
+    const fetch = conUrls({ [`GET ${A}/exportar/respaldo`]: { estado: 403, cuerpo: { error: 'No tienes permiso para esta acción.' } } });
+    const { window } = cargarConDom(HTML_DESCARGA, [...DEFAULT_FILES]);
+    window.fetch = fetch;
+    window.elegirDatos('api');
+    window.appState.usuarioSesion = window.traduccion.usuarioSesion(ING_API);
+    let creados = 0;
+    window.URL.createObjectURL = () => { creados++; return 'blob:x'; };
+    await window.exportToExcel();
+    assert.strictEqual(creados, 0);
+    assert.ok(JSON.stringify(window.__swalCalls).includes('No tienes permiso para esta acción.'));
+});
+
+test('consultas: verifySignatureChain en modo API devuelve los problemas aplanados y registros vacíos', async () => {
+    const fetch = conUrls({
+        [`POST ${A}/herramientas/cadenas/verificar`]: [
+            { estado: 200, cuerpo: { tablas: [{ tabla: 'bitacora', problemas: [] }, { tabla: 'resoluciones', problemas: [] }, { tabla: 'bajas', problemas: [] }] } },
+            { estado: 200, cuerpo: { tablas: [{ tabla: 'bitacora', problemas: [{ n: 7, id: 'x', problema: 'contenido' }] }, { tabla: 'resoluciones', problemas: [] }, { tabla: 'bajas', problemas: [] }] } }
+        ]
+    });
+    const ctx = loadApp(undefined, { modo: 'api', fetch });
+    ctx.appState.usuarioSesion = ctx.traduccion.usuarioSesion(ING_API);
+    const limpio = JSON.parse(JSON.stringify(await ctx.datosApi.verifySignatureChain()));
+    assert.strictEqual(limpio.ok, true);
+    assert.deepStrictEqual(limpio.problemas, []);
+    assert.deepStrictEqual(limpio.registros, []);
+    assert.deepStrictEqual(fetch.llamadas[0].cuerpo, {});
+    const roto = JSON.parse(JSON.stringify(await ctx.datosApi.verifySignatureChain()));
+    assert.strictEqual(roto.ok, false);
+    assert.deepStrictEqual(roto.problemas, [{ tabla: 'bitacora', n: 7, problema: 'contenido' }]);
+});
+
+test('consultas: renderTools en modo API oculta lo exclusivo de la demostración', () => {
+    const ctx = loadApp(undefined, { modo: 'api', fetch: crearFetchFalso({ [`GET ${A}/herramientas/usuarios`]: { estado: 200, cuerpo: [] } }), localStorage: { utoh_state_v1: '{}' } });
+    ctx.appState.usuarioSesion = ctx.traduccion.usuarioSesion(ING_API);
+    const html = ctx.renderTools();
+    assert.ok(!html.includes('Restaurar demostración'));
+    assert.ok(!html.includes('Cargar respaldo'));
+    assert.ok(!html.includes('Reintentar migración'));
+    assert.ok(html.includes('Exportar a Excel'));
+    assert.ok(html.includes('Verificar cadena de firmas'));
+    assert.ok(html.includes('Restablecer acceso'));
+});
+
+test('consultas: cargarUsuarios guarda la lista y la vista la muestra sin datos sensibles', async () => {
+    const fetch = conUrls({ [`GET ${A}/herramientas/usuarios`]: { estado: 200, cuerpo: [{ id: ID, usuario: 'ecogas.honduras', rol: 'empresa', empresaNombre: 'Ecogas <b>', activo: true }] } });
+    const ctx = loadApp(undefined, { modo: 'api', fetch });
+    ctx.appState.usuarioSesion = ctx.traduccion.usuarioSesion(ING_API);
+    const r = await ctx.datosApi.cargarUsuarios();
+    assert.strictEqual(r.ok, true);
+    const html = ctx.renderTools();
+    assert.ok(html.includes('ecogas.honduras'));
+    assert.ok(html.includes('Ecogas &lt;b&gt;'));
+    assert.ok(html.includes('restablecerContrasenaUI') && html.includes('restablecerTotpUI'));
+});
+
+test('consultas: restablecerContrasena muestra la temporal una vez y nunca la guarda en appState', async () => {
+    const fetch = conUrls({ [`POST ${A}/herramientas/usuarios/${ID}/restablecer-contrasena`]: { estado: 200, cuerpo: { temporal: 'Tmp-ABCDEFGH1234' } } });
+    const { window } = cargarConDom(HTML_DESCARGA, [...DEFAULT_FILES]);
+    window.fetch = fetch;
+    window.elegirDatos('api');
+    window.appState.usuarioSesion = window.traduccion.usuarioSesion(ING_API);
+    const r = await window.datosApi.restablecerContrasena(ID);
+    assert.strictEqual(r.ok, true);
+    assert.deepStrictEqual(fetch.llamadas[0].cuerpo, {});
+    const aviso = window.__swalCalls.map(c => c.args[0]).find(a => a && a.html);
+    assert.ok(aviso, 'se muestra un aviso con la temporal');
+    assert.ok(aviso.html.textContent.includes('Tmp-ABCDEFGH1234'));
+    assert.ok(!JSON.stringify(window.appState).includes('Tmp-ABCDEFGH1234'));
+    assert.ok(!JSON.stringify(r).includes('Tmp-ABCDEFGH1234'));
+});
+
+test('consultas: restablecerTotp envía el cuerpo vacío y devuelve el error de la API', async () => {
+    const fetch = conUrls({
+        [`POST ${A}/herramientas/usuarios/${ID}/restablecer-totp`]: [{ estado: 200, cuerpo: { ok: true } }, { estado: 403, cuerpo: { error: 'No tienes permiso para esta acción.' } }]
+    });
+    const ctx = loadApp(undefined, { modo: 'api', fetch });
+    ctx.appState.usuarioSesion = ctx.traduccion.usuarioSesion(ING_API);
+    assert.strictEqual((await ctx.datosApi.restablecerTotp(ID)).ok, true);
+    assert.deepStrictEqual(fetch.llamadas[0].cuerpo, {});
+    const mal = await ctx.datosApi.restablecerTotp(ID);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(mal)), { ok: false, error: 'No tienes permiso para esta acción.' });
+});
+
+test('consultas: renderHistory en modo API pide el historial al abrir y lo muestra', async () => {
+    const fetch = conUrls({ [`GET ${A}/historial/empresas/${EMP}`]: { estado: 200, cuerpo: { movimientos: [mov(5, { accion: 'Cuota <i>' })], siguiente: null, firmas: [] } } });
+    const ctx = loadApp(undefined, { modo: 'api', fetch });
+    ctx.appState.usuarioSesion = ctx.traduccion.usuarioSesion(JEFE_API);
+    ctx.appState.companies = [ctx.traduccion.empresa(empresaApi())];
+    let redibujos = 0;
+    ctx.renderAll = () => { redibujos++; };
+    ctx.appState.historyCompanyId = EMP;
+    const antes = ctx.renderHistory();
+    assert.ok(antes.includes('Cargando'));
+    await new Promise(r => setTimeout(r, 20));
+    assert.strictEqual(fetch.urls.length, 1);
+    assert.ok(redibujos >= 1);
+    const html = ctx.renderHistory();
+    assert.ok(html.includes('Cuota &lt;i&gt;'));
+    // Sin cambio de filtros no se vuelve a pedir
+    assert.strictEqual(fetch.urls.length, 1);
+});

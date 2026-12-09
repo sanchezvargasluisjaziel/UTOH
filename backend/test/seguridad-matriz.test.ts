@@ -86,6 +86,7 @@ const ESPERADAS: Record<string, Esperada> = {
   'GET /bitacora': { cap: '"viewAudit"', pasan: PERSONAL, peticion: () => ({ url: '/bitacora' }) },
   'GET /exportar/:tipo': { cap: '"export"', pasan: PERSONAL, peticion: () => ({ url: '/exportar/empresas' }) },
   'POST /herramientas/cadenas/verificar': { cap: '"techTools"', pasan: ['ing'], peticion: () => ({ url: '/herramientas/cadenas/verificar', cuerpo: {} }) },
+  'GET /herramientas/usuarios': { cap: '"sesion"', pasan: ['jefe', 'ing'], peticion: () => ({ url: '/herramientas/usuarios' }) },
   'POST /herramientas/usuarios/:id/restablecer-contrasena': { cap: '"sesion"', pasan: ['jefe', 'ing'], peticion: () => ({ url: `/herramientas/usuarios/${id()}/restablecer-contrasena`, cuerpo: {} }) },
   'POST /herramientas/usuarios/:id/restablecer-totp': { cap: '"sesion"', pasan: ['jefe', 'ing'], peticion: () => ({ url: `/herramientas/usuarios/${id()}/restablecer-totp`, cuerpo: {} }) },
 };

@@ -388,3 +388,54 @@ describe('POST /herramientas/cadenas/verificar', () => {
     expect(r.json<{ tablas: { problemas: unknown[] }[] }>().tablas[0]!.problemas).toEqual([]);
   });
 });
+
+describe('GET /herramientas/usuarios', () => {
+  interface Fila { id: string; usuario: string; rol: string; empresaNombre: string | null; activo: boolean }
+  const listar = async (token: string) => env.get('/herramientas/usuarios', token);
+
+  it('ing: incluye empresas y admins; no incluye al jefe, a otro ing ni a sí mismo', async () => {
+    const ing = await nuevo('ing');
+    const otroIng = await nuevo('ing');
+    const jefe = await nuevo('jefe');
+    const admin = await nuevo('admin2');
+    const emp = await nuevo('empresa');
+    const r = await listar(ing.token);
+    expect(r.statusCode).toBe(200);
+    const filas = r.json<Fila[]>();
+    const ids = filas.map((f) => f.id);
+    expect(ids).toContain(admin.u.id);
+    expect(ids).toContain(emp.u.id);
+    expect(ids).not.toContain(jefe.u.id);
+    expect(ids).not.toContain(otroIng.u.id);
+    expect(ids).not.toContain(ing.u.id);
+    const fe = filas.find((f) => f.id === emp.u.id)!;
+    expect(fe.empresaNombre).toEqual(expect.any(String));
+    expect(fe.activo).toBe(true);
+    expect(filas.find((f) => f.id === admin.u.id)!.empresaNombre).toBeNull();
+  });
+
+  it('jefe: incluye ing y admins; no incluye jefes ni empresas', async () => {
+    const jefe = await nuevo('jefe');
+    const otroJefe = await nuevo('jefe');
+    const ing = await nuevo('ing');
+    const admin = await nuevo('admin1');
+    const emp = await nuevo('empresa');
+    const ids = (await listar(jefe.token)).json<Fila[]>().map((f) => f.id);
+    expect(ids).toContain(ing.u.id);
+    expect(ids).toContain(admin.u.id);
+    expect(ids).not.toContain(otroJefe.u.id);
+    expect(ids).not.toContain(jefe.u.id);
+    expect(ids).not.toContain(emp.u.id);
+  });
+
+  it('admin y empresa reciben 403, y ninguna fila trae hashes ni secretos', async () => {
+    for (const rol of ['admin1', 'empresa'] as const) {
+      const r = await listar((await nuevo(rol)).token);
+      expect(r.statusCode).toBe(403);
+      expect(r.json()).toEqual({ error: NO_PERMISO });
+    }
+    const r = await listar((await nuevo('ing')).token);
+    expect(r.body).not.toMatch(/hash_contrasena|secreto_cifrado|\$argon2/);
+    for (const f of r.json<Record<string, unknown>[]>()) expect(Object.keys(f).sort()).toEqual(['activo', 'empresaNombre', 'id', 'rol', 'usuario']);
+  });
+});

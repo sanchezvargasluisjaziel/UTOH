@@ -3,8 +3,8 @@ import type { Transaction } from 'kysely';
 import { cerrarSesionesConReintento, type Sesion } from '../../auth/sesiones.js';
 import type { BD } from '../../db/tipos.js';
 import { ruta } from '../../http/ruta.js';
-import { cuerpoRestablecer, paramsUsuario, respuestaOk, respuestaTemporal, respuestaVerificacion } from './esquemas.js';
-import { restablecerContrasena, objetivoPermitido, restablecerTotp, verificarCadenas, type Actor } from './servicio.js';
+import { cuerpoRestablecer, paramsUsuario, respuestaOk, respuestaTemporal, respuestaUsuarios, respuestaVerificacion } from './esquemas.js';
+import { listarUsuariosRestablecibles, restablecerContrasena, objetivoPermitido, restablecerTotp, verificarCadenas, type Actor } from './servicio.js';
 
 export function registrarRutasHerramientas(app: FastifyInstance): void {
   const { redis } = app.deps;
@@ -18,6 +18,15 @@ export function registrarRutasHerramientas(app: FastifyInstance): void {
     apartado: () => null,
     respuesta: respuestaVerificacion,
     manejar: (_req, trx) => verificarCadenas(trx as Transaction<BD>),
+  });
+
+  // Quién puede restablecer el actor; la matriz la aplica el servicio (403 a quien no es ing ni jefe).
+  ruta(app, {
+    metodo: 'GET',
+    url: '/herramientas/usuarios',
+    capacidad: 'sesion',
+    respuesta: respuestaUsuarios,
+    manejar: (req, trx) => listarUsuariosRestablecibles(trx as Transaction<BD>, actor(req.sesion as Sesion)),
   });
 
   // Ya confirmada la base: se cierran las sesiones del usuario. Para la contraseña, la huella ya

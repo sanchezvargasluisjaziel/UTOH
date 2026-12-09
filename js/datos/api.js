@@ -43,9 +43,10 @@
             const usuario = window.appState.usuarioSesion;
             if (!usuario || !window.can(usuario, 'viewAudit')) return { ok: true, datos: null };
             const r = await window.clienteApi.pedir('GET', '/bitacora', undefined, { consulta: { limite: 200 } });
-            return r.ok ? { ok: true, datos: ((r.datos && r.datos.movimientos) || []).map(T().movimiento) } : r;
+            return r.ok ? { ok: true, datos: ((r.datos && r.datos.movimientos) || []).map(T().movimiento), siguiente: sinNulo(r.datos && r.datos.siguiente) } : r;
         }
     };
+    const sinNulo = v => (v === undefined ? null : v);
 
     const CLAVE_ESTADO = { empresas: 'companies', sustancias: 'substances', anios: 'fiscalYears', cuotas: 'quotas', importaciones: 'imports', solicitudes: 'registrationRequests', bitacora: 'auditLogs' };
 
@@ -58,6 +59,10 @@
         ['companies', 'substances', 'fiscalYears', 'quotas', 'imports', 'auditLogs', 'registrationRequests', 'users'].forEach(k => { s[k] = []; });
         s.counters = {};
         s.signatureChain = { last: null, count: 0 };
+        s.historial = {};
+        s.bitacoraSiguiente = null;
+        s.usuariosHerramientas = null;
+        s.usuariosHerramientasError = null;
         s.usuarioSesion = null;
         pendiente = null;
     }
@@ -72,12 +77,18 @@
         if (fallo) return { ok: false, estado: fallo.estado, error: fallo.error };
         const por = {};
         // Una llamada más vieja no pisa lo que ya aplicó una más nueva de la misma colección.
-        pedir.forEach((c, i) => { if (generacion[c] === mias[c]) por[c] = resultados[i].datos; });
+        const cursores = {};
+        pedir.forEach((c, i) => { if (generacion[c] === mias[c]) { por[c] = resultados[i].datos; cursores[c] = resultados[i].siguiente; } });
         const s = window.appState;
         const previas = new Map((s.companies || []).map(e => [e.id, e.assignments]));
         Object.keys(CLAVE_ESTADO).forEach(c => {
             if (por[c] !== undefined && por[c] !== null) s[CLAVE_ESTADO[c]] = por[c];
         });
+        if (por.bitacora !== undefined && por.bitacora !== null) {
+            s.bitacoraSiguiente = sinNulo(cursores.bitacora);
+            // Lo que había del historial por empresa quedó viejo.
+            s.historial = {};
+        }
         if (por.empresas) {
             if (por.asignaciones) {
                 s.companies = T().asignar(por.empresas, por.asignaciones);
@@ -447,13 +458,168 @@
     const deactivateEntity = (kind, id, reason) => cambiarEstadoBaja('/bajas', kind, id, reason);
     const reactivateEntity = (kind, id, reason) => cambiarEstadoBaja('/reactivaciones', kind, id, reason);
 
+    // ---- Historial, bitácora, exportación y herramientas ----
+    const LIMITE_PAGINA = 200;
+
+    // Identifica los filtros con los que se pidió el historial (la vista compara contra esto).
+    const claveHistorial = f => JSON.stringify([(f && f.kind) || 'todos', (f && f.from) || '', (f && f.to) || '']);
+
+    function firmaHistorial(f) {
+        return { folio: f.folio || '', label: f.tipo, decision: f.decision, at: f.creadaEn, short: f.codigoCorto, reason: f.motivo };
+    }
+
+    async function cargarHistorial(companyId, filtros) {
+        const f = filtros || {};
+        const clave = claveHistorial(f);
+        const consulta = {};
+        if (f.kind && f.kind !== 'todos') consulta.tipo = f.kind;
+        if (f.from) consulta.desde = f.from;
+        if (f.to) consulta.hasta = f.to;
+        consulta.limite = LIMITE_PAGINA;
+        const llave = 'historial:' + companyId;
+        const mia = generacion[llave] = (generacion[llave] || 0) + 1;
+        const r = await window.clienteApi.pedir('GET', `/historial/empresas/${encodeURIComponent(companyId)}`, undefined, { consulta });
+        // Una respuesta más vieja no pisa a una más nueva; con la sesión terminada ya no hay dónde guardar.
+        if (generacion[llave] !== mia || r.estado === 401) return r.ok ? { ok: true } : { ok: false, estado: r.estado, error: r.error };
+        const s = window.appState;
+        if (!s.historial) s.historial = {};
+        if (!r.ok) {
+            s.historial[companyId] = { clave, movimientos: [], firmas: [], error: r.error };
+            return { ok: false, estado: r.estado, error: r.error };
+        }
+        const d = r.datos || {};
+        s.historial[companyId] = { clave, movimientos: (d.movimientos || []).map(T().movimiento), firmas: (d.firmas || []).map(firmaHistorial), error: null };
+        return { ok: true };
+    }
+
+    // Una página de la bitácora. Con antesDe se agrega a lo ya cargado; sin él reemplaza lo cargado.
+    async function cargarBitacora(filtros) {
+        const f = filtros || {};
+        const consulta = { tipo: f.tipo, desde: f.desde, hasta: f.hasta, apartado: f.apartado, antesDe: f.antesDe, limite: LIMITE_PAGINA };
+        const r = await window.clienteApi.pedir('GET', '/bitacora', undefined, { consulta });
+        if (!r.ok) return { ok: false, estado: r.estado, error: r.error };
+        const s = window.appState;
+        const nuevos = ((r.datos && r.datos.movimientos) || []).map(T().movimiento);
+        if (f.antesDe !== undefined && f.antesDe !== null) {
+            const ya = new Set((s.auditLogs || []).map(a => a.id));
+            s.auditLogs = (s.auditLogs || []).concat(nuevos.filter(a => !ya.has(a.id)));
+        } else {
+            s.auditLogs = nuevos;
+        }
+        s.bitacoraSiguiente = sinNulo(r.datos && r.datos.siguiente);
+        return { ok: true };
+    }
+
+    // Descarga el archivo con un enlace temporal (la CSP no permite abrir data: ni window.open).
+    function descargarBlob(blob, nombre) {
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = nombre;
+        a.className = 'hidden';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+    }
+
+    // El libro lo arma el servidor; en modo API no se llama a XLSX.
+    async function exportToExcel() {
+        if (!window.can(window.currentUser(), 'export')) return;
+        const r = await window.clienteApi.pedirArchivo('/exportar/respaldo');
+        if (!r.ok) {
+            window.customAlert('No se pudo exportar', r.error, 'error');
+            return;
+        }
+        descargarBlob(r.blob, r.nombre);
+        if (typeof window.showToast === 'function') window.showToast('Respaldo descargado');
+    }
+
+    // La API devuelve { tablas: [{ tabla, problemas }] }; aquí se aplana. registros va vacío (no hay firmas en el cliente).
+    async function verifySignatureChain() {
+        const r = await window.clienteApi.pedir('POST', '/herramientas/cadenas/verificar', {});
+        if (!r.ok) return { ok: false, error: r.error, tablas: [], problemas: [], registros: [] };
+        const tablas = (r.datos && r.datos.tablas) || [];
+        const problemas = [];
+        tablas.forEach(t => (t.problemas || []).forEach(p => problemas.push({ tabla: t.tabla, n: p.n, problema: p.problema })));
+        return { ok: problemas.length === 0, tablas, problemas, registros: [] };
+    }
+
+    async function cargarUsuarios() {
+        const r = await window.clienteApi.pedir('GET', '/herramientas/usuarios');
+        const s = window.appState;
+        if (!r.ok) {
+            if (r.estado !== 401) s.usuariosHerramientasError = r.error;
+            return { ok: false, estado: r.estado, error: r.error };
+        }
+        s.usuariosHerramientasError = null;
+        s.usuariosHerramientas = Array.isArray(r.datos) ? r.datos : [];
+        return { ok: true };
+    }
+
+    function copiarTexto(texto, aviso) {
+        const listo = () => { if (typeof window.showToast === 'function') window.showToast(aviso); };
+        const alterno = () => { if (typeof window.copyTextFallback === 'function') window.copyTextFallback(texto, listo); };
+        if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(String(texto)).then(listo, alterno);
+        else alterno();
+    }
+
+    // La contraseña temporal solo vive en esta función y en el aviso: no se guarda en appState.
+    async function mostrarTemporal(usuario, temporal) {
+        if (!window.Swal) {
+            window.alert(`Contraseña temporal de ${usuario}: ${temporal}\n\nSe muestra una sola vez.`);
+            return;
+        }
+        const caja = document.createElement('div');
+        const texto = document.createElement('p');
+        texto.className = 'text-sm text-gray-600 mb-3';
+        texto.textContent = `Contraseña temporal de ${usuario}. Se muestra una sola vez; la persona deberá cambiarla al entrar.`;
+        const codigo = document.createElement('code');
+        codigo.className = 'block p-3 rounded-lg bg-gray-100 font-mono text-base font-bold break-all';
+        codigo.textContent = temporal;
+        caja.appendChild(texto);
+        caja.appendChild(codigo);
+        await window.Swal.fire({
+            titleText: 'Contraseña restablecida',
+            html: caja,
+            icon: 'success',
+            showCancelButton: true,
+            confirmButtonText: 'Copiar contraseña',
+            cancelButtonText: 'Cerrar',
+            allowOutsideClick: false,
+            preConfirm: () => { copiarTexto(temporal, 'Contraseña copiada'); return false; }
+        });
+    }
+
+    async function restablecerContrasena(userId) {
+        return window.clienteApi.unaVez('restablecer:' + userId, async () => {
+            const r = await window.clienteApi.pedir('POST', `/herramientas/usuarios/${encodeURIComponent(userId)}/restablecer-contrasena`, {});
+            if (!r.ok) return { ok: false, error: r.error };
+            const fila = (window.appState.usuariosHerramientas || []).find(u => u.id === userId);
+            await recargar(['bitacora']);
+            await mostrarTemporal(fila ? fila.usuario : 'la persona usuaria', String(r.datos && r.datos.temporal));
+            return { ok: true };
+        });
+    }
+
+    async function restablecerTotp(userId) {
+        return window.clienteApi.unaVez('restablecer:' + userId, async () => {
+            const r = await window.clienteApi.pedir('POST', `/herramientas/usuarios/${encodeURIComponent(userId)}/restablecer-totp`, {});
+            if (!r.ok) return { ok: false, error: r.error };
+            await recargar(['bitacora']);
+            return { ok: true };
+        });
+    }
+
     window.datosApi = {
         iniciar, cargarTodo, recargar, vaciar, COLECCIONES_POR_OPERACION,
         login, enviarCodigoTotp, inscribirTotp, activarTotp, cambiarContrasena, logout, estadoPendiente,
         submitRegistration, requestAdditionalModule, cancelRegistrationRequest, resolveRegistration, expireRegistrationRequests,
         submitImportRequest, cancelImportRequest, resolveImportRequest, annulImport,
         saveQuotaToDB, editQuota, saveAssignmentToDB, addSubstance, editSubstance, addFiscalYear, editFiscalYear,
-        updateCompany, deactivateEntity, reactivateEntity
+        updateCompany, deactivateEntity, reactivateEntity,
+        cargarHistorial, claveHistorial, cargarBitacora, exportToExcel, verifySignatureChain,
+        cargarUsuarios, restablecerContrasena, restablecerTotp
     };
 
     // Por omisión solo borra los datos; js/views/sesion.js la reemplaza con la pantalla de entrar y el aviso.

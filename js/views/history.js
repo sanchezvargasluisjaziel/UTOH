@@ -39,6 +39,38 @@ window.companySignedRecords = function(companyId) {
     return out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
 };
 
+const enModoApi = () => typeof window.esModoApi === 'function' && window.esModoApi();
+
+// Tipos que acepta el filtro de la API (la demo usa HISTORY_KINDS).
+const HISTORY_KINDS_API = ['registro', 'solicitud', 'resolucion', 'cancelacion', 'vencimiento', 'baja', 'reactivacion', 'cuota', 'asignacion', 'edicion', 'sesion', 'seguridad', 'general'];
+function historyKindLabel(k) { return HISTORY_KINDS[k] || (k === 'seguridad' ? 'Seguridad' : k); }
+
+// Cargas en curso (empresa + filtros) para no repetir la petición mientras se dibuja.
+const historyPendientes = new Set();
+
+// Movimientos y firmas de la empresa según el modo. En modo API salen de appState.historial; si no están
+// al día con los filtros actuales se piden y se vuelve a dibujar al llegar.
+function historyDatos(companyId) {
+    const f = window.historyFilters;
+    if (!enModoApi()) {
+        return { logs: window.companyHistory(companyId, { kind: f.kind, from: f.from, to: f.to }), recs: window.companySignedRecords(companyId), cargando: false, error: null };
+    }
+    const clave = window.datosApi.claveHistorial(f);
+    const h = (window.appState.historial || {})[companyId];
+    if (h && h.clave === clave) return { logs: h.movimientos, recs: h.firmas, cargando: false, error: h.error };
+    const llave = companyId + '|' + clave;
+    if (!historyPendientes.has(llave)) {
+        historyPendientes.add(llave);
+        window.datos.cargarHistorial(companyId, { kind: f.kind, from: f.from, to: f.to })
+            .catch(() => ({ ok: false }))
+            .then(() => {
+                historyPendientes.delete(llave);
+                if (typeof window.renderAll === 'function') window.renderAll();
+            });
+    }
+    return { logs: h ? h.movimientos : [], recs: h ? h.firmas : [], cargando: true, error: null };
+}
+
 // Empresa cuyo historial se muestra: la propia si es empresa; si no, la elegida.
 window.historyTargetId = function() {
     const user = window.currentUser();
@@ -57,6 +89,7 @@ window.setHistoryCompany = function(id) {
 };
 window.openCompanyHistory = function(id) {
     window.appState.historyCompanyId = id;
+    if (enModoApi() && window.appState.historial) delete window.appState.historial[id];
     window.historyFilters = { kind: 'todos', from: '', to: '' };
     if (typeof window.switchTab === 'function') window.switchTab('history'); else window.renderAll();
 };
@@ -68,8 +101,8 @@ function historyFormatDecision(d) {
 // Fecha de una firma en hora local (dd/mm/aaaa hh:mm)
 function historyStamp(at) { return at ? window.formatDateTimeMX(at) : ''; }
 
-function historyFirmasHtml(companyId) {
-    const recs = window.companySignedRecords(companyId);
+function historyFirmasHtml(companyId, recs) {
+    if (!recs) recs = window.companySignedRecords(companyId);
     return `
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden mt-6">
             <div class="px-5 py-3 border-b border-gray-100 bg-gray-50 text-sm font-bold text-gray-800">Firmas</div>
@@ -106,13 +139,15 @@ window.renderHistory = function(companyId) {
     if (!company) return html + `<div class="bg-white p-8 rounded-xl border text-center text-gray-500">${isCompany ? 'No se encontró tu empresa.' : 'Elija una empresa para ver su historial.'}</div>`;
 
     const f = window.historyFilters;
-    const logs = window.companyHistory(company.id, { kind: f.kind, from: f.from, to: f.to });
+    const datos = historyDatos(company.id);
+    const logs = datos.logs;
+    const kinds = enModoApi() ? HISTORY_KINDS_API : Object.keys(HISTORY_KINDS);
     html += `
         <div class="mb-4 flex flex-wrap items-end gap-3 bg-white border border-gray-200 rounded-xl p-3.5 shadow-sm">
             <div><label class="block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">Tipo</label>
                 <select data-al-cambiar="setHistoryFilter" data-campo="kind" class="p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white">
                     <option value="todos" ${f.kind === 'todos' ? 'selected' : ''}>Todos</option>
-                    ${Object.keys(HISTORY_KINDS).map(k => `<option value="${k}" ${f.kind === k ? 'selected' : ''}>${HISTORY_KINDS[k]}</option>`).join('')}
+                    ${kinds.map(k => `<option value="${k}" ${f.kind === k ? 'selected' : ''}>${historyKindLabel(k)}</option>`).join('')}
                 </select></div>
             <div><label class="block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">Desde</label>
                 <input type="date" value="${escapeHtml(f.from)}" data-al-cambiar="setHistoryFilter" data-campo="from" class="p-2 border border-gray-300 rounded-lg text-xs bg-white"></div>
@@ -122,20 +157,21 @@ window.renderHistory = function(companyId) {
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
             <div class="px-5 py-3 border-b border-gray-100 bg-gray-50 text-sm font-bold text-gray-800">${escapeHtml(company.name)}
-                <span class="ml-2 text-xs font-semibold text-gray-500">${logs.length} movimiento(s)</span></div>
+                <span class="ml-2 text-xs font-semibold text-gray-500">${datos.cargando ? 'Cargando…' : `${logs.length} movimiento(s)`}</span></div>
+            ${datos.error ? `<div class="px-5 py-2 text-xs font-semibold text-red-600">${escapeHtml(datos.error)}</div>` : ''}
             <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
                 <thead><tr class="bg-gray-50 border-b text-xs uppercase text-gray-500">
                     <th class="p-3.5">Fecha / Hora</th><th class="p-3.5">Usuario</th><th class="p-3.5">Apartado</th><th class="p-3.5">Tipo</th><th class="p-3.5">Movimiento</th></tr></thead>
                 <tbody class="divide-y text-sm">
-                ${logs.length === 0 ? '<tr><td colspan="5" class="p-8 text-center text-gray-400">Sin movimientos con estos filtros.</td></tr>' : logs.map(a => `
+                ${logs.length === 0 ? `<tr><td colspan="5" class="p-8 text-center text-gray-400">${datos.cargando ? 'Cargando…' : 'Sin movimientos con estos filtros.'}</td></tr>` : logs.map(a => `
                     <tr><td class="p-3.5 font-mono text-xs text-gray-500 whitespace-nowrap">${escapeHtml(a.timestamp)}</td>
                     <td class="p-3.5 font-bold text-indigo-700 whitespace-nowrap">${escapeHtml(a.user)}</td>
                     <td class="p-3.5 text-xs font-semibold">${escapeHtml(a.module)}</td>
-                    <td class="p-3.5 text-xs">${escapeHtml(HISTORY_KINDS[a.kind || 'general'] || a.kind)}</td>
+                    <td class="p-3.5 text-xs">${escapeHtml(historyKindLabel(a.kind || 'general'))}</td>
                     <td class="p-3.5 text-xs text-gray-700">${escapeHtml(a.action)}</td></tr>`).join('')}
                 </tbody></table></div>
         </div>
-        ${historyFirmasHtml(company.id)}`;
+        ${historyFirmasHtml(company.id, datos.recs)}`;
     return html;
 };
 
@@ -145,9 +181,7 @@ window.printHistory = function() {
     const company = (window.appState.companies || []).find(c => c.id === id);
     const container = document.getElementById('printable-report');
     if (!company || !container) { window.print(); return; }
-    const f = window.historyFilters;
-    const logs = window.companyHistory(id, { kind: f.kind, from: f.from, to: f.to });
-    const recs = window.companySignedRecords(id);
+    const { logs, recs } = historyDatos(id);
     const TH = 'class="rpt-th"';
     const TD = 'class="rpt-td rpt-td-compacto"';
     const header = typeof window.reportHeaderHtml === 'function'

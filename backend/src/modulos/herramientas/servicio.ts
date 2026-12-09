@@ -78,3 +78,23 @@ export async function restablecerTotp(trx: Transaction<BD>, actor: Actor, id: st
   await bitacora(trx, actor, 'seguridad', objetivo.empresa_id, null, `Restableció el segundo factor de ${objetivo.usuario}`, detalleDe(objetivo), idPeticion);
   return { usuarioId: objetivo.id };
 }
+
+export interface UsuarioRestablecible {
+  id: string;
+  usuario: string;
+  rol: RolUsuario;
+  empresaNombre: string | null;
+  activo: boolean;
+}
+
+/** Usuarios que el actor puede restablecer (misma matriz que objetivoPermitido). Sin hashes ni secretos. */
+export async function listarUsuariosRestablecibles(trx: Transaction<BD>, actor: Actor): Promise<UsuarioRestablecible[]> {
+  const permitidos = PUEDE_RESTABLECER.get(actor.rol);
+  if (permitidos === undefined) throw new ErrorNegocio(MENSAJE_SIN_PERMISO, 403);
+  const { rows } = await sql<{ id: string; usuario: string; rol: RolUsuario; empresa_nombre: string | null; activo: boolean }>`
+    select u.id, u.usuario::text as usuario, u.rol, e.nombre as empresa_nombre, u.activo
+    from utoh.usuarios u left join utoh.empresas e on e.id = u.empresa_id
+    where u.rol = any(${sql.val([...permitidos])}::text[]) and u.id <> ${actor.usuarioId}::uuid
+    order by u.rol, u.usuario`.execute(trx);
+  return rows.map((f) => ({ id: f.id, usuario: f.usuario, rol: f.rol, empresaNombre: f.empresa_nombre, activo: f.activo }));
+}
