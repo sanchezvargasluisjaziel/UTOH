@@ -44,22 +44,51 @@ test('detectarModo: { modo: "demo" } es demo', async () => {
     assert.strictEqual(await ctx.detectarModo(f), 'demo');
 });
 
-test('detectarModo: error de red es demo', async () => {
+test('detectarModo: 2xx con JSON que no es la configuración es demo', async () => {
     const ctx = loadApp();
-    const f = crearFetchFalso({ [CONFIG]: { red: true } });
+    const f = crearFetchFalso({ [CONFIG]: { estado: 200, cuerpo: '{"hola":1', encabezados: { 'content-type': 'application/json' } } });
     assert.strictEqual(await ctx.detectarModo(f), 'demo');
 });
 
-test('detectarModo: sin fetch (file://) es demo', async () => {
+test('detectarModo: página abierta desde file: es demo sin llamar a fetch', async () => {
+    const ctx = loadApp();
+    ctx.location = { protocol: 'file:' };
+    const f = crearFetchFalso({ [CONFIG]: { red: true } });
+    assert.strictEqual(await ctx.detectarModo(f), 'demo');
+    assert.strictEqual(f.llamadas.length, 0);
+});
+
+test('detectarModo: sin fetch (navegador muy viejo) es demo', async () => {
     const ctx = loadApp();
     assert.strictEqual(await ctx.detectarModo(undefined), 'demo');
 });
 
-test('detectarModo: una respuesta que nunca llega es demo en menos de 3500 ms', async () => {
+test('detectarModo: error de red en http(s) es sin-conexion', async () => {
+    const ctx = loadApp();
+    ctx.location = { protocol: 'https:' };
+    const f = crearFetchFalso({ [CONFIG]: { red: true } });
+    assert.strictEqual(await ctx.detectarModo(f), 'sin-conexion');
+});
+
+for (const estado of [500, 502, 503, 429, 401, 403]) {
+    test(`detectarModo: ${estado} es sin-conexion`, async () => {
+        const ctx = loadApp();
+        const f = crearFetchFalso({ [CONFIG]: { estado, cuerpo: { error: 'x' } } });
+        assert.strictEqual(await ctx.detectarModo(f), 'sin-conexion');
+    });
+}
+
+test('detectarModo: 503 con HTML del balanceador es sin-conexion', async () => {
+    const ctx = loadApp();
+    const f = crearFetchFalso({ [CONFIG]: { estado: 503, cuerpo: '<html>503</html>' } });
+    assert.strictEqual(await ctx.detectarModo(f), 'sin-conexion');
+});
+
+test('detectarModo: una respuesta que nunca llega es sin-conexion en menos de 3500 ms', async () => {
     const ctx = loadApp();
     const inicio = Date.now();
     const modo = await ctx.detectarModo(() => new Promise(() => {}));
-    assert.strictEqual(modo, 'demo');
+    assert.strictEqual(modo, 'sin-conexion');
     assert.ok(Date.now() - inicio < 3500, 'tardó demasiado');
 });
 
@@ -293,7 +322,61 @@ test('arranque de index.html sin API: elige demo, hidrata y dibuja el acceso', a
         assert.strictEqual(window.datos, window.datosDemo);
         assert.ok(window.appState.users.length > 0);
         assert.strictEqual(document.getElementById('auth-screen').classList.contains('hidden'), false);
+        assert.strictEqual(document.getElementById('demo-band').classList.contains('hidden'), false);
         assert.deepStrictEqual(f.llamadas.map(l => `${l.metodo} ${l.url}`), [CONFIG]);
+    } finally {
+        window.close();
+    }
+});
+
+test('index.html: la banda de demostración empieza oculta (sin destello en el origen de la API)', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const m = /<div id="demo-band" class="([^"]*)"/.exec(html);
+    assert.ok(m, 'no se encontró la banda');
+    assert.ok(m[1].split(/\s+/).includes('hidden'));
+});
+
+async function esperar(cond) {
+    for (let i = 0; i < 100 && !cond(); i++) await new Promise(r => setTimeout(r, 10));
+}
+
+test('arranque con la API caída: aviso de conexión con Reintentar, sin demo ni almacenamiento', async () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const { window, document } = cargarConDom(html, scriptsDe(html));
+    try {
+        let estado = 503;
+        const f = crearFetchFalso({ [CONFIG]: () => (estado === 404 ? { estado: 404, cuerpo: '<html>404</html>' } : { estado, cuerpo: { error: 'x' } }) });
+        window.fetch = f;
+        await esperar(() => document.querySelector('[data-accion="reintentarConexion"]'));
+        const auth = document.getElementById('auth-screen');
+        assert.ok(auth.textContent.includes(window.clienteApi.MENSAJE_RED));
+        const boton = document.querySelector('[data-accion="reintentarConexion"]');
+        assert.ok(boton, 'falta el botón Reintentar');
+        assert.strictEqual(boton.textContent.trim(), 'Reintentar');
+        assert.strictEqual(window.datos, undefined);
+        assert.notStrictEqual(window.UTOH_MODO, 'demo');
+        assert.strictEqual(window.appState.users.length, 0);
+        assert.strictEqual(window.localStorage.length, 0);
+        assert.strictEqual(window.sessionStorage.length, 0);
+        assert.strictEqual(document.getElementById('demo-band').classList.contains('hidden'), true);
+        assert.ok(!auth.innerHTML.includes('Demo2026!'));
+
+        // Reintentar con la API todavía caída: vuelve a preguntar y sigue el aviso.
+        boton.click();
+        const otroBoton = () => { const b = document.querySelector('[data-accion="reintentarConexion"]'); return b && b !== boton ? b : null; };
+        await esperar(otroBoton);
+        assert.strictEqual(f.llamadas.length, 2);
+        assert.ok(document.querySelector('[data-accion="reintentarConexion"]'));
+
+        // Reintentar cuando el servidor ya contesta como sitio estático: entra a la demostración.
+        estado = 404;
+        otroBoton().click();
+        await esperar(() => window.UTOH_MODO === 'demo' && window.appState.users.length > 0);
+        await new Promise(r => setTimeout(r, 50));
+        assert.strictEqual(f.llamadas.length, 3);
+        assert.strictEqual(window.datos, window.datosDemo);
+        assert.strictEqual(document.querySelector('[data-accion="reintentarConexion"]'), null);
+        assert.strictEqual(document.getElementById('demo-band').classList.contains('hidden'), false);
     } finally {
         window.close();
     }

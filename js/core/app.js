@@ -239,13 +239,53 @@ function mostrarFalloDeArranque(err) {
     auth.appendChild(aviso);
 }
 
-// Inicializar al cargar la ventana
+// La API no respondió (red, espera, 5xx, 429…): se avisa y se ofrece reintentar. No se entra a la
+// demostración, no se siembran datos y no se escribe nada en el navegador.
+function mostrarSinConexion() {
+    const shell = document.getElementById('app-shell');
+    if (shell) { shell.classList.add('hidden'); shell.classList.remove('flex'); }
+    const auth = document.getElementById('auth-screen');
+    if (!auth) return;
+    auth.classList.remove('hidden');
+    auth.innerHTML = '';
+    const caja = document.createElement('div');
+    caja.className = 'p-10 text-center';
+    const aviso = document.createElement('p');
+    aviso.className = 'text-white font-bold mb-4';
+    aviso.textContent = window.clienteApi.MENSAJE_RED;
+    const boton = document.createElement('button');
+    boton.type = 'button';
+    boton.className = 'bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-6 rounded-lg';
+    boton.setAttribute('data-accion', 'reintentarConexion');
+    boton.textContent = 'Reintentar';
+    caja.appendChild(aviso);
+    caja.appendChild(boton);
+    auth.appendChild(caja);
+}
+
 // Primero se elige el modo (demo o conectado a la API) y se inicia su capa de datos; recién entonces se dibuja.
-window.addEventListener('DOMContentLoaded', async () => {
+let arrancando = false;
+let estadoVaciado = false;
+async function arrancar() {
+    if (arrancando) return;
+    arrancando = true;
     try {
-        window.elegirDatos(await window.detectarModo());
+        const modo = await window.detectarModo();
+        if (modo === 'sin-conexion') {
+            // Los datos de demostración que state.js arma en memoria no deben quedar a la vista.
+            if (window.datosApi && typeof window.datosApi.vaciar === 'function') { window.datosApi.vaciar(); estadoVaciado = true; }
+            mostrarSinConexion();
+            return;
+        }
+        // Un reintento que termina en demostración vuelve a armar en memoria lo que se vació.
+        if (modo === 'demo' && estadoVaciado) { Object.assign(window.appState, window.buildDemoStateV2()); estadoVaciado = false; }
+        window.elegirDatos(modo);
         if (!window.datos) throw new Error('Modo API no disponible');
         if (window.esModoApi() && typeof window.prepararShellApi === 'function') window.prepararShellApi();
+        if (!window.esModoApi()) {
+            const banda = document.getElementById('demo-band');
+            if (banda) banda.classList.remove('hidden');
+        }
         const inicio = await window.datos.iniciar();
         if (inicio && inicio.ok === false && inicio.reason !== 'sesion_terminada') throw new Error(inicio.error || 'No se pudo iniciar la sesión');
         if (!window.esModoApi() && typeof window.expireRegistrationRequests === 'function') await window.expireRegistrationRequests();
@@ -256,6 +296,8 @@ window.addEventListener('DOMContentLoaded', async () => {
     } catch (err) {
         mostrarFalloDeArranque(err);
         return;
+    } finally {
+        arrancando = false;
     }
     // Revisa vencimientos cada minuto; vuelve a dibujar solo si venció algo (en modo API lo hace el servidor)
     if (!window.esModoApi()) {
@@ -263,8 +305,12 @@ window.addEventListener('DOMContentLoaded', async () => {
             if (typeof window.expireRegistrationRequests === 'function' && await window.expireRegistrationRequests() > 0) window.renderAll();
         }, 60000);
     }
-});
+}
+
+// Inicializar al cargar la ventana
+window.addEventListener('DOMContentLoaded', arrancar);
 
 // Acciones de index.html (barra lateral y barra superior).
 window.registrarAccion('onDemoUserChangeDesdeSelect', el => window.onDemoUserChange(el.value));
 window.registrarAccionesSimples(['renderAll', 'doLogout']);
+window.registrarAccion('reintentarConexion', () => arrancar());

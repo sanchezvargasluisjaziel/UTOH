@@ -4,7 +4,13 @@ Sistema web de la Unidad Técnica de Ozono de Honduras (Protocolo de Montreal). 
 
 ## Los dos modos
 
-El mismo `index.html` detecta el modo al abrirse con una sola llamada, `GET /api/v1/config/cliente`. Si responde, está conectado; si no, es demostración.
+El mismo `index.html` detecta el modo al abrirse con una sola llamada, `GET /api/v1/config/cliente`:
+
+- Si contesta con la configuración de la API (JSON `{ "modo": "api" }`), está conectado.
+- Si la página se abrió desde el disco (`file:`), o el servidor contesta 404 o una página que no es esa configuración (GitHub Pages, `python -m http.server`), es demostración.
+- Cualquier otro resultado en `http`/`https` (sin red, más de 3 segundos sin respuesta, 5xx, 429…) no se toma como demostración: la página muestra "No se pudo conectar con el servidor…" con un botón **Reintentar**, sin cargar datos de ejemplo ni escribir en el navegador. Así el sistema real nunca se convierte en la demostración porque la API tardó o falló.
+
+La banda amarilla de "Modo demostración" empieza oculta y solo aparece cuando se eligió la demostración.
 
 | | Demostración | Conectado |
 |---|---|---|

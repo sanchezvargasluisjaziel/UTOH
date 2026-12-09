@@ -1,24 +1,37 @@
 /* Modo de funcionamiento: demostración (datos en el navegador) o conectado a la API.
    Se decide al cargar la página y no cambia mientras dure. */
 
-// Pregunta a la API si está sirviendo esta página. Solo es 'api' si la respuesta es JSON { modo: 'api' };
-// una página sin API (GitHub Pages, file://), un error de red o más de 3 segundos de espera dan 'demo'.
+// Pregunta a la API si está sirviendo esta página. Tres resultados:
+//   'api'          la respuesta es 2xx con JSON { modo: 'api' };
+//   'demo'         la página se abrió desde el disco (file:), el servidor contestó 404 o un 2xx que no es
+//                  la configuración de la API (GitHub Pages, un servidor de archivos estáticos);
+//   'sin-conexion' cualquier otra cosa en http(s): error de red, más de 3 segundos de espera, 5xx, 429, etc.
+//                  El sistema real no debe convertirse en la demostración porque la API tardó o falló.
 window.detectarModo = async function(fetchFn = window.fetch) {
+    const protocolo = window.location && window.location.protocol;
+    if (protocolo === 'file:') return 'demo';
     if (typeof fetchFn !== 'function') return 'demo';
     const control = typeof AbortController === 'function' ? new AbortController() : null;
     let temporizador;
     const limite = new Promise(resolve => {
         temporizador = setTimeout(() => {
             if (control) control.abort();
-            resolve('demo');
+            resolve('sin-conexion');
         }, 3000);
     });
     const consulta = (async () => {
+        let res;
         try {
-            const res = await fetchFn('/api/v1/config/cliente', { method: 'GET', credentials: 'same-origin', signal: control ? control.signal : undefined });
-            if (!res || !res.ok) return 'demo';
-            const tipo = String((res.headers && res.headers.get('content-type')) || '').toLowerCase();
-            if (!tipo.includes('application/json')) return 'demo';
+            res = await fetchFn('/api/v1/config/cliente', { method: 'GET', credentials: 'same-origin', signal: control ? control.signal : undefined });
+        } catch (err) {
+            return 'sin-conexion';
+        }
+        if (!res) return 'sin-conexion';
+        if (res.status === 404) return 'demo';
+        if (!res.ok) return 'sin-conexion';
+        const tipo = String((res.headers && res.headers.get('content-type')) || '').toLowerCase();
+        if (!tipo.includes('application/json')) return 'demo';
+        try {
             const cuerpo = await res.json();
             return cuerpo && cuerpo.modo === 'api' ? 'api' : 'demo';
         } catch (err) {
