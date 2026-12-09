@@ -415,6 +415,21 @@ describe('migración 0012', () => {
     }).catch((x: unknown) => { if (x !== REVERTIR) throw x; });
   });
 
+  it('fuera de sistema anulada_en también la fija la base', async () => {
+    const jefe = await env.crearUsuario('jefe');
+    const e = await env.empresaActiva('1');
+    const sus = await env.sustancia('1');
+    await env.cuota(e.empresaId, sus.id, 2095, 1000);
+    const id = await env.sembrar({ empresaId: e.empresaId, sustanciaId: sus.id, cantidad: 5, anio: 2095, estado: 'aprobada' });
+    const REVERTIR = new Error('revertir');
+    await conContexto(env.dbApp, { rol: 'jefe', usuarioId: jefe.id, empresaId: null, apartado: null }, async (trx) => {
+      const { rows } = await sql<{ ok: boolean }>`update utoh.importaciones set estado = 'anulada', anulada_en = '2020-01-01', anulada_por = ${jefe.id}::uuid,
+        motivo_anulacion = 'Prueba de fecha' where id = ${id}::uuid returning abs(extract(epoch from (anulada_en - now()))) < 5 as ok`.execute(trx);
+      expect(rows[0]?.ok).toBe(true);
+      throw REVERTIR;
+    }).catch((x: unknown) => { if (x !== REVERTIR) throw x; });
+  });
+
   it('consecutivo_al_menos: solo utoh_sistema la ejecuta, nunca baja el consecutivo y valida la clave', async () => {
     const [p] = await env.consulta<{ app: boolean; lectura: boolean; sistema: boolean; definer: boolean }>(sql`select
         has_function_privilege('utoh_app', 'utoh.consecutivo_al_menos(text, bigint)', 'execute') as app,
