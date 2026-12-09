@@ -387,12 +387,68 @@
         return { ok: false, error: 'Los años fiscales no se editan. Agrega el año correcto.' };
     }
 
+    // ---- Empresas y bajas ----
+    const norm = v => String(v === undefined || v === null ? '' : v).trim();
+
+    async function updateCompany(id, fields) {
+        const c = window.appState.companies.find(x => x.id === id);
+        if (!c) return { ok: false, error: 'No se encontró la empresa.' };
+        const f = fields || {};
+        const cuerpo = {};
+        // Un campo que la API entregó degradado (null) llega como '' y no cuenta como cambio.
+        const poner = (clave, nuevo, actual) => { if (nuevo !== undefined && nuevo !== norm(actual)) cuerpo[clave] = nuevo; };
+        poner('nombre', f.name === undefined ? undefined : norm(f.name).replace(/\s+/g, ' '), c.name);
+        poner('rtn', f.rtn === undefined ? undefined : norm(f.rtn), c.rtn);
+        poner('correo', f.email === undefined ? undefined : norm(f.email), c.email);
+        poner('representante', f.legalRep === undefined ? undefined : norm(f.legalRep), c.legalRep);
+        poner('telefono', f.phone === undefined ? undefined : norm(f.phone), c.phone);
+        poner('direccion', f.address === undefined ? undefined : norm(f.address), c.address);
+        if (Object.keys(cuerpo).length === 0) return { ok: true, sinCambio: true };
+        const r = await window.clienteApi.pedir('PATCH', `/empresas/${encodeURIComponent(id)}`, cuerpo);
+        await recargarTras(COLECCIONES_POR_OPERACION.editarEmpresa, r);
+        return r.ok ? { ok: true } : { ok: false, error: r.error };
+    }
+
+    const TIPO_BAJA = { company: 'empresa', substance: 'sustancia', quota: 'cuota', assignment: 'asignacion' };
+    const OPERACION_BAJA = { company: 'bajaEmpresa', substance: 'bajaSustancia', quota: 'bajaCuota', assignment: 'bajaAsignacion' };
+
+    // Para una asignación la clave de la demo (empresa|apartado|sustancia) se cambia por su apiId.
+    function idDeBaja(kind, id) {
+        if (kind !== 'assignment') return id;
+        const [empresaId, apartado, ...resto] = String(id).split('|');
+        const empresa = window.appState.companies.find(c => c.id === empresaId);
+        const a = empresa && (empresa.assignments || []).find(x => String(x.module) === apartado && x.substance === resto.join('|'));
+        return a ? a.apiId : null;
+    }
+
+    async function cambiarEstadoBaja(ruta, kind, id, reason) {
+        const tipo = TIPO_BAJA[kind];
+        if (!tipo) return { ok: false, error: 'Tipo no válido.' };
+        const apiId = idDeBaja(kind, id);
+        if (!apiId) return { ok: false, error: 'No se encontró el registro.' };
+        const enviar = async () => {
+            const r = await window.clienteApi.pedir('POST', ruta, { tipo, id: apiId, motivo: norm(reason) });
+            await recargarTras(COLECCIONES_POR_OPERACION[OPERACION_BAJA[kind]], r);
+            if (!r.ok) {
+                if (r.estado === 409) window.renderAll();
+                return { ok: false, error: r.error };
+            }
+            return kind === 'company' ? { ok: true, codigoCorto: r.datos.codigoCorto } : { ok: true };
+        };
+        // La baja de una empresa se firma: una sola a la vez por empresa.
+        return kind === 'company' ? window.clienteApi.unaVez('empresa:' + id, enviar) : enviar();
+    }
+
+    const deactivateEntity = (kind, id, reason) => cambiarEstadoBaja('/bajas', kind, id, reason);
+    const reactivateEntity = (kind, id, reason) => cambiarEstadoBaja('/reactivaciones', kind, id, reason);
+
     window.datosApi = {
         iniciar, cargarTodo, recargar, vaciar, COLECCIONES_POR_OPERACION,
         login, enviarCodigoTotp, inscribirTotp, activarTotp, cambiarContrasena, logout, estadoPendiente,
         submitRegistration, requestAdditionalModule, cancelRegistrationRequest, resolveRegistration, expireRegistrationRequests,
         submitImportRequest, cancelImportRequest, resolveImportRequest, annulImport,
-        saveQuotaToDB, editQuota, saveAssignmentToDB, addSubstance, editSubstance, addFiscalYear, editFiscalYear
+        saveQuotaToDB, editQuota, saveAssignmentToDB, addSubstance, editSubstance, addFiscalYear, editFiscalYear,
+        updateCompany, deactivateEntity, reactivateEntity
     };
 
     // Por omisión solo borra los datos; js/views/sesion.js la reemplaza con la pantalla de entrar y el aviso.

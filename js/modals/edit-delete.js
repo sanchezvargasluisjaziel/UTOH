@@ -208,7 +208,10 @@ window.saveEdit = async function() {
 const COMPANY_BAJA_REASONS = ['Suspensión 6 meses (Art. 79 d)', 'Cancelación definitiva (Art. 79 f)', 'A solicitud de la empresa'];
 
 // Pide el motivo y ejecuta la baja o la reactivación; avisa el resultado y vuelve a dibujar.
+let bajaEnVuelo = false;
 async function runBaja(kind, id, reactivate, title, opts, doneMsg) {
+    // Mientras una baja o reactivación está en vuelo no se acepta otra (evita doble envío desde los botones).
+    if (bajaEnVuelo) return;
     if (!reactivate) {
         const blocker = window.deactivationBlocker(kind, id);
         if (blocker) {
@@ -216,9 +219,15 @@ async function runBaja(kind, id, reactivate, title, opts, doneMsg) {
             return;
         }
     }
-    const reason = await window.askReason(title, opts);
-    if (!reason) return;
-    const r = reactivate ? await window.reactivateEntity(kind, id, reason) : await window.deactivateEntity(kind, id, reason);
+    bajaEnVuelo = true;
+    let r;
+    try {
+        const reason = await window.askReason(title, opts);
+        if (!reason) return;
+        r = reactivate ? await window.reactivateEntity(kind, id, reason) : await window.deactivateEntity(kind, id, reason);
+    } finally {
+        bajaEnVuelo = false;
+    }
     if (!r.ok) {
         customAlert(reactivate ? 'No se pudo reactivar' : 'No se pudo dar de baja', r.error === 'sin_crypto' ? 'Este navegador no permite firmar en una página sin conexión segura (HTTPS o localhost).' : r.error, 'error');
         return;

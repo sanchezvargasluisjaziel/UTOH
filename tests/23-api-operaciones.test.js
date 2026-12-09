@@ -558,3 +558,96 @@ test('cuotas: sin año fiscal activo no se manda nada y un 409 redibuja', async 
     assert.strictEqual(await b.ctx.datosApi.saveQuotaToDB('Empresa Uno', 'HFC-134a', 10, 2026, null), false);
     assert.strictEqual(dibujos, 1);
 });
+
+// ---- empresas y bajas ----
+const empresaApi = (extra = {}) => ({ id: EMP, nombre: 'Empresa Uno', rtn: '0801-1999-000011', correo: 'a@b.hn', estado: 'activa', activo: true, bajaMotivo: null, bajaEn: null, creadaEn: '2026-01-01T00:00:00Z', representante: 'Ana', telefono: '9999-0000', direccion: 'Calle 1', ...extra });
+const bajaApi = (tipo, id, accion = 'baja') => ({ tipo, id, accion, motivo: 'm', codigoCorto: tipo === 'empresa' ? 'AB12-CD34' : null });
+
+test('empresas: updateCompany manda solo los campos cambiados, traducidos, y recarga empresas y bitácora', async () => {
+    const { ctx, fetch } = cargarCat({ [`PATCH ${A}/empresas/${EMP}`]: { estado: 200, cuerpo: empresaApi() } });
+    ctx.appState.companies = [ctx.traduccion.empresa(empresaApi())];
+    const r = await ctx.datosApi.updateCompany(EMP, { name: 'Empresa  Dos', rtn: '0801-1999-000011', legalRep: 'Ana', email: 'z@b.hn', phone: '9999-0000', address: 'Calle 2' });
+    assert.deepStrictEqual(json(r), { ok: true });
+    const l = fetch.llamadas.find(x => x.metodo === 'PATCH');
+    assert.deepStrictEqual(json(l.cuerpo), { nombre: 'Empresa Dos', correo: 'z@b.hn', direccion: 'Calle 2' });
+    assert.ok(rutas(fetch).includes(`GET ${A}/empresas`));
+    assert.ok(rutas(fetch).includes(`GET ${A}/bitacora`));
+});
+
+test('empresas: updateCompany sin cambios no llama a la API; con campos degradados (null) no los toma por cambiados', async () => {
+    const { ctx, fetch } = cargarCat();
+    ctx.appState.companies = [ctx.traduccion.empresa(empresaApi({ representante: null, telefono: null, direccion: null }))];
+    const r = await ctx.datosApi.updateCompany(EMP, { name: 'Empresa Uno', rtn: '0801-1999-000011', legalRep: '', email: 'a@b.hn', phone: '', address: '' });
+    assert.deepStrictEqual(json(r), { ok: true, sinCambio: true });
+    assert.strictEqual(fetch.llamadas.length, 0);
+});
+
+test('empresas: updateCompany con 400 devuelve el error sin recargar; con 409 recarga', async () => {
+    const a = cargarCat({ [`PATCH ${A}/empresas/${EMP}`]: { estado: 400, cuerpo: { error: 'RTN inválido.' } } });
+    a.ctx.appState.companies = [a.ctx.traduccion.empresa(empresaApi())];
+    assert.deepStrictEqual(json(await a.ctx.datosApi.updateCompany(EMP, { rtn: '1' })), { ok: false, error: 'RTN inválido.' });
+    assert.ok(!rutas(a.fetch).includes(`GET ${A}/empresas`));
+    const b = cargarCat({ [`PATCH ${A}/empresas/${EMP}`]: { estado: 409, cuerpo: { error: 'Hay otra operación en curso. Intenta de nuevo.' } } });
+    b.ctx.appState.companies = [b.ctx.traduccion.empresa(empresaApi())];
+    assert.strictEqual((await b.ctx.datosApi.updateCompany(EMP, { name: 'X' })).ok, false);
+    assert.ok(rutas(b.fetch).includes(`GET ${A}/empresas`));
+});
+
+test('bajas: cuerpo exacto para cada tipo y recarga según la operación', async () => {
+    const casos = [
+        ['company', EMP, 'empresa', EMP, ['empresas', 'sustancias', 'cuotas', 'asignaciones', 'importaciones']],
+        ['substance', SUS1, 'sustancia', SUS1, ['sustancias', 'cuotas', 'asignaciones']],
+        ['quota', CUO, 'cuota', CUO, ['cuotas']],
+        ['assignment', `${EMP}|3|Aire acondicionado`, 'asignacion', ID, ['asignaciones']]
+    ];
+    for (const [kind, id, tipo, apiId, recarga] of casos) {
+        for (const [metodo, ruta, accion] of [['deactivateEntity', 'bajas', 'baja'], ['reactivateEntity', 'reactivaciones', 'reactivacion']]) {
+            const { ctx, fetch } = cargarCat({ [`POST ${A}/${ruta}`]: { estado: 200, cuerpo: bajaApi(tipo, apiId, accion) } });
+            ctx.appState.companies = [ctx.traduccion.empresa(empresaApi())];
+            ctx.appState.companies = ctx.traduccion.asignar(ctx.appState.companies, [asignacionApi]);
+            const r = await ctx.datosApi[metodo](kind, id, 'Motivo');
+            assert.strictEqual(r.ok, true, `${kind} ${metodo}`);
+            const l = fetch.llamadas.find(x => x.metodo === 'POST' && x.url === `${A}/${ruta}`);
+            assert.deepStrictEqual(json(l.cuerpo), { tipo, id: apiId, motivo: 'Motivo' }, `${kind} ${metodo}`);
+            for (const c of recarga) assert.ok(rutas(fetch).includes(`GET ${A}/${c}`), `${kind} ${c}`);
+        }
+    }
+});
+
+test('bajas: tipo o asignación desconocidos no llaman a la API', async () => {
+    const { ctx, fetch } = cargarCat();
+    assert.strictEqual((await ctx.datosApi.deactivateEntity('otro', EMP, 'm')).ok, false);
+    assert.strictEqual((await ctx.datosApi.deactivateEntity('assignment', `${EMP}|3|Nada`, 'm')).ok, false);
+    assert.strictEqual(fetch.llamadas.length, 0);
+});
+
+test('bajas: la baja de empresa pide el código TOTP, reintenta una vez y no se envía dos veces en paralelo', async () => {
+    const { ctx, fetch } = cargarCat({
+        [`POST ${A}/bajas`]: [{ estado: 403, cuerpo: { error: CONFIRMAR_TEXTO } }, { estado: 200, cuerpo: bajaApi('empresa', EMP) }]
+    });
+    let pedidos = 0;
+    ctx.pedirCodigoConfirmacion = async () => { pedidos++; return { confirmado: true }; };
+    const [a, b] = await Promise.all([ctx.datosApi.deactivateEntity('company', EMP, 'm'), ctx.datosApi.deactivateEntity('company', EMP, 'm')]);
+    assert.ok([a, b].some(x => x.ok === true));
+    assert.ok([a, b].some(x => x.ok === false && x.error === ctx.clienteApi.MENSAJE_EN_CURSO));
+    assert.strictEqual(fetch.llamadas.filter(l => l.url === `${A}/bajas`).length, 2);
+});
+
+test('bajas: un error 500 no toca el estado; un 409 recarga', async () => {
+    const a = cargarCat({ [`POST ${A}/bajas`]: { estado: 500, cuerpo: { error: 'Falla (referencia 1).' } } });
+    const antes = JSON.stringify(a.ctx.appState);
+    assert.strictEqual((await a.ctx.datosApi.deactivateEntity('quota', CUO, 'm')).ok, false);
+    assert.strictEqual(JSON.stringify(a.ctx.appState), antes);
+    const b = cargarCat({ [`POST ${A}/bajas`]: { estado: 409, cuerpo: { error: 'Hay otra operación en curso. Intenta de nuevo.' } } });
+    const r = await b.ctx.datosApi.deactivateEntity('quota', CUO, 'm');
+    assert.deepStrictEqual(json(r), { ok: false, error: 'Hay otra operación en curso. Intenta de nuevo.' });
+    assert.ok(rutas(b.fetch).includes(`GET ${A}/cuotas`));
+});
+
+test('bajas: deactivationBlocker avisa con los datos traducidos antes de pedir el motivo', () => {
+    const { ctx } = cargarCat();
+    ctx.appState.quotas = [ctx.traduccion.cuota(cuotaApi())];
+    ctx.appState.imports = [{ id: 'i1', module: '1', company: 'Empresa Uno', type: 'HFC-134a', fiscalYear: 2026, status: 'aprobada', qty: 3 }];
+    const b = ctx.deactivationBlocker('quota', CUO);
+    assert.ok(typeof b === 'string' && b.includes('Anule primero'), String(b));
+});
