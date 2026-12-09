@@ -288,6 +288,8 @@ async function arrancar() {
         }
         const inicio = await window.datos.iniciar();
         if (inicio && inicio.ok === false && inicio.reason !== 'sesion_terminada') throw new Error(inicio.error || 'No se pudo iniciar la sesión');
+        // La sesión terminó durante la carga: la pantalla de entrar ya tiene su aviso; no se dibuja encima.
+        if (inicio && inicio.reason === 'sesion_terminada') return;
         if (!window.esModoApi() && typeof window.expireRegistrationRequests === 'function') await window.expireRegistrationRequests();
         // Modo API: una sesión a medias (segundo factor o cambio de contraseña) continúa en su pantalla.
         const pendiente = window.esModoApi() && window.datosApi.estadoPendiente();

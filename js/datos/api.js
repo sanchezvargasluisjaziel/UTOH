@@ -72,6 +72,11 @@
         pendiente = null;
     }
 
+    // Vuelve a dibujar solo si sigue habiendo sesión: tras un 401 la pantalla de entrar ya está puesta.
+    function dibujar() {
+        if (window.appState.usuarioSesion) window.renderAll();
+    }
+
     // Pide las colecciones y las reemplaza en appState solo si TODAS las peticiones pasaron.
     async function recargar(colecciones) {
         const pedir = COLECCIONES.filter(c => (colecciones || []).includes(c));
@@ -79,7 +84,8 @@
         pedir.forEach(c => { mias[c] = generacion[c] = (generacion[c] || 0) + 1; });
         const miEpoca = epoca;
         const resultados = await Promise.all(pedir.map(c => PEDIDOS[c]()));
-        if (epoca !== miEpoca) return { ok: true, descartada: true };
+        // La sesión terminó mientras se cargaba (vaciar): no es un éxito, se lee como sesión terminada.
+        if (epoca !== miEpoca) return { ok: false, estado: 401, descartada: true };
         const fallo = resultados.find(r => !r.ok);
         if (fallo) return { ok: false, estado: fallo.estado, error: fallo.error };
         const por = {};
@@ -184,7 +190,7 @@
     // vuelve a dibujar para que la pantalla muestre el estado real.
     async function recargarRegistro(colecciones, r) {
         await recargarTras(colecciones, r);
-        if (!r.ok && r.estado === 409) window.renderAll();
+        if (!r.ok && r.estado === 409) dibujar();
         return r;
     }
 
@@ -326,11 +332,11 @@
         await recargarTras(COLECCIONES_POR_OPERACION.cuotas, r);
         if (!r.ok) {
             avisarFallo(titulo, r);
-            if (r.estado === 409) window.renderAll();
+            if (r.estado === 409) dibujar();
             return false;
         }
         window.showToast(`Cuota guardada para ${company}`);
-        window.renderAll();
+        dibujar();
         return true;
     }
 
@@ -358,11 +364,11 @@
         await recargarTras(COLECCIONES_POR_OPERACION.asignaciones, r);
         if (!r.ok) {
             avisarFallo(titulo, r);
-            if (r.estado === 409) window.renderAll();
+            if (r.estado === 409) dibujar();
             return false;
         }
         window.showToast(`${company} asignada a "${window.moduleName(module)}"`);
-        window.renderAll();
+        dibujar();
         return true;
     }
 
@@ -430,7 +436,7 @@
             ? COLECCIONES_POR_OPERACION.editarEmpresa.concat(['cuotas', 'importaciones', 'solicitudes'])
             : COLECCIONES_POR_OPERACION.editarEmpresa;
         await recargarTras(colecciones, r);
-        if (!r.ok && r.estado === 409) window.renderAll();
+        if (!r.ok && r.estado === 409) dibujar();
         return r.ok ? { ok: true } : { ok: false, error: r.error };
     }
 
@@ -455,7 +461,7 @@
             const r = await window.clienteApi.pedir('POST', ruta, { tipo, id: apiId, motivo: norm(reason) });
             await recargarTras(COLECCIONES_POR_OPERACION[OPERACION_BAJA[kind]], r);
             if (!r.ok) {
-                if (r.estado === 409) window.renderAll();
+                if (r.estado === 409) dibujar();
                 return { ok: false, error: r.error };
             }
             return kind === 'company' ? { ok: true, codigoCorto: r.datos.codigoCorto } : { ok: true };
