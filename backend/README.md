@@ -100,7 +100,7 @@ La prueba `test/seguridad-matriz.test.ts` recorre cada ruta registrada con cada 
 La API sirve los archivos del frontend desde la raíz del repositorio (solo `index.html`, `verificar.html` y lo que está bajo `js/`, `css/` y `vendor/`; nunca `backend/`, `docs/`, `tests/`, `scripts/` ni `.env`). Con las variables exportadas (ver "Arrancar la API"):
 
 ```bash
-npm run migrar      # la base debe estar en la migración 0013 (la última)
+npm run migrar      # la base debe estar en la migración 0014 (la última)
 npm run iniciar
 ```
 
@@ -135,7 +135,16 @@ Lo que se firma es el UTF-8 del JSON canónico del contenido de la resolución, 
 
 **Uso.** Primero sin `--confirmar` (simulación): analiza e imprime conteos y errores sin escribir nada. Los errores del análisis pueden nombrar empresas. Solo después de una simulación limpia, repite con `--confirmar`: importa todo en una sola transacción.
 
-**Qué importa:** empresas y sus usuarios, cuotas y asignaciones, importaciones y sustancias nuevas del catálogo. Todas las importaciones quedan con `importada = true`. Las horas del navegador sin zona se leen como hora de Honduras (UTC-6, sin horario de verano).
+**Qué importa:**
+
+- Años fiscales del respaldo (los que ya existen se dejan igual).
+- Empresas y sus usuarios, cuotas y asignaciones, y sustancias nuevas del catálogo.
+- Solicitudes de registro con su estado, motivo y fechas originales (sin quien las resolvió: no es un usuario de esta base).
+- Importaciones con su folio, código de autorización y fechas originales. Todas quedan con `importada = true`.
+- Resoluciones firmadas en el navegador, como históricas: `importada = true`, contrato 2, sin firma, con `fecha_original` y el nombre de quien firmó (`usuario_nombre`). La verificación del comprobante las muestra como históricas.
+- Una fila de bitácora `seguridad` ("Importó un respaldo JSON v2") con el resumen de lo importado, y la bitácora del navegador resumida: una fila `general` por empresa (y una sin empresa) con sus 500 entradas más recientes y cuántas quedaron fuera.
+
+Solo este comando (contexto `sistema`) puede escribir filas históricas: desde la migración 0014, la API no puede insertar resoluciones con `importada`, `fecha_original`, un contrato distinto del 2 ni otro nombre de firmante. Las horas del navegador sin zona se leen como hora de Honduras (UTC-6, sin horario de verano).
 
 **Qué no importa:**
 
@@ -144,6 +153,11 @@ Lo que se firma es el UTF-8 del JSON canónico del contenido de la resolución, 
 - Las bajas importadas no escriben en la cadena `utoh.bajas`: una reactivación posterior queda sin baja previa.
 
 **Contraseñas temporales.** Cada usuario de empresa importado recibe una contraseña temporal y debe cambiarla en su primer inicio de sesión. Quedan en `secretos/importacion-<AAAA-MM-DD-HHMMSS>.csv`, escrito con modo 0600 y sin sobrescribir; la consola solo imprime la ruta. Entrega cada contraseña por un canal seguro y borra el archivo después. Si la importación falla, el CSV se borra solo.
+
+## Pendiente para el despliegue (Etapa 4)
+
+- [ ] Detrás del balanceador o proxy inverso, poner `CONFIANZA_PROXY=si`. Si se queda en `no`, todas las peticiones llegan con la IP del balanceador y los límites por IP (por ejemplo, el de `/verificar`) se comparten entre todos los usuarios: unos pocos agotan el límite de los demás.
+- [ ] Si la API no responde, el frontend muestra "No se pudo conectar con el servidor…" con un botón **Reintentar** en lugar de la demostración; revisar que el balanceador no conteste `404` en `/api/v1/config/cliente` cuando la API está caída (un 404 se toma como sitio estático y abre la demostración). Mejor un 502 o 503.
 
 ## Pruebas de extremo a extremo
 
@@ -168,7 +182,8 @@ Nunca se sube `.env` ni la carpeta `secretos/` al repositorio, que es público. 
 - **CSRF:** `SameSite=Strict` más la revisión del encabezado `Origin` contra `ORIGENES_PERMITIDOS` en toda petición que no sea `GET` o `HEAD`.
 - **Contraseñas y segundo factor:** Argon2id (19456 KiB, t = 2, p = 1), límite de intentos por cuenta e IP y TOTP (RFC 6238) obligatorio para el personal; firmar pide además el código, con ventana de 5 minutos.
 - **Entradas y salidas:** todo cuerpo, consulta y parámetro pasa por un esquema Zod estricto (400 si sobra algo, 413 sobre 100 KB, 415 si no es JSON) y toda respuesta pasa por su esquema, que quita lo no declarado. Nunca salen hashes ni columnas cifradas (`test/seguridad-respuestas.test.ts`). Los errores internos dicen "Ocurrió un error. Intenta de nuevo." con el id de petición, nunca la traza.
-- **Bitácora y firmas:** cada resolución se firma y encadena; los registros de la API redactan contraseñas, códigos, cookies y tokens.
+- **Bitácora y firmas:** cada resolución se firma y encadena; los registros de la API redactan contraseñas, códigos, cookies y tokens. Desde la migración 0014, una conexión `utoh_app` (o `utoh_sistema` sin contexto `sistema`) solo agrega resoluciones con contrato 2, sin `importada` ni `fecha_original`, y con `usuario_nombre` igual al usuario del contexto: la API no puede fabricar una resolución histórica sin firma ni firmar a nombre de otro.
+- **Confirmación de la firma:** el 403 que pide el código TOTP lleva `codigo: "confirmar_firma"` además del texto, para que el cliente lo reconozca sin depender del mensaje.
 - **Roles de base:** `utoh_dueno` crea el esquema, `utoh_app` (la API) nunca es dueño y no puede borrar, `utoh_lectura` solo consulta y `utoh_sistema` es la conexión de los scripts de línea de comandos (mismos permisos que `utoh_app`, sin borrar, nunca dueño).
 - **Folios y bitácora:** `utoh_app` no escribe `consecutivos`; los folios solo avanzan con `utoh.siguiente_numero` (`security definer`), así que nadie puede devolver un contador atrás y hacer chocar los folios siguientes. En la bitácora, un admin solo agrega filas de su apartado o filas sin apartado y sin empresa, y la empresa solo los tipos que la API le registra (`sesion`, `registro`, `solicitud`, `cancelacion`) de su propia empresa.
 - **Límites conocidos:** `utoh_app` sigue pudiendo dar de alta años fiscales con cualquier contexto, porque las solicitudes de importación crean el año al vuelo (deuda documentada). El `creada_en` de las tablas encadenadas lo pone el reloj de la base y no se comprueba que crezca de una fila a la siguiente: el orden confiable es el de la cadena. `utoh_lectura` también puede declarar un contexto (por ejemplo `jefe`) y leer lo que ese rol ve; no escribe nada, pero su contraseña merece el mismo cuidado que la de `utoh_app`.
