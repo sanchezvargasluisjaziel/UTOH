@@ -68,7 +68,7 @@ function respuestaFirmada(llave, extra = {}, contrato = 2) {
         idLlave: contrato === 2 ? llave.idLlave : null,
         fechaOriginal: null,
         comprobante: {
-            folio: firmado.folio, empresa: 'Empresa de prueba', apartado: '1', sustancia: 'HCFC-22', fraccion: '2903.71',
+            folio: 'UTOH-2026-M1-000001', folioSolicitud: firmado.folio, empresa: 'Empresa de prueba', apartado: '1', sustancia: 'HCFC-22', fraccion: '2903.71',
             cantidad: 2.5, tco2: 4.5, fechaOrden: '2026-12-01', anioFiscal: 2026, descripcion: null, decision: 'aprobada', estadoActual: 'aprobada'
         },
         ...extra
@@ -180,7 +180,7 @@ test('verificarComprobante: el comprobante vivo no puede contradecir lo firmado 
     const l = { pem: llave.pem, idLlave: llave.idLlave };
 
     const otroFolio = respuestaFirmada(llave);
-    otroFolio.comprobante.folio = 'SOL-IMP-2026-M1-999999';
+    otroFolio.comprobante.folioSolicitud = 'SOL-IMP-2026-M1-999999';
     assert.strictEqual(await c.verificarComprobante(otroFolio, l), 'no_valida');
 
     const otraDecision = respuestaFirmada(llave);
@@ -299,7 +299,7 @@ test('verificar.js: Comprobante histórico no es ni válida ni falsificada', asy
     const hist = {
         codigoCorto: CODIGO_URL, contrato: 1, importada: true, firmado: null, firma: null, idLlave: null,
         fechaOriginal: '2020-03-04T00:00:00.000Z',
-        comprobante: { folio: 'SOL-IMP-2020-M1-000001', empresa: 'Empresa de prueba', apartado: '1', sustancia: 'HCFC-22', fraccion: '2903.71', cantidad: 1, tco2: 1.8, fechaOrden: '2020-03-04', anioFiscal: 2020, descripcion: null, decision: 'aprobada', estadoActual: 'aprobada' }
+        comprobante: { folio: 'UTOH-2020-M1-000001', folioSolicitud: 'SOL-IMP-2020-M1-000001', empresa: 'Empresa de prueba', apartado: '1', sustancia: 'HCFC-22', fraccion: '2903.71', cantidad: 1, tco2: 1.8, fechaOrden: '2020-03-04', anioFiscal: 2020, descripcion: null, decision: 'aprobada', estadoActual: 'aprobada' }
     };
     const { document } = await abrir('?c=' + CODIGO_URL, rutasPagina(llave, hist));
     assert.strictEqual(titulo(document), 'Comprobante histórico');

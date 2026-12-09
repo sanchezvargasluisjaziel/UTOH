@@ -7,6 +7,8 @@ export const paramsVerificacion = z.object({ codigo: z.string().regex(/^FD-[0-9A
 // identificadores de usuario; z.object (no estricto) quita cualquier campo de más.
 const comprobante = z.object({
   folio: z.string().nullable(),
+  /** Folio de la solicitud: el que cubre la firma (puede diferir del folio UTOH). */
+  folioSolicitud: z.string().nullable(),
   empresa: z.string().nullable(),
   apartado: z.enum(['1', '2', '3']),
   sustancia: z.string(),

@@ -91,7 +91,10 @@ describe('GET /verificar/:codigo', () => {
     expect(cuerpo.comprobante.cantidad).toBe(2);
     expect(cuerpo.comprobante.tco2).toBe(5);
     expect(String(cuerpo.comprobante.folio)).toMatch(/^UTOH-/);
-    expect(Object.keys(cuerpo.comprobante).sort()).toEqual(['anioFiscal', 'apartado', 'cantidad', 'decision', 'descripcion', 'empresa', 'estadoActual', 'fechaOrden', 'folio', 'fraccion', 'sustancia', 'tco2']);
+    // El folio que cubre la firma es el de la solicitud, distinto del folio UTOH.
+    expect(String(cuerpo.comprobante.folioSolicitud)).toMatch(/^SOL-IMP-/);
+    expect(cuerpo.comprobante.folioSolicitud).toBe(cuerpo.firmado.folio);
+    expect(Object.keys(cuerpo.comprobante).sort()).toEqual(['anioFiscal', 'apartado', 'cantidad', 'decision', 'descripcion', 'empresa', 'estadoActual', 'fechaOrden', 'folio', 'folioSolicitud', 'fraccion', 'sustancia', 'tco2']);
 
     const llave = await env.app.inject({ method: 'GET', url: '/api/v1/llave-publica', remoteAddress: ipNueva() });
     expect(llave.statusCode).toBe(200);

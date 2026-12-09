@@ -35,6 +35,7 @@ interface FilaVerificacion {
   hash_anterior: Buffer;
   firma: Buffer | null;
   c_folio: string | null;
+  c_folio_solicitud: string | null;
   c_empresa: string | null;
   c_apartado: '1' | '2' | '3' | null;
   c_sustancia: string | null;
@@ -60,6 +61,7 @@ export async function verificarComprobante(db: Kysely<BD>, codigo: string): Prom
     ? null
     : {
         folio: f.c_folio,
+        folioSolicitud: f.c_folio_solicitud,
         empresa: f.c_empresa,
         apartado: f.c_apartado as '1' | '2' | '3',
         sustancia: f.c_sustancia,

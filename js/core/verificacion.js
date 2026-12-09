@@ -84,12 +84,12 @@
     }
     window.codigoDeFirmado = codigoDeFirmado;
 
-    // Lo vivo del comprobante no puede contradecir lo firmado (folio y decisión).
+    // Lo vivo del comprobante no puede contradecir lo firmado (folio de la solicitud y decisión).
     window.comprobanteCoherente = function(respuesta) {
         const f = respuesta.firmado;
         const c = respuesta.comprobante;
         if (!f || !c) return true;
-        return c.folio === f.folio && c.decision === f.decision;
+        return c.folioSolicitud === f.folio && c.decision === f.decision;
     };
 
     // La llave vigente no es la que firmó (rotación): no se puede decir ni válida ni inválida.
