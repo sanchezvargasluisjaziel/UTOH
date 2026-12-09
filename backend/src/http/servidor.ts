@@ -91,7 +91,9 @@ export async function crearServidor(deps: DepsServidor): Promise<FastifyInstance
 
   app.setErrorHandler((errorOriginal, req, reply) => {
     const error = mapearErrorPg(errorOriginal);
-    if (error instanceof ErrorNegocio) return reply.status(error.estado).send({ error: error.message });
+    if (error instanceof ErrorNegocio) {
+      return reply.status(error.estado).send(error.codigo === undefined ? { error: error.message } : { error: error.message, codigo: error.codigo });
+    }
     const estado = (error as { statusCode?: unknown }).statusCode;
     if (typeof estado === 'number' && estado >= 400 && estado < 500) {
       const r = respuestaDeErrorFastify(estado);

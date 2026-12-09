@@ -474,7 +474,7 @@ describe('POST /importaciones/:id/resolver', () => {
     const { token } = await jefeListo();
     const r = await env.post(`/importaciones/${i.id}/resolver`, { decision: 'aprobada', motivo: 'ok' }, token);
     expect(r.statusCode).toBe(403);
-    expect(r.json()).toEqual({ error: GENERICO_CONFIRMAR });
+    expect(r.json()).toEqual({ error: GENERICO_CONFIRMAR, codigo: 'confirmar_firma' });
     expect((await filasDe(e.emp.empresaId))[0]!.estado).toBe('pendiente');
   });
 
@@ -589,7 +589,7 @@ describe('POST /importaciones/:id/anular', () => {
     const sinVentana = await env.entrar(await env.crearUsuario('jefe'));
     const r = await env.post(`/importaciones/${i.id}/anular`, { motivo: 'Error de captura' }, sinVentana);
     expect(r.statusCode).toBe(403);
-    expect(r.json()).toEqual({ error: GENERICO_CONFIRMAR });
+    expect(r.json()).toEqual({ error: GENERICO_CONFIRMAR, codigo: 'confirmar_firma' });
     expect((await filasDe(e.emp.empresaId))[0]!.estado).toBe('aprobada');
   });
 

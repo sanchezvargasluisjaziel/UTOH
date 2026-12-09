@@ -315,3 +315,16 @@ describe('pool y arranque', () => {
     expect(salida).not.toContain(env['HMAC_IP_SECRETO']);
   }, 30_000);
 });
+
+describe('petición de confirmar la firma', () => {
+  it('un solo texto y un código estable para el 403 de confirmación', async () => {
+    const { MENSAJE_CONFIRMAR_FIRMA, CODIGO_CONFIRMAR_FIRMA, errorConfirmarFirma } = await import('../src/auth/confirmacion.js');
+    expect(CODIGO_CONFIRMAR_FIRMA).toBe('confirmar_firma');
+    const e = errorConfirmarFirma();
+    expect(e.estado).toBe(403);
+    expect(e.message).toBe(MENSAJE_CONFIRMAR_FIRMA);
+    expect(e.codigo).toBe('confirmar_firma');
+    const empresas = await import('../src/modulos/empresas/servicio.js');
+    expect('MENSAJE_CONFIRMAR_FIRMA' in empresas).toBe(false);
+  });
+});

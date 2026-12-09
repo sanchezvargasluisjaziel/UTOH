@@ -1,11 +1,14 @@
 /** Error con un mensaje apto para mostrarse tal cual a quien llama (español, sin detalles internos). */
 export class ErrorNegocio extends Error {
   readonly estado: number;
+  /** Código estable para el cliente (por ejemplo 'confirmar_firma'); sale en la respuesta junto a error. */
+  readonly codigo: string | undefined;
 
-  constructor(mensaje: string, estado = 400) {
+  constructor(mensaje: string, estado = 400, codigo?: string) {
     super(mensaje);
     this.name = 'ErrorNegocio';
     this.estado = estado;
+    this.codigo = codigo;
   }
 }
 

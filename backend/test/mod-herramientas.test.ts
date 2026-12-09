@@ -100,7 +100,7 @@ describe('confirmación con el segundo factor en los restablecimientos', () => {
     for (const ruta of ['restablecer-contrasena', 'restablecer-totp']) {
       const r = await env.post(`/herramientas/usuarios/${admin.id}/${ruta}`, {}, ing.token);
       expect(r.statusCode).toBe(403);
-      expect(r.json()).toEqual({ error: CONFIRMAR });
+      expect(r.json()).toEqual({ error: CONFIRMAR, codigo: 'confirmar_firma' });
     }
     expect(await filaDe(admin.id)).toEqual(antes);
     expect(await tieneTotp(admin.id)).toBe(true);

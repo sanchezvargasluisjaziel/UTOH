@@ -5,7 +5,7 @@ import { avanzarSesion, cerrarSesion, huellaCredencial, leerSesion, type EstadoS
 import { conContexto, type Contexto } from '../db/contexto.js';
 import type { Apartado, BD } from '../db/tipos.js';
 import { apartadosAprobados, can, type Capacidad } from '../politicas/can.js';
-import { exigirCodigoTotp, MENSAJE_CONFIRMAR_FIRMA, VENTANA_CONFIRMACION_MS } from '../auth/confirmacion.js';
+import { errorConfirmarFirma, exigirCodigoTotp, VENTANA_CONFIRMACION_MS } from '../auth/confirmacion.js';
 import { borrarCookieSesion, fijarCookieSesion, NOMBRE_COOKIE_SESION } from './cookie.js';
 import { ErrorNegocio, MENSAJE_DATOS_INVALIDOS } from './errores.js';
 
@@ -214,7 +214,7 @@ export function ruta<
               } else if (sesion.confirmadoMfaHasta !== null && sesion.confirmadoMfaEn !== null && sesion.confirmadoMfaHasta > ahora) {
                 req.confirmadoMfaEn = new Date(sesion.confirmadoMfaEn);
               } else {
-                throw new ErrorNegocio(MENSAJE_CONFIRMAR_FIRMA, 403);
+                throw errorConfirmarFirma();
               }
             }
             return def.manejar(peticion, trx, reply);

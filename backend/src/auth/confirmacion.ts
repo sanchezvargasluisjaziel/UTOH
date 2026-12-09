@@ -9,6 +9,13 @@ import { verificarYMarcar } from './totp.js';
 export const MENSAJE_CODIGO = 'Código incorrecto.';
 export const MENSAJE_BLOQUEO = 'Demasiados intentos. Intenta de nuevo más tarde.';
 export const MENSAJE_CONFIRMAR_FIRMA = 'Confirma la firma con tu código del segundo factor.';
+/** Campo codigo del 403 que pide confirmar la firma: el cliente lo reconoce sin comparar el texto. */
+export const CODIGO_CONFIRMAR_FIRMA = 'confirmar_firma';
+
+/** El 403 que pide confirmar la firma con el código TOTP (ruta.ts y las bajas de empresa). */
+export function errorConfirmarFirma(): ErrorNegocio {
+  return new ErrorNegocio(MENSAJE_CONFIRMAR_FIRMA, 403, CODIGO_CONFIRMAR_FIRMA);
+}
 
 /** Un código correcto vale 5 minutos para varias firmas seguidas (spec §8). */
 export const VENTANA_CONFIRMACION_MS = 5 * 60_000;
