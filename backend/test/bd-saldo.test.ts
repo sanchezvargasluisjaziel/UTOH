@@ -165,6 +165,57 @@ describe('saldo_cuota', () => {
     });
   });
 
+  // Migración 0015: cada aprobada cuenta con el tCO2 que guardó al aprobarse (decisión 2.8 A); las
+  // pendientes no guardan tCO2 y se calculan con el PCG vigente.
+  it('cambiar el PCG después de aprobar no cambia el tCO2 usado; lo pendiente sí sigue al PCG vigente', async () => {
+    await enTx(async (trx) => {
+      const { e, s } = await r22(trx);
+      const a = await importacion(trx, { empresaId: e, sustanciaId: s, cantidad: 120 });
+      await aprobar(trx, a, 1810, 217200);
+      await importacion(trx, { empresaId: e, sustanciaId: s, cantidad: 50 });
+      const antes = (await saldo(trx, e, s))[0];
+      expect(antes).toMatchObject({ usado_tco2: '217200.00', pendiente_tco2: '90500.00' });
+      await sql`update utoh.sustancias set pcg = 2000 where id = ${s}`.execute(trx);
+      const despues = (await saldo(trx, e, s))[0];
+      // Límite 500 × 2000 = 1000000; usado sigue en 217200; pendiente 50 × 2000 = 100000.
+      expect(despues).toMatchObject({
+        usado_tm: '120.00', pendiente_tm: '50.00',
+        limite_tco2: '1000000.00', usado_tco2: '217200.00', pendiente_tco2: '100000.00',
+        restante_tco2: '782800.00', disponible_tco2: '682800.00',
+      });
+    });
+  });
+
+  it('suma el tCO2 guardado de cada aprobada aunque se hayan aprobado con PCG distintos', async () => {
+    await enTx(async (trx) => {
+      const { e, s } = await r22(trx);
+      const a = await importacion(trx, { empresaId: e, sustanciaId: s, cantidad: 10 });
+      await aprobar(trx, a, 1810, 18100);
+      await sql`update utoh.sustancias set pcg = 1000 where id = ${s}`.execute(trx);
+      const b = await importacion(trx, { empresaId: e, sustanciaId: s, cantidad: 10 });
+      await aprobar(trx, b, 1000, 10000);
+      expect((await saldo(trx, e, s))[0]).toMatchObject({ usado_tm: '20.00', usado_tco2: '28100.00' });
+      // p_excluir deja fuera también su tCO2 guardado.
+      expect((await saldo(trx, e, s, 2026, a))[0]).toMatchObject({ usado_tco2: '10000.00' });
+    });
+  });
+
+  it('una aprobada sin tCO2 guardado (sin PCG al aprobarse) cuenta con el PCG vigente', async () => {
+    await enTx(async (trx) => {
+      const e = await empresa(trx, 'FrioMax');
+      const s = await sustancia(trx, '1', 'Sin factor aún', null);
+      await cuota(trx, e, s, 500);
+      const a = await importacion(trx, { empresaId: e, sustanciaId: s, cantidad: 10 });
+      await aprobar(trx, a);
+      expect((await saldo(trx, e, s))[0]).toMatchObject({ usado_tco2: null });
+      await sql`update utoh.sustancias set pcg = 100 where id = ${s}`.execute(trx);
+      const b = await importacion(trx, { empresaId: e, sustanciaId: s, cantidad: 5 });
+      await aprobar(trx, b, 100, 500);
+      // 500 guardado de b más 10 × 100 de a, que no guardó tCO2.
+      expect((await saldo(trx, e, s))[0]).toMatchObject({ usado_tco2: '1500.00' });
+    });
+  });
+
   it('es security invoker y stable', async () => {
     await enTx(async (trx) => {
       const { rows } = await sql<{ prosecdef: boolean; provolatile: string }>`select prosecdef, provolatile from pg_proc where oid = 'utoh.saldo_cuota(uuid, uuid, int, uuid)'::regprocedure`.execute(trx);

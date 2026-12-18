@@ -401,6 +401,23 @@ test('saldo: usado y pendiente suman el tco2 guardado de cada importación aunqu
     assert.strictEqual(b.availCO2, 19779.5);
 });
 
+test('saldo: el cálculo local coincide con el del servidor (0015) cuando el pcg cambia después de aprobar', () => {
+    const { ctx } = cargarImp();
+    const s = ctx.appState;
+    s.quotas = [{ id: 'q1', company: 'Empresa Uno', substance: 'HFC-134a', year: 2026, limit: 500, limitCO2: null, active: true }];
+    // Se aprobó con PCG 1810 (tco2 guardado); hoy el PCG es 2000. La pendiente no guarda tco2 (así la manda la API).
+    s.substances.find(x => x.name === 'HFC-134a').gwp = 2000;
+    const mk = (id, estado, qty, tco2) => ctx.traduccion.importacion(impApi({ id, estado, cantidad: qty, tco2 }));
+    s.imports = [mk('a', 'aprobada', 120, 217200), mk('b', 'aprobada', 10, null), mk('c', 'pendiente', 50, null), mk('x', 'pendiente', 1, null)];
+    // excludeImportId obliga al cálculo local (como al editar), sin el saldo del servidor.
+    const b = ctx.getQuotaBalance('Empresa Uno', 'HFC-134a', 2026, 'x');
+    assert.strictEqual(b.usedCO2, 237200); // 217200 guardado + 10 × 2000 de la que no guardó tco2
+    assert.strictEqual(b.pendingCO2, 100000);
+    assert.strictEqual(b.limitCO2, 1000000);
+    assert.strictEqual(b.remCO2, 762800);
+    assert.strictEqual(b.availCO2, 662800);
+});
+
 test('saldo: sin tco2 guardado (demo) sigue usando el factor actual', () => {
     const { ctx } = cargarImp();
     const s = ctx.appState;
