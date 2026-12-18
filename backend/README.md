@@ -49,7 +49,7 @@ Las cuentas del personal (jefe, administradores e Ing. en Sistemas) solo se crea
 
 1. Crea la cuenta de la persona nueva con su rol: `npm run usuario:crear -- --rol jefe --usuario <usuario_nuevo> [--correo <correo>]` (o `--rol admin1`, `admin2`, `admin3`, `ing`).
 2. Le entrega en persona la contraseña temporal que imprime el script (se muestra una sola vez). Al entrar, la persona cambia la contraseña e inscribe su segundo factor.
-3. Cierra el acceso de la cuenta saliente con `npm run usuario:crear -- --recuperar <usuario_saliente>` y **no entrega** esa contraseña temporal: cambia la contraseña, borra el segundo factor y cierra sus sesiones, así que nadie puede volver a entrar con ella.
+3. Cierra el acceso de la cuenta saliente con `npm run usuario:crear -- --recuperar <usuario_saliente>` y **no entrega** esa contraseña temporal: cambia la contraseña, borra el segundo factor y cierra sus sesiones, así que nadie puede volver a entrar con ella. Limpia la terminal o su historial después de ejecutar `--recuperar` (la contraseña temporal queda impresa).
 
 La cuenta saliente no se borra: sus firmas, resoluciones y movimientos de la bitácora siguen a su nombre. El script deja cada alta y cada recuperación en la bitácora como evento de seguridad. Si quien se va es un administrador o el Ing. en Sistemas, el jefe también puede restablecerle el acceso desde Herramientas, pero el alta de la persona nueva siempre es por consola.
 
