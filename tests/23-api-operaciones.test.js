@@ -889,6 +889,35 @@ test('consultas: renderTools en modo API oculta lo exclusivo de la demostración
     assert.ok(html.includes('Restablecer acceso'));
 });
 
+test('consultas: el jefe en modo API solo ve "Restablecer acceso" en Herramientas y carga su lista', async () => {
+    const fetch = conUrls({ [`GET ${A}/herramientas/usuarios`]: { estado: 200, cuerpo: [{ id: ID, usuario: 'admin.cuota', rol: 'admin1', empresaNombre: null, activo: true }] } });
+    const ctx = loadApp(undefined, { modo: 'api', fetch });
+    ctx.appState.usuarioSesion = ctx.traduccion.usuarioSesion(JEFE_API);
+    ctx.renderAll = () => {};
+    const antes = ctx.renderTools();
+    assert.ok(antes.includes('Restablecer acceso'));
+    ['Exportar a Excel', 'Verificar cadena de firmas', 'Cargar respaldo', 'Restaurar demostración'].forEach(t => assert.ok(!antes.includes(t), t));
+    await new Promise(r => setTimeout(r, 20));
+    assert.ok(fetch.urls.some(u => u.includes('/herramientas/usuarios')));
+    const html = ctx.renderTools();
+    assert.ok(html.includes('admin.cuota'));
+    assert.ok(html.includes('restablecerContrasenaUI') && html.includes('restablecerTotpUI'));
+});
+
+test('consultas: restablecer desde la pantalla lo puede pedir el jefe o el ing; un admin no llega a la API', async () => {
+    for (const [usuario, llama] of [[JEFE_API, true], [ING_API, true], [{ id: 'u3', usuario: 'admin', rol: 'admin1', empresaId: null }, false]]) {
+        const ctx = loadApp(undefined, { modo: 'api', fetch: crearFetchFalso({}) });
+        ctx.appState.usuarioSesion = ctx.traduccion.usuarioSesion(usuario);
+        ctx.appState.usuariosHerramientas = [{ id: ID, usuario: 'admin.cuota', rol: 'admin1', empresaNombre: null, activo: true }];
+        const llamadas = [];
+        ctx.datos.restablecerContrasena = async id => { llamadas.push(['contrasena', id]); return { ok: true }; };
+        ctx.datos.restablecerTotp = async id => { llamadas.push(['totp', id]); return { ok: true }; };
+        await ctx.restablecerContrasenaUI(ID);
+        await ctx.restablecerTotpUI(ID);
+        assert.deepStrictEqual(llamadas.map(l => l[0]), llama ? ['contrasena', 'totp'] : [], usuario.rol);
+    }
+});
+
 test('consultas: cargarUsuarios guarda la lista y la vista la muestra sin datos sensibles', async () => {
     const fetch = conUrls({ [`GET ${A}/herramientas/usuarios`]: { estado: 200, cuerpo: [{ id: ID, usuario: 'ecogas.honduras', rol: 'empresa', empresaNombre: 'Ecogas <b>', activo: true }] } });
     const ctx = loadApp(undefined, { modo: 'api', fetch });

@@ -1,8 +1,12 @@
-/* Herramientas de Ing. en Sistemas (spec §6.6, §6.11): respaldo, exportación, restaurar demo y verificar firmas. */
+/* Herramientas de Ing. en Sistemas (spec §6.6, §6.11): respaldo, exportación, restaurar demo y verificar firmas.
+   El Jefe también entra, pero solo ve la sección para restablecer el acceso del personal (decisión 2.3 B). */
 
 window.renderTools = function() {
     const user = window.currentUser();
-    if (!window.can(user, 'techTools')) return '<div class="bg-white p-10 rounded-xl border text-center text-gray-500">Esta pantalla es solo para Ing. en Sistemas.</div>';
+    if (!window.can(user, 'techTools')) {
+        if (window.canResetAccess(user)) return renderToolsJefe();
+        return '<div class="bg-white p-10 rounded-xl border text-center text-gray-500">Esta pantalla es solo para Ing. en Sistemas y el Jefe.</div>';
+    }
     const card = (title, text, btn, accion, danger) => `
         <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5 flex flex-col gap-3">
             <div>
@@ -31,8 +35,26 @@ window.renderTools = function() {
 const ROLES_ACCESO = { jefe: 'Jefe', admin1: 'Admin. apartado 1', admin2: 'Admin. apartado 2', admin3: 'Admin. apartado 3', ing: 'Ing. en Sistemas', empresa: 'Empresa' };
 let usuariosEnCurso = false;
 
-// Modo API: respaldo del servidor, verificación de cadenas y restablecer acceso. Sin las herramientas de la demo.
-function renderToolsApi(card) {
+// El Jefe: solo restablecer acceso. En modo API, la lista del servidor (administradores e Ing. en
+// Sistemas); en la demo no hay cuentas en el servidor ni segundo factor que restablecer.
+function renderToolsJefe() {
+    const encabezado = `
+            <div>
+                <h2 class="text-lg font-bold text-slate-800">Herramientas</h2>
+                <p class="text-xs text-gray-500">Restablece el acceso del personal cuando alguien olvida su contraseña o pierde su celular.</p>
+            </div>`;
+    if (window.esModoApi && window.esModoApi()) return `<div class="space-y-4">${encabezado}${renderRestablecerAcceso()}</div>`;
+    return `
+        <div class="space-y-4">${encabezado}
+            <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
+                <h3 class="text-sm font-bold text-slate-800">Restablecer acceso</h3>
+                <p class="text-xs text-gray-600 mt-1">En el sistema conectado, aquí generas una contraseña temporal o borras el segundo factor de un administrador o del Ing. en Sistemas; se cierran sus sesiones y se te pide tu código. La demostración no tiene cuentas en el servidor ni segundo factor, así que aquí no hay accesos que restablecer.</p>
+            </div>
+        </div>`;
+}
+
+// Sección "Restablecer acceso" del modo API (Ing. en Sistemas y Jefe): la lista la filtra el servidor.
+function renderRestablecerAcceso() {
     const s = window.appState;
     if (!usuariosEnCurso && (s.usuariosHerramientas === null || s.usuariosHerramientas === undefined) && !s.usuariosHerramientasError) {
         usuariosEnCurso = true;
@@ -63,6 +85,18 @@ function renderToolsApi(card) {
             </tbody></table></div>`;
     }
     return `
+            <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                <div class="px-5 py-3 border-b border-gray-100 bg-gray-50">
+                    <h3 class="text-sm font-bold text-slate-800">Restablecer acceso</h3>
+                    <p class="text-xs text-gray-600 mt-1">Genera una contraseña temporal o borra el segundo factor de un usuario. Se cierran sus sesiones y se te pedirá tu código.</p>
+                </div>
+                ${acceso}
+            </div>`;
+}
+
+// Modo API (Ing. en Sistemas): respaldo del servidor, verificación de cadenas y restablecer acceso. Sin las herramientas de la demo.
+function renderToolsApi(card) {
+    return `
         <div class="space-y-4">
             <div>
                 <h2 class="text-lg font-bold text-slate-800">Herramientas</h2>
@@ -72,13 +106,7 @@ function renderToolsApi(card) {
                 ${card('Exportar a Excel', 'Descarga el respaldo en un archivo .xlsx con lo que tu rol puede ver (sin contraseñas).', 'Exportar a Excel', 'exportToExcel')}
                 ${card('Verificar cadena de firmas', 'Recalcula en el servidor las cadenas de la bitácora, las resoluciones y las bajas, y comprueba que no se hayan alterado.', 'Verificar firmas', 'verifySignatureChainUI')}
             </div>
-            <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-                <div class="px-5 py-3 border-b border-gray-100 bg-gray-50">
-                    <h3 class="text-sm font-bold text-slate-800">Restablecer acceso</h3>
-                    <p class="text-xs text-gray-600 mt-1">Genera una contraseña temporal o borra el segundo factor de un usuario. Se cierran sus sesiones y se te pedirá tu código.</p>
-                </div>
-                ${acceso}
-            </div>
+            ${renderRestablecerAcceso()}
         </div>`;
 }
 
@@ -138,7 +166,7 @@ window.verifySignatureChainUI = async function() {
 };
 
 window.restablecerContrasenaUI = async function(id) {
-    if (!window.can(window.currentUser(), 'techTools')) return;
+    if (!window.canResetAccess(window.currentUser())) return;
     const fila = (window.appState.usuariosHerramientas || []).find(u => u.id === id);
     if (!fila) return;
     const ok = await window.customConfirm('Restablecer contraseña', `Se generará una contraseña temporal para ${fila.usuario} y se cerrarán sus sesiones.`, null, { confirmText: 'Restablecer', danger: true });
@@ -148,7 +176,7 @@ window.restablecerContrasenaUI = async function(id) {
 };
 
 window.restablecerTotpUI = async function(id) {
-    if (!window.can(window.currentUser(), 'techTools')) return;
+    if (!window.canResetAccess(window.currentUser())) return;
     const fila = (window.appState.usuariosHerramientas || []).find(u => u.id === id);
     if (!fila) return;
     const ok = await window.customConfirm('Restablecer segundo factor', `Se borrará el segundo factor de ${fila.usuario}, deberá inscribirlo de nuevo al entrar y se cerrarán sus sesiones.`, null, { confirmText: 'Restablecer', danger: true });

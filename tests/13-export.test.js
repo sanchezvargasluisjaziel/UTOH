@@ -101,12 +101,17 @@ test('exportToExcel writes file, logs audit; alerts without XLSX; blocks empresa
     assert.equal(log.length, 1);
 });
 
-test('resetToDemoData and renderTools are for ing only', async () => {
+test('resetToDemoData is for ing only; the jefe sees only "Restablecer acceso" in tools', async () => {
     const ctx = load();
     ctx.setSession('u_jefe');
     await ctx.resetToDemoData();
     assert.ok(ctx.__swalCalls.some(c => c.method === 'fire' && c.args[0].titleText === 'Sin permiso'));
-    assert.match(ctx.renderTools(), /solo para Ing/);
+    const jefe = ctx.renderTools();
+    assert.ok(jefe.includes('Restablecer acceso'));
+    ['Cargar respaldo', 'Exportar a Excel', 'Restaurar datos de demostración', 'Verificar cadena de firmas', 'Reintentar migración'].forEach(t => assert.ok(!jefe.includes(t), t));
+    assert.ok(!/data-accion="(openImportDBModal|exportToExcel|verifySignatureChainUI|resetToDemoData|retryLegacyMigration)"/.test(jefe));
+    ctx.setSession('u_admin_cuota');
+    assert.match(ctx.renderTools(), /solo para Ing\. en Sistemas y el Jefe/);
     ctx.setSession('u_ing_sistemas');
     const html = ctx.renderTools();
     ['Cargar respaldo (JSON)', 'Exportar a Excel', 'Restaurar datos de demostración', 'Verificar cadena de firmas'].forEach(t => assert.ok(html.includes(t), t));
