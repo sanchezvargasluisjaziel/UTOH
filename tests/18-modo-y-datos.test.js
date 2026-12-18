@@ -175,6 +175,9 @@ test('datosDemo expone todas las operaciones y cada una devuelve una promesa', (
 // Secuencia fija; el SHA-256 de abajo se calculó con el código anterior al traslado (sin fechas ni azar reales).
 // Desde que el registro admite un solo apartado, la segunda solicitud (la rechazada) es de otra empresa; el
 // SHA-256 de esta secuencia se recalculó con el código anterior a ese cambio.
+// Desde que la demo guarda tCO2 y pcgAplicado al aprobar (decisión 2.8 A) la huella cambió de nuevo: se
+// comprobó que, al quitar esos dos campos de la única importación aprobada, el estado da la huella anterior
+// (5e80e101…), así que la diferencia es solo lo que se guarda ahora al aprobar.
 async function secuencia(ctx) {
     vm.runInContext(`(() => { let s = 12345; Math.random = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; })()`, ctx);
     let n = 0;
@@ -216,7 +219,7 @@ async function secuencia(ctx) {
 test('datosDemo conserva la lógica: el estado final coincide con el calculado antes del traslado', async () => {
     const ctx = loadApp(undefined, { now: NOW });
     const hash = await secuencia(ctx);
-    assert.strictEqual(hash, '5e80e1015a7a42359764bd649d91e5b994e381dfdc53e91ec14de16023ff4487');
+    assert.strictEqual(hash, '803f1bc7d009d18c490b5faf77f0b3e0a78fc635bd185e10d73b49a7a22b640f');
 });
 
 // ---------- operaciones extraídas de las vistas ----------

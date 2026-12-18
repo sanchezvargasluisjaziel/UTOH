@@ -146,3 +146,37 @@ test('cancel only pending; annul only approved with reason', async () => {
     assert.strictEqual(j.anulacion.folio, j.requestFolio);
     assert.strictEqual(ctx.collectSignedRecords(ctx.appState).filter(r => r.signature).length >= 2, true);
 });
+
+// Decisión 2.8 A, también en la demostración: al aprobar se guarda el tCO2 (y el PCG aplicado) de la
+// importación; corregir después el PCG de la sustancia no mueve el saldo de lo aprobado.
+test('approval stores tco2 and pcgAplicado; changing the PCG afterwards keeps the approved balance', async () => {
+    const ctx = setup();
+    const imp = (await ctx.submitImportRequest(req({ qty: 100 }))).imp;
+    assert.strictEqual(imp.tco2, undefined);
+    ctx.setSession('u_jefe');
+    assert.strictEqual((await ctx.resolveImportRequest(imp.id, 'aprobada', 'Cumple')).ok, true);
+    const gwp = ctx.getGwp('R-134a');
+    assert.strictEqual(imp.pcgAplicado, gwp);
+    assert.strictEqual(imp.tco2, ctx.round2(100 * gwp));
+    const antes = bal(ctx);
+    assert.strictEqual(antes.usedCO2, imp.tco2);
+    ctx.appState.substances.find(s => s.name === 'R-134a' && String(s.module) === '1').gwp = gwp + 1000;
+    const despues = bal(ctx);
+    assert.strictEqual(despues.usedCO2, antes.usedCO2);
+    assert.strictEqual(despues.usedTM, antes.usedTM);
+    // El comprobante y los reportes leen el mismo valor guardado.
+    assert.strictEqual(ctx.calcImpCO2(imp), imp.tco2);
+    // Lo pendiente sigue al PCG vigente.
+    ctx.setSession('u_c1');
+    assert.strictEqual((await ctx.submitImportRequest(req({ qty: 10 }))).ok, true);
+    assert.strictEqual(bal(ctx).pendingCO2, ctx.round2(10 * (gwp + 1000)));
+});
+
+test('a rejected request stores no tco2', async () => {
+    const ctx = setup();
+    const imp = (await ctx.submitImportRequest(req({ qty: 5 }))).imp;
+    ctx.setSession('u_jefe');
+    assert.strictEqual((await ctx.resolveImportRequest(imp.id, 'rechazada', 'No cumple')).ok, true);
+    assert.strictEqual(imp.tco2, undefined);
+    assert.strictEqual(imp.pcgAplicado, undefined);
+});

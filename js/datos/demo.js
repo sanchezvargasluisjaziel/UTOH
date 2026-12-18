@@ -416,6 +416,13 @@
                 imp.validUntil = window.authorizationValidity(imp);
                 imp.deliveredToAdmin = true;
                 imp.deliveredToCompany = true;
+                // Decisión 2.8 A: el apartado 1 guarda el PCG y el tCO2 del día en que se aprueba (como la
+                // API); el saldo, el comprobante y los reportes usan ese valor aunque el PCG cambie después.
+                const gwp = String(imp.module) === '1' ? window.getGwp(imp.type) : null;
+                if (gwp !== null) {
+                    imp.pcgAplicado = gwp;
+                    imp.tco2 = window.calcCO2(imp.qty, imp.type);
+                }
             }
             imp.resolution = { folio: imp.requestFolio, requestId: imp.id, decision, reason: cleanReason, by: user.username, at, signature: sig.signature, prev: sig.prev, short: sig.short };
             imp.status = decision;
