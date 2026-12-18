@@ -87,5 +87,6 @@ window.updateCompany = (...a) => window.datos.updateCompany(...a);
 window.editQuota = (...a) => window.datos.editQuota(...a);
 window.addSubstance = (...a) => window.datos.addSubstance(...a);
 window.editSubstance = (...a) => window.datos.editSubstance(...a);
+window.confirmSubstancePcg = (...a) => window.datos.confirmSubstancePcg(...a);
 window.addFiscalYear = (...a) => window.datos.addFiscalYear(...a);
 window.editFiscalYear = (...a) => window.datos.editFiscalYear(...a);

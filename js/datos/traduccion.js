@@ -29,7 +29,8 @@
             module: api.apartado,
             gwp: api.pcg,
             gwpConfirmed: api.pcgConfirmado,
-            gwpPending: !api.pcgConfirmado && api.pcg === null,
+            // Por confirmar: apartado 1 sin confirmar, tenga o no valor (como la marca de la demo).
+            gwpPending: !api.pcgConfirmado && api.apartado === '1',
             gwpNote: api.pcgNota,
             refrigerant: api.refrigerante,
             kind: sinNulo(api.tipo),

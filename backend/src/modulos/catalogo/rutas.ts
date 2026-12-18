@@ -8,6 +8,7 @@ import {
   consultaSustancias,
   cuerpoAnio,
   cuerpoCambioSustancia,
+  cuerpoConfirmarPcg,
   cuerpoSustancia,
   paramsSustancia,
   respuestaAnio,
@@ -15,7 +16,7 @@ import {
   respuestaListaSustancias,
   respuestaSustancia,
 } from './esquemas.js';
-import { cambiarSustancia, crearAnio, crearSustancia, listarAnios, listarSustancias } from './servicio.js';
+import { bloquearParaConfirmarPcg, cambiarSustancia, confirmarPcg, crearAnio, crearSustancia, listarAnios, listarSustancias } from './servicio.js';
 
 const apartadoValido = (v: unknown): ApartadoRuta | null => (v === '1' || v === '2' || v === '3' ? v : null);
 const APARTADO_DE_ADMIN: Record<string, ApartadoRuta | undefined> = { admin1: '1', admin2: '2', admin3: '3' };
@@ -67,6 +68,25 @@ export function registrarRutasCatalogo(app: FastifyInstance): void {
       const puede = (apartado: ApartadoRuta): boolean => can({ rol: s.rol }, 'editCatalog', apartado);
       return cambiarSustancia(trx as Transaction<BD>, actor(s), req.params.id, req.body, puede, req.id);
     },
+  });
+
+  // Confirmar el PCG que ya tiene una sustancia, sin cambiar el valor: solo el jefe (decide) y con
+  // el segundo factor, como las demás acciones que firma el jefe.
+  ruta(app, {
+    metodo: 'POST',
+    url: '/sustancias/:id/confirmar-pcg',
+    capacidad: 'decide',
+    apartado: () => null,
+    confirmacionTotp: true,
+    params: paramsSustancia,
+    cuerpo: cuerpoConfirmarPcg,
+    // Bloquea y revisa la fila antes de gastar el código: inexistente (404), sin PCG o ya
+    // confirmada (409) nunca queman un código.
+    bloquear: async (req, trx) => {
+      await bloquearParaConfirmarPcg(trx, req.params.id);
+    },
+    respuesta: respuestaSustancia,
+    manejar: (req, trx) => confirmarPcg(trx as Transaction<BD>, actor(req.sesion as Sesion), req.params.id, req.id),
   });
 
   ruta(app, {

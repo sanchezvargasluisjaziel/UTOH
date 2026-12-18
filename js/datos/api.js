@@ -404,6 +404,15 @@
         return r.ok ? { ok: true } : { ok: false, error: r.error };
     }
 
+    // Botón "Confirmar PCG" (solo el jefe): la API pide el segundo factor; una sola vez por sustancia.
+    async function confirmSubstancePcg(subId) {
+        return window.clienteApi.unaVez('sustancia:' + subId, async () => {
+            const r = await window.clienteApi.pedir('POST', `/sustancias/${encodeURIComponent(subId)}/confirmar-pcg`, {});
+            await recargarTras(COLECCIONES_POR_OPERACION.sustancias, r);
+            return r.ok ? { ok: true } : { ok: false, error: r.error };
+        });
+    }
+
     async function addFiscalYear(year) {
         const r = await window.clienteApi.pedir('POST', '/anios', { anio: typeof year === 'number' && !isFinite(year) ? String(year) : year });
         await recargarTras(COLECCIONES_POR_OPERACION.anios, r);
@@ -649,7 +658,7 @@
         login, enviarCodigoTotp, inscribirTotp, activarTotp, cambiarContrasena, logout, estadoPendiente,
         submitRegistration, requestAdditionalModule, cancelRegistrationRequest, resolveRegistration, expireRegistrationRequests,
         submitImportRequest, cancelImportRequest, resolveImportRequest, annulImport,
-        saveQuotaToDB, editQuota, saveAssignmentToDB, addSubstance, editSubstance, addFiscalYear, editFiscalYear,
+        saveQuotaToDB, editQuota, saveAssignmentToDB, addSubstance, editSubstance, confirmSubstancePcg, addFiscalYear, editFiscalYear,
         updateCompany, deactivateEntity, reactivateEntity,
         cargarHistorial, claveHistorial, cargarBitacora, exportToExcel, verifySignatureChain,
         cargarUsuarios, restablecerContrasena, restablecerTotp

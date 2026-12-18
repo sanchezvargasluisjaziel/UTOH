@@ -142,7 +142,7 @@ const DELEGADOS = [
     'submitRegistration', 'requestAdditionalModule', 'cancelRegistrationRequest', 'resolveRegistration', 'expireRegistrationRequests',
     'submitImportRequest', 'cancelImportRequest', 'resolveImportRequest', 'annulImport',
     'saveQuotaToDB', 'editQuota', 'saveAssignmentToDB',
-    'addSubstance', 'editSubstance', 'addFiscalYear', 'editFiscalYear',
+    'addSubstance', 'editSubstance', 'confirmSubstancePcg', 'addFiscalYear', 'editFiscalYear',
     'updateCompany', 'deactivateEntity', 'reactivateEntity',
     'exportToExcel', 'verifySignatureChain',
     'resetToDemoData', 'restoreUTOHCatalog', 'applyBackupState', 'retryLegacyMigration'

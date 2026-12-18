@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { cuerpoCodigoOpcional } from '../../auth/esquemas.js';
 
 // Las reglas de contenido (mensajes del frontend) las aplica el servicio; aquí solo se acota el
 // tamaño y el tipo de lo que llega. Un campo de más es 400.
@@ -23,6 +24,9 @@ export const cuerpoCambioSustancia = z.strictObject({
 });
 
 export const paramsSustancia = z.object({ id: z.uuid() });
+
+// Confirmar el PCG no lleva datos: solo el código del segundo factor (opcional dentro de la ventana).
+export const cuerpoConfirmarPcg = cuerpoCodigoOpcional;
 
 export const consultaSustancias = z.object({
   apartado: z.enum(['1', '2', '3']).optional(),

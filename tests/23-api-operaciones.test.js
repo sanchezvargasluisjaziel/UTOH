@@ -604,7 +604,7 @@ test('anios: en modo API la vista no muestra "Editar" en los años', () => {
     assert.ok(!html.includes('openEditYearModal'));
 });
 
-test('catálogo: en modo API la casilla de PCG confirmado se oculta y confirmed solo no manda nada', async () => {
+test('catálogo: la casilla de PCG confirmado se oculta (lo confirma el jefe con su botón) y confirmed solo no manda nada', async () => {
     const html = `<div id="edit-modal"><input id="edit-modal-id"><input id="edit-modal-type"><div id="edit-modal-title"></div>
 <div id="edit-modal-name-container"></div><div id="edit-modal-name-label"></div><input id="edit-modal-input">
 <div id="edit-modal-module-container"></div><select id="edit-modal-module"><option value="1">1</option></select><input id="edit-modal-tariff">
@@ -619,7 +619,9 @@ test('catálogo: en modo API la casilla de PCG confirmado se oculta y confirmed 
     window.appState.substances = [window.traduccion.sustancia({ ...sustancias[0], pcg: null, pcgConfirmado: false })];
     window.openEditSubstanceModal(SUS1);
     assert.ok(document.getElementById('lbl').classList.contains('hidden'));
-    assert.ok(document.getElementById('edit-modal-gwp-note').innerText.includes('queda confirmado'));
+    const nota = document.getElementById('edit-modal-gwp-note').innerText;
+    assert.ok(nota.includes('Confirmar PCG'), nota);
+    assert.ok(nota.includes('un factor distinto también lo confirma'), nota);
     const s = window.appState.substances[0];
     const r = await window.datosApi.editSubstance(SUS1, { name: s.name, module: s.module, tariff: s.tariff, refrigerant: s.refrigerant, gwp: null, confirmed: true });
     assert.strictEqual(r.sinCambio, true);

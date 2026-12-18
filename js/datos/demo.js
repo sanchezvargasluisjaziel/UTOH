@@ -924,6 +924,22 @@
         return { ok: true };
     };
 
+    // Botón "Confirmar PCG": el jefe confirma el PCG que ya tiene la sustancia, sin cambiar el valor.
+    ops.confirmSubstancePcg = function(subId) {
+        const user = window.currentUser();
+        if (!window.can(user, 'decide')) return { ok: false, error: 'No tienes permiso para esta acción.' };
+        const s = window.appState.substances.find(x => x.id === subId);
+        if (!s) return { ok: false, error: 'No se encontró la sustancia.' };
+        const gwp = (s.gwp === null || s.gwp === undefined || s.gwp === '') ? null : Number(s.gwp);
+        if (String(s.module) === '3' || gwp === null) return { ok: false, error: 'La sustancia no tiene PCG que confirmar. Captura el valor con "Editar".' };
+        if (s.gwpConfirmed === true || !s.gwpPending) return { ok: false, error: 'El PCG de esta sustancia ya está confirmado.' };
+        s.gwpConfirmed = true;
+        s.gwpPending = false;
+        s.gwpNote = '';
+        logAudit(`Confirmó el PCG ${gwp} de "${s.name}"`, 'Catálogo', { kind: 'edicion' });
+        return { ok: true };
+    };
+
     ops.addFiscalYear = function(year) {
         const error = validateYear(year);
         if (error) return { ok: false, error, titulo: 'No se pudo agregar el año fiscal' };

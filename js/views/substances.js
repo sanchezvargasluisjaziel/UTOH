@@ -74,6 +74,7 @@ function renderSubstances() {
                                 <td class="p-3.5 text-xs font-bold">${moduleName(s.module)}</td>
                                 <td class="p-3.5 text-right text-xs">${renderGwpCell(s)}</td>
                                 <td class="p-3.5 text-right whitespace-nowrap">
+                                    ${puedeConfirmarPcg(user, s) ? `<button data-accion="confirmarPcg" data-id="${escapeHtml(s.id)}" class="text-amber-700 hover:underline font-bold text-xs mr-3">Confirmar PCG</button>` : ''}
                                     ${window.can(user, 'editCatalog', s.module) ? `
                                         ${isActive(s) ? `<button data-accion="openEditSubstanceModal" data-id="${escapeHtml(s.id)}" class="text-indigo-600 hover:underline font-bold text-xs mr-3">Editar</button>
                                         <button data-accion="deactivateSubstance" data-id="${escapeHtml(s.id)}" class="text-red-500 hover:underline font-bold text-xs">Dar de baja</button>`
@@ -120,6 +121,27 @@ function renderGwpCell(s) {
     return `${value}<span class="block mt-1 text-[10px] font-bold text-amber-700" title="${note}">⚠ Por confirmar</span><span class="block text-[10px] text-gray-500">${note}</span>`;
 }
 
+// El Jefe (decide) confirma el PCG que ya tiene una sustancia activa marcada "por confirmar".
+function puedeConfirmarPcg(user, s) {
+    return window.can(user, 'decide') && isActive(s) && String(s.module) !== '3' && !!s.gwpPending && getGwp(s.name) !== null;
+}
+
+// Pide confirmación y confirma el PCG; en modo API el servidor pide además el código del segundo factor.
+async function confirmarPcg(subId) {
+    const s = window.appState.substances.find(x => x.id === subId);
+    if (!s) return;
+    const ok = await window.customConfirm('Confirmar PCG', `Se confirmará el PCG ${fmtNum(getGwp(s.name))} de "${s.name}" como valor oficial, sin cambiarlo. Quedará en la bitácora.`, null, { confirmText: 'Confirmar PCG', icon: 'question' });
+    if (!ok) return;
+    const r = await window.confirmSubstancePcg(subId);
+    if (!r.ok) {
+        customAlert('No se pudo confirmar el PCG', r.error, 'error');
+        window.renderAll();
+        return;
+    }
+    showToast('PCG confirmado');
+    window.renderAll();
+}
+
 // Aviso con cuántas sustancias tienen el PCG pendiente de confirmar.
 function pendingGwpNotice(subs) {
     const pending = subs.filter(s => s.gwpPending);
@@ -128,7 +150,7 @@ function pendingGwpNotice(subs) {
     return `
         <div class="mb-4 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-4 py-3 text-xs">
             <b>${pending.length} sustancia(s) con PCG por confirmar con Honduras</b> (${sinValor} sin valor todavía).
-            Al capturar el valor confirmado con "Editar", la marca desaparece.
+            El Jefe confirma el valor actual con "Confirmar PCG"; capturar un valor distinto con "Editar" también quita la marca.
         </div>
     `;
 }
@@ -140,5 +162,6 @@ window.registrarAccion('alternarCamposSustancia', el => {
     document.getElementById('sub_gwp_wrap').classList.toggle('hidden', el.value === '3');
 });
 window.registrarAccion('openEditSubstanceModal', el => window.openEditSubstanceModal(el.dataset.id));
+window.registrarAccion('confirmarPcg', el => confirmarPcg(el.dataset.id));
 window.registrarAccion('deactivateSubstance', el => window.deactivateSubstance(el.dataset.id));
 window.registrarAccion('reactivateSubstance', el => window.reactivateSubstance(el.dataset.id));

@@ -176,6 +176,43 @@ export async function cambiarSustancia(
   return sustanciaPorId(trx, id);
 }
 
+// ─── Confirmar el PCG (decisión 2.9: botón "Confirmar PCG" del jefe) ────────────────────────
+
+export const MENSAJE_PCG_YA_CONFIRMADO = 'El PCG de esta sustancia ya está confirmado.';
+export const MENSAJE_SIN_PCG = 'La sustancia no tiene PCG que confirmar. Captura el valor con "Editar".';
+
+interface FilaPcg {
+  apartado: Apartado;
+  nombre: string;
+  pcg: number | null;
+  pcg_confirmado: boolean;
+}
+
+/**
+ * Bloquea la sustancia (select … for update) y revisa que se pueda confirmar: 404 si no existe,
+ * 409 si no tiene PCG o si ya está confirmado. La ruta lo llama antes de gastar el código del
+ * segundo factor, así que un doble clic espera en la fila y recibe 409 sin quemar el código.
+ */
+export async function bloquearParaConfirmarPcg(trx: Transaction<BD>, id: string): Promise<FilaPcg> {
+  const { rows } = await sql<FilaPcg>`select apartado, nombre, pcg::float8 as pcg, pcg_confirmado from utoh.sustancias
+    where id = ${id}::uuid for update`.execute(trx);
+  const fila = rows[0];
+  if (!fila) throw new ErrorNegocio(MENSAJE_SIN_SUSTANCIA, 404);
+  if (fila.pcg === null) throw conflicto(MENSAJE_SIN_PCG);
+  if (fila.pcg_confirmado) throw conflicto(MENSAJE_PCG_YA_CONFIRMADO);
+  return fila;
+}
+
+/** Marca el PCG como confirmado sin cambiar su valor, quita la nota de pendiente y deja la bitácora. */
+export async function confirmarPcg(trx: Transaction<BD>, actor: ActorBitacora, id: string, idPeticion: string): Promise<RespuestaSustancia> {
+  const fila = await bloquearParaConfirmarPcg(trx, id);
+  await sql`update utoh.sustancias set pcg_confirmado = true, pcg_nota = null where id = ${id}::uuid`.execute(trx);
+  await bitacora(trx, actor, 'edicion', null, fila.apartado,
+    `Confirmó el PCG ${String(fila.pcg)} de ${fila.nombre} en "${etiquetaApartado(fila.apartado)}"`,
+    { sustancia: id, pcg: String(fila.pcg) }, idPeticion);
+  return sustanciaPorId(trx, id);
+}
+
 // ─── Años fiscales (validateYear, validators.js:223-228; handleAddYear) ─────────────────────
 
 export async function listarAnios(trx: Transaction<BD>): Promise<{ anio: number }[]> {

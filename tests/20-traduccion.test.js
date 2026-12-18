@@ -52,6 +52,10 @@ test('sustancia: confirmada, pendiente y equipo', () => {
     const pend = plano(ctx.traduccion.sustancia({ ...base, pcg: null, pcgConfirmado: false, pcgNota: 'Por confirmar con Honduras' }));
     assert.strictEqual(pend.gwpPending, true);
     assert.strictEqual(pend.gwpNote, 'Por confirmar con Honduras');
+    // Con valor pero sin confirmar también queda por confirmar (botón "Confirmar PCG" del jefe).
+    assert.strictEqual(plano(ctx.traduccion.sustancia({ ...base, pcg: 3985, pcgConfirmado: false })).gwpPending, true);
+    // Los apartados 2 y 3 no llevan PCG que confirmar (como en la demo).
+    assert.strictEqual(plano(ctx.traduccion.sustancia({ ...base, apartado: '2', pcg: null, pcgConfirmado: false })).gwpPending, false);
     const eq = plano(ctx.traduccion.sustancia({ ...base, apartado: '3', pcg: null, pcgConfirmado: false, refrigerante: 'R-410A', tipo: 'equipo' }));
     assert.strictEqual(eq.kind, 'equipo');
     assert.strictEqual(eq.refrigerant, 'R-410A');
