@@ -43,6 +43,16 @@ node --env-file=.env --import tsx scripts/usuario-crear.ts --recuperar <usuario>
 
 (`npm run usuario:crear -- --rol jefe --usuario <usuario>` sirve si las variables ya están exportadas.) Al entrar por primera vez, el jefe cambia la contraseña e inscribe su segundo factor.
 
+## Relevo del jefe o de un administrador
+
+Las cuentas del personal (jefe, administradores e Ing. en Sistemas) solo se crean por consola, con el mismo script: ni el jefe ni el Ing. en Sistemas dan de alta cuentas desde la pantalla. Cuando el jefe o un administrador deja su puesto, quien administra el servidor:
+
+1. Crea la cuenta de la persona nueva con su rol: `npm run usuario:crear -- --rol jefe --usuario <usuario_nuevo> [--correo <correo>]` (o `--rol admin1`, `admin2`, `admin3`, `ing`).
+2. Le entrega en persona la contraseña temporal que imprime el script (se muestra una sola vez). Al entrar, la persona cambia la contraseña e inscribe su segundo factor.
+3. Cierra el acceso de la cuenta saliente con `npm run usuario:crear -- --recuperar <usuario_saliente>` y **no entrega** esa contraseña temporal: cambia la contraseña, borra el segundo factor y cierra sus sesiones, así que nadie puede volver a entrar con ella.
+
+La cuenta saliente no se borra: sus firmas, resoluciones y movimientos de la bitácora siguen a su nombre. El script deja cada alta y cada recuperación en la bitácora como evento de seguridad. Si quien se va es un administrador o el Ing. en Sistemas, el jefe también puede restablecerle el acceso desde Herramientas, pero el alta de la persona nueva siempre es por consola.
+
 ## Rutas
 
 Todas bajo `/api/v1`. "Cap." es lo que revisa la ruta antes de entrar al servicio: `pública`, `sesión` (sesión completa; el permiso fino lo aplica el servicio o la seguridad por fila de la base), una capacidad de `can()` o los estados de sesión admitidos en `/auth`. "TOTP" indica que la ruta pide el segundo factor al firmar: se manda `codigoTotp` en el cuerpo o se sirve la ventana de 5 minutos que abre `POST /auth/confirmar`.
@@ -81,6 +91,10 @@ Todas bajo `/api/v1`. "Cap." es lo que revisa la ruta antes de entrar al servici
 | `POST /herramientas/usuarios/:id/restablecer-contrasena`, `POST /herramientas/usuarios/:id/restablecer-totp` | sesión; el servicio aplica la matriz del spec §7 (ing y jefe) | sí |
 
 Los dos restablecimientos piden el código del segundo factor de quien los ejecuta: primero se revisa la matriz y se bloquea al usuario objetivo, y solo después se gasta el código, así que un restablecimiento prohibido o a un usuario inexistente nunca lo quema. La contraseña temporal sale una sola vez, con `cache-control: no-store`, y el registro de la API la redacta (`temporal`).
+
+### Un solo apartado al registrarse
+
+`POST /registro` (registro inicial o de una empresa `sin_registro`) acepta exactamente un apartado: con más de uno distinto responde 400 "Solo puedes solicitar un apartado al registrarte. Los demás los solicitas desde tu cuenta cuando se apruebe tu registro." (el mismo apartado repetido cuenta como uno). Los demás apartados los pide la empresa ya registrada con `POST /registro/apartados`. La regla la aplica el servicio; la función de base `registrar_empresa` sigue admitiendo varias solicitudes por propuesta.
 
 ### Registrar de nuevo una empresa `sin_registro`
 
@@ -177,7 +191,7 @@ Nunca se sube `.env` ni la carpeta `secretos/` al repositorio, que es público. 
 - **RLS (seguridad por fila):** cada tabla filtra por el rol, la empresa y el apartado que la API fija en la transacción. Si una ruta de la API olvida revisar permisos, la base igual no devuelve filas de otra empresa; pero el aislamiento depende del contexto que fija la API (spec §6.4): una API comprometida podría declararse otra empresa o el jefe.
 - **Disparadores de solo agregar:** `bitacora`, `resoluciones` y `bajas` rechazan `UPDATE`, `DELETE` y `TRUNCATE`, también del dueño de las tablas. El dueño (o un superusuario) puede deshabilitar esos disparadores; por eso existe la cadena de hash, que delata la alteración, y el ancla externa diaria (WORM) de la etapa de despliegue, que detecta incluso una cadena reescrita completa.
 - **Cadena de hash:** cada fila de esas tablas guarda el hash de la anterior, y una función revisa que la cadena siga completa (ver más abajo). El orden lo fija un candado sobre la fila de la cabeza de cada cadena, que solo alcanzan funciones internas: nadie de fuera puede frenar las inserciones.
-- **Cuota en la base:** aunque la API se equivoque, la base rechaza solicitar más de lo disponible (aprobado más pendiente), aprobar por encima del límite y bajar una cuota de lo ya aprobado más lo pendiente.
+- **Cuota en la base:** aunque la API se equivoque, la base rechaza solicitar más de lo disponible (aprobado más pendiente), aprobar por encima del límite y bajar una cuota de lo ya aprobado más lo pendiente. En TCO2eq, cada importación aprobada cuenta con el tCO2 que guardó al aprobarse (migración `0015`): corregir después el PCG de la sustancia no mueve lo aprobado; lo pendiente se calcula con el PCG vigente.
 - **Cifrado por columna:** los datos sensibles de las empresas se guardan cifrados, ligados a su tabla, columna y fila, y la llave vive fuera de la base.
 - **Sesiones:** token aleatorio de 256 bits en la cookie `__Host-utoh_sesion` (`HttpOnly`, `Secure`, `SameSite=Strict`); en Redis solo vive su SHA-256, con inactividad de 30 minutos y máximo de 8 horas. La sesión guarda una huella de la credencial: un cambio o restablecimiento de contraseña, o la baja del usuario, la invalida aunque Redis no se purgue.
 - **CSRF:** `SameSite=Strict` más la revisión del encabezado `Origin` contra `ORIGENES_PERMITIDOS` en toda petición que no sea `GET` o `HEAD`.

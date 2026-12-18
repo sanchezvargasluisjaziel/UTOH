@@ -1,22 +1,31 @@
-# Preguntas para Jaziel
+# Decisiones del proyecto
 
-Necesitamos tu respuesta en estos puntos. Ya funcionan como se describe; si alguno no es así, lo cambiamos.
+Respuestas de Jaziel a "Control de Importaciones UTOH: decisiones pendientes" (revisión de diciembre de 2026). Los números son los de ese documento. Lo que no respondió sigue con la recomendación del documento.
 
-1. **Administradores de apartado.** Cada uno ve solo su apartado y **consulta** las solicitudes, pero solo el Jefe las aprueba o rechaza. ¿Está bien así o también deben poder decidir?
-2. **Ing. en Sistemas.** Tiene las herramientas técnicas (cargar respaldo y restaurar los datos de demostración) y consulta todo el sistema, pero no le llegan solicitudes. ¿Es correcto?
-3. **Empresa sin apartados.** Si a una empresa se le vencen o se le rechazan todos sus apartados, queda "sin registro" y puede volver a registrarse con el mismo RTN y correo, conservando su historial. ¿Está bien?
-4. **Empresa dada de baja.** No puede volver a registrarse por su cuenta: la tiene que reactivar el Jefe. ¿Está bien?
-5. **Importación aprobada con un error.** Ya no se puede editar: el Jefe la anula con motivo y la empresa vuelve a solicitarla. ¿Así debe ser?
-6. **Vigencia de la autorización.** Se muestra en el comprobante como fecha de llegada más 30 días (sin pasar del 31 de diciembre en sustancias con cuota), solo como dato informativo. ¿Debe bloquear algo al vencer?
-7. **Caso extraordinario** (Art. 31 del Acuerdo 006-2012). ¿Quieres que sea lo siguiente que hagamos?
-8. **PCG pendientes.** Faltan por confirmar con Honduras los PCG de 10 sustancias; 7 siguen sin valor (R-141a, HFC-223R y los polioles). ¿Nos los puedes pasar cuando los tengas?
+## Resueltas
 
-## Pendientes de la integración con la API
+- **2.1 Administradores de apartado.** Sin comentario: se queda como recomendaba el documento (opción A). Cada administrador ve solo su apartado y consulta las solicitudes; solo el Jefe aprueba o rechaza.
+- **2.2 Ing. en Sistemas.** Correcto, se queda así: tiene las herramientas técnicas y consulta todo, pero no le llegan solicitudes ni aprueba nada.
+- **2.3 ¿El Jefe también restablece accesos?** Opción B: también el Jefe, para cuando el Ing. no esté. Hecho: el Jefe tiene la pantalla Herramientas solo con la sección "Restablecer acceso" (contraseña temporal o segundo factor de los administradores y del Ing. en Sistemas, nunca de otro Jefe ni de las empresas). Confirma con su propio código del celular.
+- **2.4 Empresa que se queda sin apartados.** Correcto, se queda así: queda "sin registro" y puede volver a registrarse con el mismo RTN y correo, conservando su historial.
+- **2.5 Empresa dada de baja.** Correcto, se queda así: solo el Jefe la reactiva.
+- **2.6 Importación aprobada con un error.** Correcto, se queda así: el Jefe la anula con motivo y la empresa la vuelve a solicitar.
+- **2.8 ¿Qué PCG cuenta para el saldo de la cuota?** Opción A: cada importación cuenta con el tCO2 que guardó al aprobarse ("los PCG no van a cambiar en un buen rato"). Hecho: el saldo del servidor suma el tCO2 guardado en cada importación aprobada; corregir después el PCG de una sustancia ya no mueve el saldo de lo aprobado. Las solicitudes pendientes todavía no tienen tCO2 guardado y se calculan con el PCG vigente.
+- **2.9 Confirmar el PCG de una sustancia.** De acuerdo. Hecho: en el catálogo, junto a cada sustancia con PCG "por confirmar", el Jefe (solo el Jefe) tiene el botón "Confirmar PCG". Confirma el valor sin cambiarlo, pide su código del celular en el sistema conectado y queda en la bitácora.
+- **Registro de empresas con un solo apartado.** Al registrarse, la empresa ve los tres apartados pero elige uno solo ("Apartado que solicitas (seleccione uno)"). Los demás los solicita desde su cuenta cuando se aprueba su registro, con "Solicitar apartado adicional". El servidor rechaza un registro que pida más de uno.
+- **3. Decisiones que ya tomamos.** De acuerdo con todas.
+- **Alta de un jefe nuevo (o de un administrador).** Cuando el Jefe o un administrador deja su puesto, la cuenta nueva la da de alta quien administra el servidor, con `npm run usuario:crear`. Nadie la crea desde la pantalla, tampoco el Jefe ni el Ing. en Sistemas. El procedimiento está en [backend/README.md](backend/README.md#relevo-del-jefe-o-de-un-administrador).
+- **Verificación del correo o teléfono al registrarse.** Se hará después del despliegue: necesita el dominio (2.14) y un servicio de envío de correos o mensajes. Mientras tanto, el registro no manda correos.
 
-9. **Cuál PCG manda en el saldo de cuota.** El servidor calcula las toneladas de CO2 usadas como TM por el PCG vigente, pero cada importación guarda su propio tCO2 al aprobarse. Si el PCG cambia, las dos cifras pueden no coincidir. ¿Cuál debe gobernar el saldo?
-10. **Sustancia con PCG sin confirmar.** Desde la pantalla, en modo conectado, no se puede confirmar una sustancia que ya tiene PCG pero está sin confirmar: el servidor solo confirma cuando cambia el valor. ¿Se agrega una acción para confirmar?
-11. **Jefe sin pantalla de herramientas.** El servidor permite al jefe restablecer el acceso (contraseña y segundo factor) de otros usuarios, pero la pantalla de herramientas es solo del Ing. en Sistemas. ¿Se la damos también al jefe?
-12. **Usuario del firmante en la verificación pública.** La página pública de verificación muestra el nombre de usuario de quien firmó. ¿Es aceptable o prefieren mostrar solo el cargo?
-13. **Dominio y límites.** ¿Qué dominio propio se usará, y qué valores quieren para los límites de intentos (entrada, registro y verificación)?
-14. **Licencia del repositorio.** El repositorio aún no declara licencia (el código QR usa qrcode-generator, MIT). ¿Cuál quieren usar?
+## Abiertas
 
+- **2.7 Vigencia de la autorización.** Queda solo informativa (opción A) mientras Jaziel lo consulta con la UTOH ("Dejemos esta opción, les vamos a preguntar").
+- **2.10 PCG que faltan.** Siguen faltando los valores oficiales de las sustancias por confirmar con Honduras (7 sin valor: R-141a, HFC-223R y los polioles).
+- **2.11 Caso extraordinario (Art. 31 del Acuerdo 006-2012).** Sin respuesta todavía.
+- **2.12 Nombre en la verificación pública.** Jaziel se inclina por la opción B (solo el cargo), pero lo va a verificar.
+- **2.13 Cambio de la llave de firma.** Hay que revisarlo con la UTOH: tienen su propia firma electrónica, que es la que usarían.
+- **Puesta en línea (2.14 a 2.16).** Jaziel prefiere esperar a mostrarles el sistema como está: pueden pedir más cambios.
+- **2.14 Dirección del sitio.** Falta saber si la UTOH ya tiene un dominio propio donde poner la aplicación (por ejemplo, una subruta de un sitio existente). Si no lo tiene, Jaziel lo crea, lo que implica comprar el dominio.
+- **2.15 Límites contra abusos.** Pendiente de confirmar los valores. Jaziel puede subir o quitar el límite de la verificación de comprobantes (30 consultas por minuto por conexión) si en la oficina todos salen por la misma conexión.
+- **2.16 Datos de la demostración.** Se pueden pasar al sistema real para que se vean como prueba; falta decidir si se empieza desde cero sin datos reales. Para entregar la contraseña temporal a las empresas, Jaziel recomienda verificar en dos pasos al registrarse (correo o teléfono), lo que queda para después del despliegue (ver arriba).
+- **2.17 Licencia del código.** Sin respuesta todavía. El repositorio sigue sin declarar licencia (el código QR usa qrcode-generator, MIT).
