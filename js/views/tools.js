@@ -44,13 +44,8 @@ function renderToolsJefe() {
                 <p class="text-xs text-gray-500">Restablece el acceso del personal cuando alguien olvida su contraseña o pierde su celular.</p>
             </div>`;
     if (window.esModoApi && window.esModoApi()) return `<div class="space-y-4">${encabezado}${renderRestablecerAcceso()}</div>`;
-    return `
-        <div class="space-y-4">${encabezado}
-            <div class="bg-white rounded-xl border border-gray-200 shadow-sm p-5">
-                <h3 class="text-sm font-bold text-slate-800">Restablecer acceso</h3>
-                <p class="text-xs text-gray-600 mt-1">En el sistema conectado, aquí generas una contraseña temporal o borras el segundo factor de un administrador o del Ing. en Sistemas; se cierran sus sesiones y se te pide tu código. La demostración no tiene cuentas en el servidor ni segundo factor, así que aquí no hay accesos que restablecer.</p>
-            </div>
-        </div>`;
+    // En la demostración el jefe no tiene la pestaña (visibleTabs); si llega aquí no hay nada que restablecer.
+    return '<div class="bg-white p-10 rounded-xl border text-center text-gray-500">En la demostración no hay accesos del personal que restablecer.</div>';
 }
 
 // Sección "Restablecer acceso" del modo API (Ing. en Sistemas y Jefe): la lista la filtra el servidor.

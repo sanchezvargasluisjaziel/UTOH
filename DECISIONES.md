@@ -6,7 +6,7 @@ Respuestas de Jaziel a "Control de Importaciones UTOH: decisiones pendientes" (r
 
 - **2.1 Administradores de apartado.** Sin comentario: se queda como recomendaba el documento (opción A). Cada administrador ve solo su apartado y consulta las solicitudes; solo el Jefe aprueba o rechaza.
 - **2.2 Ing. en Sistemas.** Correcto, se queda así: tiene las herramientas técnicas y consulta todo, pero no le llegan solicitudes ni aprueba nada.
-- **2.3 ¿El Jefe también restablece accesos?** Opción B: también el Jefe, para cuando el Ing. no esté. Hecho: el Jefe tiene la pantalla Herramientas solo con la sección "Restablecer acceso" (contraseña temporal o segundo factor de los administradores y del Ing. en Sistemas, nunca de otro Jefe ni de las empresas). Confirma con su propio código del celular.
+- **2.3 ¿El Jefe también restablece accesos?** Opción B: también el Jefe, para cuando el Ing. no esté. Hecho: el Jefe tiene la pantalla Herramientas solo con la sección "Restablecer acceso" (contraseña temporal o segundo factor de los administradores y del Ing. en Sistemas, nunca de otro Jefe ni de las empresas). Confirma con su propio código del celular. En la demostración el Jefe no ve Herramientas, porque ahí no hay cuentas en el servidor que restablecer.
 - **2.4 Empresa que se queda sin apartados.** Correcto, se queda así: queda "sin registro" y puede volver a registrarse con el mismo RTN y correo, conservando su historial.
 - **2.5 Empresa dada de baja.** Correcto, se queda así: solo el Jefe la reactiva.
 - **2.6 Importación aprobada con un error.** Correcto, se queda así: el Jefe la anula con motivo y la empresa la vuelve a solicitar.

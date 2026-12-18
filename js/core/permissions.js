@@ -61,8 +61,10 @@ window.visibleTabs = function(user) {
     if (!user) return [];
     switch (user.role) {
         // 'history' va al final: se abre desde el botón Historial del catálogo y no tiene botón en la barra lateral
-        // El jefe entra a Herramientas solo para restablecer accesos (renderTools le muestra esa sección).
-        case 'jefe': return ['requests', 'quotas', 'mod1', 'mod2', 'mod3', 'companies', 'substances', 'years', 'audit', 'tools', 'history'];
+        // El jefe entra a Herramientas solo para restablecer accesos (renderTools le muestra esa sección), y solo
+        // en el sistema conectado: la demostración no tiene cuentas en el servidor que restablecer.
+        case 'jefe': return ['requests', 'quotas', 'mod1', 'mod2', 'mod3', 'companies', 'substances', 'years', 'audit',
+            ...(window.esModoApi && window.esModoApi() ? ['tools'] : []), 'history'];
         case 'admin1': return ['requests', 'mod1', 'quotas', 'companies', 'substances', 'audit', 'history'];
         case 'admin2': return ['requests', 'mod2', 'quotas', 'companies', 'substances', 'audit', 'history'];
         case 'admin3': return ['requests', 'mod3', 'quotas', 'companies', 'substances', 'audit', 'history'];
