@@ -855,6 +855,21 @@ describe('registro de una empresa sin_registro existente: la propuesta espera al
     expect(p.cerrada_en).not.toBeNull();
   });
 
+  it('re-registrar con más de un apartado es 400 y no deja propuesta, solicitudes ni cambios en la empresa', async () => {
+    const e = await existente();
+    const d = datos({ rtn: e.rtn, nombre: `Propuesta ${hex(6)}`, apartados: ['1', '2'] });
+    const r = await post('/registro', d);
+    expect(r.statusCode).toBe(400);
+    expect(r.json()).toEqual({ error: 'Solo puedes solicitar un apartado al registrarte. Los demás los solicitas desde tu cuenta cuando se apruebe tu registro.' });
+    expect(await consulta(sql`select 1 from utoh.propuestas_registro where empresa_id = ${e.empresaId}::uuid`)).toHaveLength(0);
+    expect(await solicitudesDe(e.empresaId)).toHaveLength(0);
+    const [empresa] = await consulta<{ nombre: string; estado: string }>(sql`select nombre, estado from utoh.empresas where id = ${e.empresaId}::uuid`);
+    expect(empresa).toEqual({ nombre: e.nombre, estado: 'sin_registro' });
+    const u = await filaUsuario(e.usuarioId);
+    expect(u.hash_contrasena).toBe(e.hashViejo);
+    expect(u.correo).toBe(e.correo);
+  });
+
   it('una propuesta con dos apartados se aplica al aprobar uno; rechazar uno y vencer el otro la descarta', async () => {
     const e = await existente();
     await reRegistrarEnBase(e, ['1', '2']);
