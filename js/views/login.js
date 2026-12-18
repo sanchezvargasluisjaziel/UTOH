@@ -80,7 +80,7 @@ function renderRegisterForm() {
         </div>`;
     const modules = ['1', '2', '3'].map(m => `
         <label class="flex items-start gap-2 p-2.5 border border-slate-200 rounded-lg cursor-pointer hover:bg-slate-50">
-            <input type="checkbox" name="reg_module" value="${m}" class="mt-0.5 h-4 w-4 rounded">
+            <input type="radio" name="reg_module" value="${m}" class="mt-0.5 h-4 w-4">
             <span class="text-xs leading-snug">
                 <span class="font-bold text-slate-800">${escapeHtml(window.moduleName(m))}</span><br>
                 <span class="text-slate-500">${escapeHtml(LOGIN_MODULE_DESCRIPTIONS[m])}</span>
@@ -101,7 +101,7 @@ function renderRegisterForm() {
                 ${field('reg_password2', 'Confirmar contraseña', 'password', 'autocomplete="new-password"')}
             </div>
             <fieldset>
-                <legend class="block text-xs font-bold text-slate-700 mb-1">Apartados que solicitas (al menos uno) <span class="text-red-500">*</span></legend>
+                <legend class="block text-xs font-bold text-slate-700 mb-1">Apartado que solicitas (seleccione uno) <span class="text-red-500">*</span></legend>
                 <div class="space-y-2">${modules}</div>
             </fieldset>
             <button type="submit" id="register_submit" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-bold shadow-sm transition-colors">Enviar solicitud</button>
@@ -200,7 +200,8 @@ window.handleRegisterSubmit = async function(e) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) return warn('Escribe un correo con formato válido.');
     if (data.password.length < 8) return warn('La contraseña debe tener al menos 8 caracteres.');
     if (data.password !== confirmPw) return warn('La contraseña y su confirmación no coinciden.');
-    if (data.modules.length === 0) return warn('Elige al menos un apartado.');
+    if (data.modules.length === 0) return warn('Elige un apartado.');
+    if (data.modules.length > 1) return warn(window.MENSAJE_UN_APARTADO);
     data.rtn = window.formatRTN(data.rtn);
 
     if (typeof window.submitRegistration !== 'function') {

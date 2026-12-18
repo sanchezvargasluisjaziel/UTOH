@@ -9,7 +9,8 @@ const imp1 = (over = {}) => ({ module: '1', substance: 'R-134a', tariff: '2903.3
 
 async function setup() {
     const ctx = loadApp(DEFAULT_FILES, { now: NOW });
-    await ctx.submitRegistration({ name: 'Frio Nuevo S.A.', rtn: '08011999123456', legalRep: 'Ana', email: 'a@x.com', phone: '1', address: 'TGU', password: 'Clave1234', modules: ['1', '3'] });
+    await ctx.submitRegistration({ name: 'Frio Nuevo S.A.', rtn: '08011999123456', legalRep: 'Ana', email: 'a@x.com', phone: '1', address: 'TGU', password: 'Clave1234', modules: ['1'] });
+    await ctx.submitRegistration({ name: 'Equipos Sur S.A.', rtn: '08011999654321', legalRep: 'Luis', email: 'l@x.com', phone: '2', address: 'SPS', password: 'Clave1234', modules: ['3'] });
     ctx.setSession('u_c1');
     assert.strictEqual((await ctx.submitImportRequest(imp1())).ok, true);
     return ctx;
@@ -23,7 +24,7 @@ test('listInboxItems scopes by role and filters', async () => {
     assert.strictEqual(all.filter(i => i.kind === 'registro').length, 2);
     assert.ok(all.some(i => i.kind === 'importacion' && i.companyName === 'FrioMax S.A.'));
     assert.ok(all.every(i => i.status === 'pendiente'));
-    assert.ok(ctx.listInboxItems(jefe, { kind: 'registro', module: '3' }).some(i => i.companyName === 'Frio Nuevo S.A.'));
+    assert.ok(ctx.listInboxItems(jefe, { kind: 'registro', module: '3' }).some(i => i.companyName === 'Equipos Sur S.A.'));
     const a1 = ctx.listInboxItems(user(ctx, 'admin.cuota'), { status: 'pendiente' });
     assert.ok(a1.length >= 2 && a1.every(i => i.module === '1'));
     assert.strictEqual(ctx.listInboxItems(user(ctx, 'ing.sistemas'), {}).length, 0);

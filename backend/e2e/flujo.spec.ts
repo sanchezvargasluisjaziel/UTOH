@@ -22,7 +22,7 @@ test('registro, cuota, solicitud, aprobación, comprobante verificable y anulaci
   const nombre = `Empresa E2E ${sufijo}`;
   const correo = `e2e${sufijo}@prueba.test`;
 
-  // --- La empresa solicita su registro en los apartados 1 y 3. ---
+  // --- La empresa solicita su registro en el apartado 1 (el registro admite uno solo). ---
   const ctxEmpresa = await browser.newContext();
   const empresa = await ctxEmpresa.newPage();
   await empresa.goto('/');
@@ -36,7 +36,6 @@ test('registro, cuota, solicitud, aprobación, comprobante verificable y anulaci
   await empresa.locator('#reg_password').fill(CONTRASENA_EMPRESA);
   await empresa.locator('#reg_password2').fill(CONTRASENA_EMPRESA);
   await empresa.locator('input[name="reg_module"][value="1"]').check();
-  await empresa.locator('input[name="reg_module"][value="3"]').check();
   await empresa.locator('#register_submit').click();
   const avisoRegistro = empresa.locator('.swal2-popup');
   await expect(avisoRegistro).toContainText('Solicitud enviada');

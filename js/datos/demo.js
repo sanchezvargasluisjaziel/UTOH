@@ -138,7 +138,9 @@
         const phone = String(d.phone || '').trim();
         const address = String(d.address || '').trim();
         const password = String(d.password || '');
-        const modules = [...new Set((Array.isArray(d.modules) ? d.modules : []).map(String))].filter(m => REG_VALID_MODULES.includes(m));
+        // El registro pide un solo apartado; los demás se solicitan ya registrada (requestAdditionalModule).
+        const pedidos = [...new Set((Array.isArray(d.modules) ? d.modules : []).map(String))];
+        const modules = pedidos.filter(m => REG_VALID_MODULES.includes(m));
 
         if (!window.hasSecureCrypto()) return { ok: false, error: 'sin_crypto' };
 
@@ -159,7 +161,8 @@
         if (!phone) return { ok: false, error: 'El teléfono es obligatorio.' };
         if (!address) return { ok: false, error: 'La dirección es obligatoria.' };
         if (password.length < 8) return { ok: false, error: 'La contraseña debe tener al menos 8 caracteres.' };
-        if (modules.length === 0) return { ok: false, error: 'Elige al menos un apartado.' };
+        if (pedidos.length > 1) return { ok: false, error: window.MENSAJE_UN_APARTADO };
+        if (modules.length === 0) return { ok: false, error: 'Elige un apartado.' };
 
         const reuseUser = reuse ? state.users.find(u => u.role === 'empresa' && u.companyId === reuse.id) : null;
         if (state.users.some(u => u !== reuseUser && String(u.email || '').toLowerCase() === email)) {

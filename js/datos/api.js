@@ -198,6 +198,8 @@
         const d = input || {};
         const texto = v => String(v === undefined || v === null ? '' : v).trim();
         const apartados = [...new Set((Array.isArray(d.modules) ? d.modules : []).map(String))];
+        // El servidor también lo rechaza (400); aquí se evita el viaje con el mismo mensaje.
+        if (apartados.length > 1) return { ok: false, error: window.MENSAJE_UN_APARTADO };
         const cuerpo = {
             nombre: texto(d.name).replace(/\s+/g, ' '), rtn: texto(d.rtn), correo: texto(d.email),
             representante: texto(d.legalRep), telefono: texto(d.phone), direccion: texto(d.address),

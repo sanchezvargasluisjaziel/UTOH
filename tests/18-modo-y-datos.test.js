@@ -173,6 +173,8 @@ test('datosDemo expone todas las operaciones y cada una devuelve una promesa', (
 // ---------- datosDemo conserva la lógica ----------
 
 // Secuencia fija; el SHA-256 de abajo se calculó con el código anterior al traslado (sin fechas ni azar reales).
+// Desde que el registro admite un solo apartado, la segunda solicitud (la rechazada) es de otra empresa; el
+// SHA-256 de esta secuencia se recalculó con el código anterior a ese cambio.
 async function secuencia(ctx) {
     vm.runInContext(`(() => { let s = 12345; Math.random = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; })()`, ctx);
     let n = 0;
@@ -182,11 +184,15 @@ async function secuencia(ctx) {
     };
     const reg = await ctx.submitRegistration({
         name: 'Frio Nuevo S.A.', rtn: '08011999123456', legalRep: 'Ana Perez', email: 'ana@frionuevo.com',
-        phone: '9999-0000', address: 'Tegucigalpa', password: 'Clave1234', modules: ['1', '2']
+        phone: '9999-0000', address: 'Tegucigalpa', password: 'Clave1234', modules: ['1']
+    });
+    const rechazada = await ctx.submitRegistration({
+        name: 'Equipos Sur S.A.', rtn: '08011999654321', legalRep: 'Luis Rivera', email: 'luis@equipossur.com',
+        phone: '9999-1111', address: 'San Pedro Sula', password: 'Clave1234', modules: ['2']
     });
     ctx.setSession('u_jefe');
     await ctx.resolveRegistration(reg.requests[0].id, 'aprobada', 'Cumple');
-    await ctx.resolveRegistration(reg.requests[1].id, 'rechazada', 'No cumple');
+    await ctx.resolveRegistration(rechazada.requests[0].id, 'rechazada', 'No cumple');
     await ctx.login('friomax.sa', 'Demo2026!');
     const imp = await ctx.submitImportRequest({ module: '1', substance: 'R-134a', tariff: '2903.39', qty: 100, orderDate: '2026-06-15', arrivalDate: '2026-06-30' });
     const otra = await ctx.submitImportRequest({ module: '1', substance: 'R-134a', tariff: '2903.39', qty: 10, orderDate: '2026-06-16', arrivalDate: '2026-06-30' });
@@ -210,7 +216,7 @@ async function secuencia(ctx) {
 test('datosDemo conserva la lógica: el estado final coincide con el calculado antes del traslado', async () => {
     const ctx = loadApp(undefined, { now: NOW });
     const hash = await secuencia(ctx);
-    assert.strictEqual(hash, '3a7bf25213e70f934372a68ab40a59a61226941ee39f4d41869090905bad56e6');
+    assert.strictEqual(hash, '5e80e1015a7a42359764bd649d91e5b994e381dfdc53e91ec14de16023ff4487');
 });
 
 // ---------- operaciones extraídas de las vistas ----------

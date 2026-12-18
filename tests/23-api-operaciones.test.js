@@ -28,14 +28,26 @@ test('registro: registrar envía el cuerpo exacto y sin apartados repetidos', as
     });
     const r = await ctx.datosApi.submitRegistration({
         name: ' Empresa  Uno ', rtn: '0801-1999-000011', email: 'a@b.hn', legalRep: 'Ana', phone: '9999-0000',
-        address: 'Calle 1', password: 'Clave-Segura-1', modules: ['1', '2', '1']
+        address: 'Calle 1', password: 'Clave-Segura-1', modules: ['2', '2']
     });
     assert.deepStrictEqual(JSON.parse(JSON.stringify(r)), { ok: true, folios: ['REG-9'], usuario: 'empresa.uno', mensaje: 'Listo.' });
     const llamada = fetch.llamadas.find(l => l.metodo === 'POST' && l.url === `${A}/registro`);
     assert.deepStrictEqual(JSON.parse(JSON.stringify(llamada.cuerpo)), {
         nombre: 'Empresa Uno', rtn: '0801-1999-000011', correo: 'a@b.hn', representante: 'Ana', telefono: '9999-0000',
-        direccion: 'Calle 1', contrasena: 'Clave-Segura-1', apartados: ['1', '2']
+        direccion: 'Calle 1', contrasena: 'Clave-Segura-1', apartados: ['2']
     });
+});
+
+test('registro: más de un apartado se rechaza sin llamar a la API', async () => {
+    const { ctx, fetch } = cargar({});
+    const r = await ctx.datosApi.submitRegistration({
+        name: 'Empresa Uno', rtn: '0801-1999-000011', email: 'a@b.hn', legalRep: 'Ana', phone: '9999-0000',
+        address: 'Calle 1', password: 'Clave-Segura-1', modules: ['1', '2']
+    });
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(r)), {
+        ok: false, error: 'Solo puedes solicitar un apartado al registrarte. Los demás los solicitas desde tu cuenta cuando se apruebe tu registro.'
+    });
+    assert.strictEqual(fetch.llamadas.filter(l => l.url === `${A}/registro`).length, 0);
 });
 
 test('registro: un 401 del envío público no termina la sesión y devuelve el error', async () => {

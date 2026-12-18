@@ -19,6 +19,9 @@ window.formatRTN = function(rtn) {
 };
 
 // Estados que cuentan para la unicidad de nombre, RTN y correo (una empresa sin_registro puede volver a registrarse).
+// El registro de una empresa pide un solo apartado (el servidor aplica la misma regla y el mismo texto).
+window.MENSAJE_UN_APARTADO = 'Solo puedes solicitar un apartado al registrarte. Los demás los solicitas desde tu cuenta cuando se apruebe tu registro.';
+
 window.COMPANY_UNIQUE_STATUSES = ['pendiente', 'activa', 'baja'];
 
 // Valida los datos de una empresa. excludeId sirve al editar (ignora a la propia empresa). email es opcional.

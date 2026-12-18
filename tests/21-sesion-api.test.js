@@ -123,6 +123,35 @@ test('en modo API la pantalla de entrar no lista usuarios de demostración', () 
     assert.ok(!/Demo2026/.test(document.getElementById('auth-screen').textContent));
 });
 
+test('el registro muestra los 3 apartados como opción única y envía solo el elegido', async () => {
+    const { window, document, fetch } = cargar({
+        [`POST ${A}/registro`]: { estado: 201, cuerpo: { folios: ['REG-1'], usuario: 'frio.nuevo', mensaje: 'Listo.' } }
+    });
+    window.renderAuthScreen('register');
+    const pantalla = document.getElementById('auth-screen');
+    const opciones = Array.from(pantalla.querySelectorAll('input[name="reg_module"]'));
+    assert.deepStrictEqual(opciones.map(o => [o.type, o.value]), [['radio', '1'], ['radio', '2'], ['radio', '3']]);
+    assert.ok(pantalla.querySelector('legend').textContent.includes('Apartado que solicitas (seleccione uno)'));
+    const llenar = (id, v) => { document.getElementById(id).value = v; };
+    llenar('reg_name', 'Frio Nuevo S.A.'); llenar('reg_rtn', '0801-1999-123456'); llenar('reg_legal_rep', 'Ana');
+    llenar('reg_email', 'ana@frionuevo.hn'); llenar('reg_phone', '9999-0000'); llenar('reg_address', 'Tegucigalpa');
+    const clave = 'Clave-Segura-2026';
+    llenar('reg_password', clave); llenar('reg_password2', clave);
+    // Sin elegir apartado no se envía nada.
+    enviar(window, 'form');
+    await esperar();
+    assert.strictEqual(fetch.llamadas.length, 0);
+    assert.strictEqual(window.__swalCalls[0].args[0].text, 'Elige un apartado.');
+    // Al marcar otro, el anterior se desmarca: solo viaja uno.
+    opciones[0].checked = true;
+    opciones[2].checked = true;
+    assert.strictEqual(opciones[0].checked, false);
+    enviar(window, 'form');
+    await esperar();
+    const envio = fetch.llamadas.find(l => l.metodo === 'POST' && l.url === `${A}/registro`);
+    assert.deepStrictEqual(Array.from(envio.cuerpo.apartados), ['3']);
+});
+
 test('cada estado lleva a su pantalla', async () => {
     const { window, document } = cargar({
         [`POST ${A}/auth/totp/inscribir`]: { estado: 200, cuerpo: { secreto: SECRETO, uri: URI } }
