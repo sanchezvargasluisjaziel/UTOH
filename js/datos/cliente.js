@@ -29,8 +29,14 @@
         return url;
     }
 
-    function opcionesDe(metodo, cuerpo) {
+    // tipoArchivo: el cuerpo es un archivo y se envía tal cual con ese Content-Type (no como JSON).
+    function opcionesDe(metodo, cuerpo, tipoArchivo) {
         const init = { method: metodo, credentials: 'same-origin' };
+        if (tipoArchivo) {
+            init.headers = { 'Content-Type': tipoArchivo };
+            init.body = cuerpo;
+            return init;
+        }
         if (cuerpo !== undefined) {
             init.headers = { 'Content-Type': 'application/json' };
             init.body = JSON.stringify(cuerpo);
@@ -42,7 +48,7 @@
     async function enviar(metodo, ruta, cuerpo, opciones) {
         let res;
         try {
-            res = await window.fetch(direccion(ruta, opciones && opciones.consulta), opcionesDe(metodo, cuerpo));
+            res = await window.fetch(direccion(ruta, opciones && opciones.consulta), opcionesDe(metodo, cuerpo, opciones && opciones.tipoArchivo));
         } catch (err) {
             return { ok: false, estado: 0, error: MENSAJE_RED };
         }
@@ -121,6 +127,9 @@
         return { ok: true, blob, nombre };
     }
 
+    // Sube un archivo como cuerpo binario. Usa pedir(): mismas reglas de sesión, red y mensajes que el resto.
+    const subirArchivo = (ruta, archivo, tipoArchivo, consulta) => pedir('POST', ruta, archivo, { consulta, tipoArchivo });
+
     // Pide todas las páginas con limite/desplazamiento hasta recibir menos de `limite` filas.
     async function pedirTodo(ruta, limite, consulta) {
         const filas = [];
@@ -148,7 +157,7 @@
     }
 
     window.clienteApi = {
-        pedir, pedirArchivo, pedirTodo, unaVez,
+        pedir, pedirArchivo, subirArchivo, pedirTodo, unaVez,
         MENSAJE_RED, MENSAJE_SESION_TERMINADA, MENSAJE_EN_CURSO, MENSAJE_CONFIRMACION_CANCELADA
     };
 })();

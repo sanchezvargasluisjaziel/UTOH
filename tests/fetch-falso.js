@@ -1,5 +1,5 @@
 /* fetch falso para las pruebas del frontend.
-   crearFetchFalso(rutas) -> fetch, con fetch.llamadas = [{ metodo, url, cuerpo }].
+   crearFetchFalso(rutas) -> fetch, con fetch.llamadas = [{ metodo, url, cuerpo, consulta, encabezados }].
    La llave de cada ruta es 'MÉTODO /ruta' (sin cadena de consulta). El valor puede ser:
      - una Respuesta,
      - un arreglo de Respuestas (se consume en orden; la última se repite al agotarse),
@@ -30,7 +30,7 @@ function crearFetchFalso(rutas = {}) {
         if (typeof cuerpo === 'string') {
             try { cuerpo = JSON.parse(cuerpo); } catch (err) { /* se conserva el texto */ }
         }
-        const peticion = { metodo, url: url.pathname, cuerpo };
+        const peticion = { metodo, url: url.pathname, cuerpo, consulta: Object.fromEntries(url.searchParams), encabezados: { ...(init.headers || {}) } };
         fetchFalso.llamadas.push(peticion);
 
         let respuesta = elegir(`${metodo} ${url.pathname}`);

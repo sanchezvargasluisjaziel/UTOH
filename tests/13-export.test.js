@@ -64,7 +64,7 @@ test('formula-like company name is prefixed; bajas are included with Estado', ()
 test('imports sheets have Spanish headers; Equipos adds mod-3 columns', () => {
     const ctx = load();
     const sheets = ctx.buildExportSheets(user(ctx, 'jefe'));
-    assert.deepEqual(Array.from(sheets['Sin cuota'].headers), ['Folio solicitud', 'Folio UTOH', 'Empresa', 'Sustancia/Equipo', 'Fracción', 'Cantidad', 'Unidad', 'Fecha orden', 'Fecha llegada', 'AF', 'Estado', 'Motivo', 'Resuelto por', 'Fecha resolución', 'Firma (FD)', 'Vigente hasta']);
+    assert.deepEqual(Array.from(sheets['Sin cuota'].headers), ['Folio solicitud', 'Folio UTOH', 'Empresa', 'Sustancia/Equipo', 'Fracción', 'Cantidad', 'Unidad', 'Fecha orden', 'Fecha llegada', 'AF', 'Estado', 'Motivo', 'Resuelto por', 'Fecha resolución', 'Firma (FD)', 'Vigente hasta', 'Proveedor', 'Número de factura', 'Medio de transporte', 'Aduana de ingreso']);
     assert.deepEqual(Array.from(sheets.Equipos.headers).slice(-7), ['Condición', 'Tipo', 'Marca', 'Origen', 'Gas', 'Carga kg', 'Clasificación']);
     sheets['Sujetas a cuota'].forEach(r => assert.equal(r.Unidad, 'TM'));
     sheets.Equipos.forEach(r => assert.equal(r.Unidad, 'Unidades'));

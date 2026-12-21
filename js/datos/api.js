@@ -8,6 +8,7 @@
         registro: ['solicitudes', 'empresas', 'bitacora'],
         solicitudes: ['solicitudes', 'empresas', 'bitacora'],
         importaciones: ['importaciones', 'cuotas', 'bitacora'],
+        documentos: ['importaciones', 'bitacora'],
         cuotas: ['cuotas', 'bitacora'],
         asignaciones: ['asignaciones', 'bitacora'],
         sustancias: ['sustancias', 'bitacora'],
@@ -251,8 +252,42 @@
         return t === '' ? null : t;
     };
 
+    const F = () => window.formularioImportacion;
+
+    // Sube los documentos uno por uno. Uno que falla no detiene a los demás; si la sesión termina ya no se intenta.
+    // Devuelve { subidos: [adjunto], fallidos: [{ tipo, nombre, error }], conflicto }.
+    async function subirDocumentos(impId, documentos) {
+        const miEpoca = epoca;
+        const subidos = [];
+        const fallidos = [];
+        let conflicto = false;
+        let sinSesion = false;
+        for (const d of documentos) {
+            const nombre = F().nombreDe(d.archivo);
+            let r = { ok: false, estado: 401, error: window.clienteApi.MENSAJE_SESION_TERMINADA };
+            if (!sinSesion) {
+                r = await window.clienteApi.subirArchivo(`/importaciones/${encodeURIComponent(impId)}/adjuntos`, d.archivo, F().mimeDe(d.archivo), { tipo: d.tipo, nombre });
+            }
+            if (r.ok) subidos.push(r.datos);
+            else fallidos.push({ tipo: d.tipo, nombre, error: r.error });
+            if (r.estado === 409) conflicto = true;
+            if (r.estado === 401 || epoca !== miEpoca) sinSesion = true;
+        }
+        return { subidos, fallidos, conflicto, sinSesion };
+    }
+
+    // Misma revisión que hace el servidor, antes de enviar nada. Devuelve un mensaje o null.
+    async function revisarDocumentos(documentos, yaTiene) {
+        for (let i = 0; i < documentos.length; i++) {
+            const error = await F().revisarArchivo(documentos[i].archivo, yaTiene + i);
+            if (error) return error;
+        }
+        return null;
+    }
+
     async function submitImportRequest(input) {
         const d = input || {};
+        const documentos = d.documentos || [];
         const mod = String(d.module);
         const sustancias = window.appState.substances || [];
         const sustancia = sustancias.find(s => s.name === d.substance && String(s.module) === mod);
@@ -261,7 +296,8 @@
             apartado: mod, sustanciaId: sustancia.id, fraccion: textoONulo(d.tariff), cantidad: d.qty,
             fechaOrden: String(d.orderDate || ''), fechaLlegada: textoONulo(d.arrivalDate),
             descripcion: null, estadoEquipo: null, tipoArticulo: null, marca: null, origen: null,
-            gasSustanciaId: null, gasTexto: null, cargaGasKg: null
+            gasSustanciaId: null, gasTexto: null, cargaGasKg: null,
+            formulario: d.form ? F().normalizar(d.form, mod) : null
         };
         if (mod === '3') {
             cuerpo.descripcion = textoONulo(d.productDescription);
@@ -274,9 +310,43 @@
             else cuerpo.gasTexto = textoONulo(d.gasLabel);
             cuerpo.cargaGasKg = textoONulo(d.gasChargeKg);
         }
+        const errorDocumento = await revisarDocumentos(documentos, 0);
+        if (errorDocumento) return { ok: false, error: errorDocumento };
+        const miEpoca = epoca;
         const r = await window.clienteApi.pedir('POST', '/importaciones', cuerpo);
-        await recargarImportaciones(r);
-        return r.ok ? { ok: true, imp: T().importacion(r.datos) } : { ok: false, error: r.error };
+        if (!r.ok) {
+            await recargarImportaciones(r);
+            return { ok: false, error: r.error };
+        }
+        // La solicitud ya existe: si un documento falla se avisa, pero el resultado sigue siendo un envío correcto.
+        const imp = T().importacion(r.datos);
+        const docs = await subirDocumentos(imp.id, documentos);
+        imp.adjuntos = imp.adjuntos.concat(docs.subidos);
+        if (epoca === miEpoca) await recargarImportaciones(r);
+        return { ok: true, imp, documentosFallidos: docs.fallidos };
+    }
+
+    // Agrega documentos a una solicitud pendiente: { ok, error?, subidos, fallidos }.
+    async function addImportDocuments(impId, documentos) {
+        const lista = documentos || [];
+        const actual = (window.appState.imports || []).find(i => i.id === impId);
+        const error = await revisarDocumentos(lista, actual ? (actual.adjuntos || []).length : 0);
+        if (error) return { ok: false, error, subidos: 0, fallidos: [] };
+        const docs = await subirDocumentos(impId, lista);
+        if (!docs.sinSesion && (docs.subidos.length || docs.conflicto)) await recargar(COLECCIONES_POR_OPERACION.documentos);
+        const r = { ok: docs.fallidos.length === 0, subidos: docs.subidos.length, fallidos: docs.fallidos };
+        if (!r.ok) r.error = docs.fallidos[0].error;
+        return r;
+    }
+
+    // Descarga un documento con la sesión abierta.
+    async function downloadImportDocument(impId, adjuntoId) {
+        const r = await window.clienteApi.pedirArchivo(`/importaciones/${encodeURIComponent(impId)}/adjuntos/${encodeURIComponent(adjuntoId)}`);
+        if (!r.ok) return { ok: false, error: r.error };
+        const imp = (window.appState.imports || []).find(i => i.id === impId);
+        const adjunto = imp && (imp.adjuntos || []).find(a => a.id === adjuntoId);
+        descargarBlob(r.blob, adjunto ? adjunto.nombre : r.nombre);
+        return { ok: true };
     }
 
     async function cancelImportRequest(impId) {
@@ -657,7 +727,7 @@
         iniciar, cargarTodo, recargar, vaciar, COLECCIONES_POR_OPERACION,
         login, enviarCodigoTotp, inscribirTotp, activarTotp, cambiarContrasena, logout, estadoPendiente,
         submitRegistration, requestAdditionalModule, cancelRegistrationRequest, resolveRegistration, expireRegistrationRequests,
-        submitImportRequest, cancelImportRequest, resolveImportRequest, annulImport,
+        submitImportRequest, addImportDocuments, downloadImportDocument, cancelImportRequest, resolveImportRequest, annulImport,
         saveQuotaToDB, editQuota, saveAssignmentToDB, addSubstance, editSubstance, confirmSubstancePcg, addFiscalYear, editFiscalYear,
         updateCompany, deactivateEntity, reactivateEntity,
         cargarHistorial, claveHistorial, cargarBitacora, exportToExcel, verifySignatureChain,

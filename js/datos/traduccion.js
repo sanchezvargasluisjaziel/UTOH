@@ -101,6 +101,9 @@
             validUntil: sinNulo(api.vigencia),
             requestedAt: api.creadaEn
         };
+        // Mismo objeto que en la API; null en las solicitudes anteriores al formulario.
+        r.form = api.formulario || null;
+        r.adjuntos = Array.isArray(api.adjuntos) ? api.adjuntos : [];
         if (api.resolucion) r.resolution = firma(api.resolucion);
         if (api.anulacion) r.anulacion = firma(api.anulacion);
         return r;

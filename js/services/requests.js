@@ -75,6 +75,8 @@ window.cancelRegistrationRequest = (...a) => window.datos.cancelRegistrationRequ
 window.resolveRegistration = (...a) => window.datos.resolveRegistration(...a);
 window.expireRegistrationRequests = (...a) => window.datos.expireRegistrationRequests(...a);
 window.submitImportRequest = (...a) => window.datos.submitImportRequest(...a);
+window.addImportDocuments = (...a) => window.datos.addImportDocuments(...a);
+window.downloadImportDocument = (...a) => window.datos.downloadImportDocument(...a);
 window.cancelImportRequest = (...a) => window.datos.cancelImportRequest(...a);
 window.resolveImportRequest = (...a) => window.datos.resolveImportRequest(...a);
 window.annulImport = (...a) => window.datos.annulImport(...a);

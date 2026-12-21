@@ -2,10 +2,11 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { loadApp, DEFAULT_FILES } = require('./harness');
+const { formularioDe } = require('./formulario-valido');
 
 const NOW = Date.parse('2026-12-01T12:00:00.000Z');
 const HOUR = 3600000, DAY = 24 * HOUR;
-const imp1 = (over = {}) => ({ module: '1', substance: 'R-134a', tariff: '2903.39', qty: 100, orderDate: '2026-06-15', arrivalDate: '2026-06-30', ...over });
+const imp1 = (over = {}) => ({ module: '1', substance: 'R-134a', tariff: '2903.39', qty: 100, orderDate: '2026-06-15', arrivalDate: '2026-06-30', form: formularioDe('1', 100), ...over });
 
 async function setup() {
     const ctx = loadApp(DEFAULT_FILES, { now: NOW });

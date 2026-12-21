@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { loadApp } = require('./harness');
 const { crearFetchFalso } = require('./fetch-falso');
+const { formularioDe, llenarModal } = require('./formulario-valido');
 
 const A = '/api/v1';
 const ID = '11111111-1111-4111-8111-111111111111';
@@ -180,7 +181,9 @@ test('registro: expireRegistrationRequests solo recarga solicitudes', async () =
 });
 
 // ---- importaciones ----
-const { DEFAULT_FILES } = require('./harness');
+const fs = require('node:fs');
+const path = require('node:path');
+const { DEFAULT_FILES, ROOT } = require('./harness');
 const { cargarConDom } = require('./dom');
 const SUS1 = '22222222-2222-4222-8222-222222222222';
 const SUS3 = '33333333-3333-4333-8333-333333333333';
@@ -212,14 +215,14 @@ const json = v => JSON.parse(JSON.stringify(v));
 
 test('importaciones: solicitar apartado 1 envía el cuerpo exacto y devuelve la fila traducida', async () => {
     const { ctx, fetch } = cargarImp({ [`POST ${A}/importaciones`]: { estado: 201, cuerpo: impApi() } });
-    const r = await ctx.datosApi.submitImportRequest({ module: '1', substance: 'HFC-134a', tariff: '2903.39', qty: 2, orderDate: '2026-03-01', arrivalDate: '2026-03-16' });
+    const r = await ctx.datosApi.submitImportRequest({ module: '1', substance: 'HFC-134a', tariff: '2903.39', qty: 2, orderDate: '2026-03-01', arrivalDate: '2026-03-16', form: formularioDe('1', 2) });
     assert.strictEqual(r.ok, true);
     assert.strictEqual(r.imp.requestFolio, 'SOL-IMP-2026-M1-000001');
     assert.strictEqual(r.imp.fiscalYear, 2026);
     const llamada = fetch.llamadas.find(l => l.metodo === 'POST' && l.url === `${A}/importaciones`);
     assert.deepStrictEqual(json(llamada.cuerpo), {
         apartado: '1', sustanciaId: SUS1, fraccion: '2903.39', cantidad: 2, fechaOrden: '2026-03-01', fechaLlegada: '2026-03-16',
-        descripcion: null, estadoEquipo: null, tipoArticulo: null, marca: null, origen: null, gasSustanciaId: null, gasTexto: null, cargaGasKg: null
+        descripcion: null, estadoEquipo: null, tipoArticulo: null, marca: null, origen: null, gasSustanciaId: null, gasTexto: null, cargaGasKg: null, formulario: formularioDe('1', 2)
     });
     // La bitácora solo se pide a quien tiene permiso de auditoría (la empresa no).
     const l = rutas(fetch);
@@ -231,14 +234,14 @@ test('importaciones: solicitar apartado 3 envía los campos del equipo', async (
     const r = await ctx.datosApi.submitImportRequest({
         module: '3', substance: 'Aire acondicionado', tariff: '8415.10', qty: 4, orderDate: '2026-03-01', arrivalDate: '',
         productDescription: 'Mini split', condition: 'nuevo', itemKind: 'equipo', brand: 'Marca', origin: 'China',
-        gasSubstanceId: GAS, gasLabel: 'R-410A', gasChargeKg: '1.5'
+        gasSubstanceId: GAS, gasLabel: 'R-410A', gasChargeKg: '1.5', form: formularioDe('3')
     });
     assert.strictEqual(r.ok, true);
     const llamada = fetch.llamadas.find(l => l.metodo === 'POST' && l.url === `${A}/importaciones`);
     assert.deepStrictEqual(json(llamada.cuerpo), {
         apartado: '3', sustanciaId: SUS3, fraccion: '8415.10', cantidad: 4, fechaOrden: '2026-03-01', fechaLlegada: null,
         descripcion: 'Mini split', estadoEquipo: 'nuevo', tipoArticulo: 'equipo', marca: 'Marca', origen: 'China',
-        gasSustanciaId: GAS, gasTexto: null, cargaGasKg: '1.5'
+        gasSustanciaId: GAS, gasTexto: null, cargaGasKg: '1.5', formulario: formularioDe('3')
     });
 });
 
@@ -351,9 +354,8 @@ test('importaciones: el CO2 de una importación histórica usa el tco2 del servi
 });
 
 // ---- importaciones en pantalla (jsdom) ----
-const HTML_IMP = `<div id="import-modal"><input id="modal_current_module" value="1"><input id="modal_order_date" value="2026-03-01">
-<select id="modal_type_select_mod1"><option value="HFC-134a" selected>HFC-134a</option></select><input id="modal_tariff" value="2903.39">
-<input id="modal_qty" value="2"><input id="modal_arrival_date" value="2026-03-16"><button id="modal_submit"></button></div><div id="rec_resolution"></div>`;
+// Con el index.html real: así la prueba también falla si cambia un id del formulario.
+const HTML_IMP = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 function cargarPantalla(rutas) {
     const fetch = crearFetchFalso(rutas);
     const { window, document } = cargarConDom(HTML_IMP, [...DEFAULT_FILES, 'js/modals/import-modal.js', 'js/modals/receipt.js']);
@@ -366,9 +368,15 @@ function cargarPantalla(rutas) {
 
 test('importaciones: con error de red el modal sigue abierto y los campos conservan lo escrito', async () => {
     const { window, document } = cargarPantalla({ [`POST ${A}/importaciones`]: { red: true } });
+    window.appState.companies = [{ id: 'e1', name: 'Empresa Uno', status: 'activa' }];
+    window.approvedModules = () => ['2'];
+    window.appState.substances.push({ id: 's2', name: 'HFO-1234yf', tariff: '2903.51', module: '2', active: true });
+    window.openModuleImportModal('2');
+    llenarModal(document, '2');
     await window.handleImportSubmit({ preventDefault() {} });
     assert.strictEqual(document.getElementById('import-modal').classList.contains('hidden'), false);
-    assert.strictEqual(document.getElementById('modal_qty').value, '2');
+    assert.strictEqual(document.getElementById('modal_qty').value, '0.3405');
+    assert.strictEqual(document.getElementById('modal_proveedor').value, 'Proveedor X');
     assert.ok(window.__swalCalls.length > 0);
 });
 

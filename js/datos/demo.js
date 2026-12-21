@@ -93,6 +93,22 @@
         });
     }
 
+    const F = () => window.formularioImportacion;
+
+    // Mensaje del primer documento que no cumple las reglas de la API, o null.
+    async function revisarDocumentosDemo(documentos, yaTiene) {
+        for (let i = 0; i < documentos.length; i++) {
+            const error = await F().revisarArchivo(documentos[i].archivo, yaTiene + i);
+            if (error) return error;
+        }
+        return null;
+    }
+
+    // La demostración no guarda el archivo: solo su nombre, tipo y tamaño.
+    function metadatosDe(d) {
+        return { id: regNewId('doc_'), tipo: d.tipo, nombre: F().nombreDe(d.archivo), mime: F().mimeDe(d.archivo), tamano: d.archivo.size, creadoEn: new Date().toISOString() };
+    }
+
     function cleanText(v) { return String(v === undefined || v === null ? '' : v).trim(); }
 
     // =========================================================================
@@ -314,9 +330,14 @@
         return { ok: true, request: req, company };
     };
 
-    ops.submitImportRequest = function(data) {
+    ops.submitImportRequest = async function(data) {
         const state = window.appState;
         const d = data || {};
+        const documentos = d.documentos || [];
+        if (documentos.length) {
+            const errorDocumento = await revisarDocumentosDemo(documentos, 0);
+            if (errorDocumento) return { ok: false, error: errorDocumento };
+        }
         const user = window.currentUser();
         if (!user || user.role !== 'empresa') return { ok: false, error: 'Solo las empresas pueden solicitar importaciones.' };
         const company = state.companies.find(c => c.id === user.companyId);
@@ -332,12 +353,15 @@
             description: mod === '3' ? productDescription : undefined
         });
         if (error) return { ok: false, error };
+        if (!d.arrivalDate) return { ok: false, error: `Falta: ${F().ETIQUETAS.fechaLlegada}.` };
         let equipment = null;
         if (mod === '3') {
             const r = validateEquipmentFields(d, productDescription);
             if (r.error) return { ok: false, error: r.error };
             equipment = r.fields;
         }
+        const formulario = F().preparar(d.form, mod, qty);
+        if (formulario.error) return { ok: false, error: formulario.error };
 
         const fiscalYear = window.calculateFiscalYear(d.orderDate);
         if (!state.fiscalYears.some(y => Number(y.year) === fiscalYear)) {
@@ -369,13 +393,45 @@
             requestedBy: label,
             requestedAt: nowIso,
             registeredBy: label,
-            registeredAt: nowIso
+            registeredAt: nowIso,
+            form: formulario.form,
+            adjuntos: documentos.map(metadatosDe)
         };
         state.imports.unshift(imp);
         window.logAudit(`Solicitó importación [${requestFolio}] en "${window.moduleName(mod)}": ${imp.qty} ${mod === '3' ? 'Unidades' : 'Ton'} de ${imp.type} para ${company.name} (AF ${fiscalYear})`,
             window.moduleName(mod), { companyId: company.id, module: mod, kind: 'solicitud' });
         regPersist();
-        return { ok: true, imp };
+        return { ok: true, imp, documentosFallidos: [] };
+    };
+
+    // La empresa agrega documentos a una solicitud suya pendiente (solo metadatos en la demostración).
+    ops.addImportDocuments = async function(impId, documentos) {
+        const lista = documentos || [];
+        const no = error => ({ ok: false, error, subidos: 0, fallidos: [] });
+        const buscar = () => {
+            const imp = window.appState.imports.find(i => i.id === impId);
+            const user = window.currentUser();
+            if (!imp || !user || user.role !== 'empresa' || user.companyId !== imp.companyId) return { error: 'No se encontró la solicitud.' };
+            if (imp.status !== 'pendiente' || imp._resolving) return { error: F().MENSAJES.noPendiente };
+            return { imp };
+        };
+        const antes = buscar();
+        if (antes.error) return no(antes.error);
+        const error = await revisarDocumentosDemo(lista, (antes.imp.adjuntos || []).length);
+        if (error) return no(error);
+        // Tras leer los archivos se vuelve a revisar: la solicitud pudo resolverse mientras tanto.
+        const { imp, error: despues } = buscar();
+        if (despues) return no(despues);
+        if ((imp.adjuntos || []).length + lista.length > F().MAX_ADJUNTOS) return no(F().MENSAJES.maximo);
+        imp.adjuntos = (imp.adjuntos || []).concat(lista.map(metadatosDe));
+        window.logAudit(`Agregó ${lista.length} documento(s) a la solicitud de importación [${imp.requestFolio}]`,
+            window.moduleName(imp.module), { companyId: imp.companyId, module: imp.module, kind: 'solicitud' });
+        regPersist();
+        return { ok: true, imp, subidos: lista.length, fallidos: [] };
+    };
+
+    ops.downloadImportDocument = function() {
+        return { ok: false, error: F().MENSAJES.demoSinArchivo };
     };
 
     ops.resolveImportRequest = async function(impId, decision, reason) {

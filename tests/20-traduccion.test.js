@@ -114,8 +114,17 @@ test('importacion: solicitud pendiente de apartado 1', () => {
     assert.deepStrictEqual(r, {
         id: ID(20), module: '1', company: 'Frío Prueba', companyId: ID(1), type: 'R-134a', tariff: '2903.45.00.00', qty: 3.5,
         orderDate: '2031-03-01', arrivalDate: '', fiscalYear: 2031, productDescription: '', status: 'pendiente',
-        requestFolio: 'SOL-IMP-2031-M1-0001', requestedAt: '2031-03-01T15:00:00.000Z'
+        requestFolio: 'SOL-IMP-2031-M1-0001', requestedAt: '2031-03-01T15:00:00.000Z', form: null, adjuntos: []
     });
+});
+
+test('importacion: el formulario y los documentos pasan tal como los manda la API', () => {
+    const { ctx } = cargar();
+    const formulario = { personaAutorizada: null, dniAutorizada: null, envases: null };
+    const adjuntos = [{ id: ID(30), tipo: 'factura', nombre: 'f.pdf', mime: 'application/pdf', tamano: 10, creadoEn: '2031-03-01T15:00:00.000Z' }];
+    const r = plano(ctx.traduccion.importacion(importacionApi({ formulario, adjuntos })));
+    assert.deepStrictEqual(r.form, formulario);
+    assert.deepStrictEqual(r.adjuntos, adjuntos);
 });
 
 test('importacion: aprobada con folio, código, vigencia y resolución', () => {
