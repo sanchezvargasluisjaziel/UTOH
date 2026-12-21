@@ -245,7 +245,7 @@ export async function sembrarDemo(
       await sql`update utoh.importaciones i set estado = 'aprobada', resuelta_en = now(), resuelta_por = ${jefeId},
           folio_utoh = ${m.folioUtoh}, codigo_autorizacion = ${m.codigo},
           pcg_aplicado = case when i.apartado = '1' then s.pcg end,
-          tco2 = case when i.apartado = '1' then round(i.cantidad * s.pcg, 2) end
+          tco2 = case when i.apartado = '1' then i.cantidad * s.pcg end
         from utoh.sustancias s where s.id = i.sustancia_id and i.id = ${creada?.id}`.execute(trx);
     }
 

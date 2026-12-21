@@ -1,4 +1,5 @@
 import { sql, type Transaction } from 'kysely';
+import { errorConfirmarFirma } from '../../auth/confirmacion.js';
 import type { Cifrador } from '../../cripto/cifrado.js';
 import type { Apartado, BD, RolUsuario } from '../../db/tipos.js';
 import type { Firmador } from '../../firma/firmador.js';
@@ -17,7 +18,6 @@ export const MENSAJE_YA_EN_BAJA = 'Ya está dado de baja.';
 export const MENSAJE_NO_EN_BAJA = 'No está dado de baja.';
 export const MENSAJE_MOTIVO = 'El motivo es obligatorio.';
 export const MENSAJE_RESOLVIENDO = 'Hay una solicitud de la empresa resolviéndose en este momento. Intente de nuevo.';
-export const MENSAJE_CONFIRMAR_FIRMA = 'Confirma la firma con tu código del segundo factor.';
 
 // COMPANY_UNIQUE_STATUSES (validators.js:27): RTN y correo solo chocan con estas.
 const ESTADOS_UNICOS = sql`('pendiente', 'activa', 'baja')`;
@@ -351,7 +351,7 @@ export async function ejecutarAccion(trx: Transaction<BD>, firmador: Firmador, d
 
   if (o.tipo === 'empresa') {
     const confirmadoMfaEn = d.confirmadoMfaEn;
-    if (confirmadoMfaEn === null) throw new ErrorNegocio(MENSAJE_CONFIRMAR_FIRMA, 403);
+    if (confirmadoMfaEn === null) throw errorConfirmarFirma();
     const { rows: autor } = await sql<{ usuario: string }>`select usuario::text as usuario from utoh.usuarios where id = ${d.usuarioId}::uuid`.execute(trx);
     const firma = await registrarResolucion(trx, firmador, {
       tipoObjeto: 'empresa',

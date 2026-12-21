@@ -1,15 +1,19 @@
-import { randomBytes, randomInt } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { sql, type Transaction } from 'kysely';
-import type { Apartado, BD } from '../../db/tipos.js';
+import type { Cifrador } from '../../cripto/cifrado.js';
+import type { Apartado, BD, RolUsuario } from '../../db/tipos.js';
 import type { Firmador } from '../../firma/firmador.js';
 import { anulacionDe, COLUMNAS_RESOLUCION, resolucionDe, unionResoluciones, type FilaResolucion } from '../../firma/lectura.js';
 import { registrarResolucion } from '../../firma/resoluciones.js';
 import { ErrorNegocio } from '../../http/errores.js';
-import { bitacora, etiquetaApartado, type ActorBitacora } from '../comun.js';
-import type { CuerpoSolicitud, RespuestaImportacion } from './esquemas.js';
+import { bitacora, etiquetaApartado, type ActorBitacora, type RegistroAdvertencias } from '../comun.js';
+import { nombreReservado } from './adjuntos.js';
+import type { CuerpoSolicitud, RespuestaAdjunto, RespuestaImportacion } from './esquemas.js';
+import { validarFormulario, type FormularioPublico } from './formulario.js';
 import {
   conflicto,
   errorDeCuota,
+  exigirLlegada,
   invalido,
   validarDescripcion,
   validarEquipo,
@@ -66,6 +70,18 @@ interface FilaImportacion extends FilaResolucion {
   anulada_en: Date | null;
   anulada_por: string | null;
   motivo_anulacion: string | null;
+  formulario: FormularioPublico | null;
+  persona_autorizada_cifrado: string | null;
+  dni_autorizada_cifrado: string | null;
+  adjuntos: RespuestaAdjunto[];
+}
+
+/** Quién lee y con qué se descifra: de eso depende que vea los datos de la persona autorizada. */
+export interface Lector {
+  cifrador: Cifrador;
+  rol: RolUsuario;
+  empresaId: string | null;
+  log?: RegistroAdvertencias | undefined;
 }
 
 // Fechas como texto (el controlador de pg las vuelve Date en hora local) y numéricos como float8.
@@ -75,13 +91,29 @@ const COLUMNAS = sql`i.id, i.folio_solicitud, i.folio_utoh, i.codigo_autorizacio
   i.estado_equipo, i.tipo_articulo, i.marca, i.origen, i.gas_sustancia_id, i.gas_texto,
   i.carga_gas_kg::float8 as carga_gas_kg, i.pcg_aplicado::float8 as pcg_aplicado, i.tco2::float8 as tco2,
   i.vigencia::text as vigencia, i.estado, i.creada_en, i.resuelta_en, i.resuelta_por, i.anulada_en, i.anulada_por,
-  i.motivo_anulacion, ${COLUMNAS_RESOLUCION}`;
+  i.motivo_anulacion, i.formulario, i.persona_autorizada_cifrado, i.dni_autorizada_cifrado, adj.adjuntos, ${COLUMNAS_RESOLUCION}`;
 const DESDE_BASE = sql`utoh.importaciones i join utoh.empresas e on e.id = i.empresa_id join utoh.sustancias s on s.id = i.sustancia_id`;
-const DESDE = sql`${DESDE_BASE} ${unionResoluciones('importacion', sql`i.id`)}`;
+// Los documentos salen en la misma consulta y solo sus datos: el contenido nunca se lee aquí.
+const UNION_ADJUNTOS = sql`cross join lateral (select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'tipo', a.tipo, 'nombre', a.nombre,
+  'mime', a.mime, 'tamano', a.tamano, 'creadoEn', to_char(a.creado_en at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) order by a.creado_en, a.id), '[]'::jsonb) as adjuntos
+  from utoh.adjuntos a where a.importacion_id = i.id) adj`;
+const DESDE = sql`${DESDE_BASE} ${unionResoluciones('importacion', sql`i.id`)} ${UNION_ADJUNTOS}`;
 
 const iso = (f: Date | null): string | null => (f === null ? null : f.toISOString());
 
-function aSalida(f: FilaImportacion): RespuestaImportacion {
+function aSalida(f: FilaImportacion, lector: Lector): RespuestaImportacion {
+  // Misma regla que los datos sensibles de la empresa (empresas/servicio.ts): el jefe y la propia empresa.
+  const veDatos = lector.rol === 'jefe' || (lector.rol === 'empresa' && lector.empresaId === f.empresa_id);
+  const claro = (cifrado: string | null, campo: string): string | null => {
+    if (!veDatos || cifrado === null) return null;
+    try {
+      return lector.cifrador.descifrar(cifrado, `importaciones.${campo}.${f.id}`);
+    } catch {
+      // Una fila dañada no tira todo el listado: ese campo sale null y se avisa sin el valor.
+      lector.log?.warn({ evento: 'descifrado_fallido', importacionId: f.id, campo }, 'No se pudo descifrar un dato de la importación');
+      return null;
+    }
+  };
   return {
     id: f.id,
     folioSolicitud: f.folio_solicitud,
@@ -117,12 +149,19 @@ function aSalida(f: FilaImportacion): RespuestaImportacion {
     motivoAnulacion: f.motivo_anulacion,
     resolucion: resolucionDe(f),
     anulacion: anulacionDe(f),
+    formulario: f.formulario === null ? null : {
+      personaAutorizada: claro(f.persona_autorizada_cifrado, 'persona_autorizada'),
+      dniAutorizada: claro(f.dni_autorizada_cifrado, 'dni_autorizada'),
+      ...f.formulario,
+    },
+    // El nombre de un archivo puede llevar el de una persona ("DNI de …"): quien no ve los datos sensibles recibe uno genérico.
+    adjuntos: veDatos ? f.adjuntos : f.adjuntos.map((a) => ({ ...a, nombre: nombreReservado(a) })),
   };
 }
 
-async function importacionPorId(trx: Transaction<BD>, id: string): Promise<RespuestaImportacion | null> {
+async function importacionPorId(trx: Transaction<BD>, id: string, lector: Lector): Promise<RespuestaImportacion | null> {
   const { rows } = await sql<FilaImportacion>`select ${COLUMNAS} from ${DESDE} where i.id = ${id}::uuid`.execute(trx);
-  return rows[0] ? aSalida(rows[0]) : null;
+  return rows[0] ? aSalida(rows[0], lector) : null;
 }
 
 export interface FiltroImportaciones {
@@ -135,7 +174,7 @@ export interface FiltroImportaciones {
 }
 
 /** Lo que la seguridad por fila deje ver a quien llama, con los filtros pedidos. */
-export async function listarImportaciones(trx: Transaction<BD>, f: FiltroImportaciones): Promise<RespuestaImportacion[]> {
+export async function listarImportaciones(trx: Transaction<BD>, f: FiltroImportaciones, lector: Lector): Promise<RespuestaImportacion[]> {
   const porApartado = f.apartado ? sql`and i.apartado = ${f.apartado}` : sql``;
   const porAnio = f.anio === undefined ? sql`` : sql`and i.anio_fiscal = ${f.anio}`;
   const porEstado = f.estado ? sql`and i.estado = ${f.estado}` : sql``;
@@ -143,7 +182,7 @@ export async function listarImportaciones(trx: Transaction<BD>, f: FiltroImporta
   const { rows } = await sql<FilaImportacion>`select ${COLUMNAS} from ${DESDE}
     where true ${porApartado} ${porAnio} ${porEstado} ${porEmpresa}
     order by i.creada_en desc, i.id limit ${f.limite} offset ${f.desplazamiento}`.execute(trx);
-  return rows.map(aSalida);
+  return rows.map((r) => aSalida(r, lector));
 }
 
 // ─── Cuota ──────────────────────────────────────────────────────────────────────────────────
@@ -224,6 +263,7 @@ export async function solicitarImportacion(
   rol: string,
   c: CuerpoSolicitud,
   idPeticion: string,
+  lector: Lector,
 ): Promise<RespuestaImportacion> {
   if (rol !== 'empresa' || actor.empresaId === null) throw new ErrorNegocio('Solo las empresas pueden solicitar importaciones.', 403);
   const empresaId = actor.empresaId;
@@ -250,8 +290,9 @@ export async function solicitarImportacion(
   }
   let descripcion: string | null = null;
   let equipo: Equipo | null = null;
+  if (c.apartado === '3') descripcion = validarDescripcion(c);
+  exigirLlegada(comunes.fechaLlegada);
   if (c.apartado === '3') {
-    descripcion = validarDescripcion(c);
     let gas: GasEncontrado | null = null;
     if (c.gasSustanciaId) {
       const { rows } = await sql<GasEncontrado>`select id, apartado, activo from utoh.sustancias where id = ${c.gasSustanciaId}::uuid`.execute(trx);
@@ -261,23 +302,28 @@ export async function solicitarImportacion(
   }
   const fraccion = (c.fraccion ?? '').trim() === '' ? sustancia.fraccion : (c.fraccion as string).trim();
   if (!/^\d{4}\.\d{2}\.\d{2}\.\d{2}$/.test(fraccion)) throw invalido('La fracción arancelaria debe tener el formato 0000.00.00.00.');
+  const revision = validarFormulario(c.formulario, c.apartado, comunes.cantidad);
+  if (!revision.ok) throw invalido(revision.error);
+  const { persona, publico } = revision.formulario;
 
   // Un año fiscal nuevo se agrega al catálogo, como hace el frontend.
   await sql`insert into utoh.anios_fiscales (anio) values (${comunes.anioFiscal}) on conflict do nothing`.execute(trx);
   const clave = `SOL-IMP-${comunes.anioFiscal}-M${c.apartado}`;
   const { rows: numero } = await sql<{ n: string }>`select utoh.siguiente_numero(${clave}) as n`.execute(trx);
   const folio = `${clave}-${String(numero[0]?.n).padStart(6, '0')}`;
-  let id: string;
+  // El id se genera aquí porque es parte del contexto con el que se cifran los datos personales.
+  const id = randomUUID();
   try {
-    id = await conPunto(trx, async () => {
-      const { rows } = await sql<{ id: string }>`insert into utoh.importaciones
-        (folio_solicitud, empresa_id, apartado, sustancia_id, fraccion, cantidad, fecha_orden, fecha_llegada, descripcion,
-         estado_equipo, tipo_articulo, marca, origen, gas_sustancia_id, gas_texto, carga_gas_kg)
-        values (${folio}, ${empresaId}::uuid, ${c.apartado}, ${sustancia.id}::uuid, ${fraccion}, ${comunes.cantidad}, ${comunes.fechaOrden}::date,
+    await conPunto(trx, async () => {
+      await sql`insert into utoh.importaciones
+        (id, folio_solicitud, empresa_id, apartado, sustancia_id, fraccion, cantidad, fecha_orden, fecha_llegada, descripcion,
+         estado_equipo, tipo_articulo, marca, origen, gas_sustancia_id, gas_texto, carga_gas_kg,
+         formulario, persona_autorizada_cifrado, dni_autorizada_cifrado)
+        values (${id}::uuid, ${folio}, ${empresaId}::uuid, ${c.apartado}, ${sustancia.id}::uuid, ${fraccion}, ${comunes.cantidad}, ${comunes.fechaOrden}::date,
           ${comunes.fechaLlegada}::date, ${descripcion}, ${equipo?.estadoEquipo ?? null}, ${equipo?.tipoArticulo ?? null}, ${equipo?.marca ?? null},
-          ${equipo?.origen ?? null}, ${equipo?.gasSustanciaId ?? null}::uuid, ${equipo?.gasTexto ?? null}, ${equipo?.cargaGasKg ?? null})
-        returning id`.execute(trx);
-      return (rows[0] as { id: string }).id;
+          ${equipo?.origen ?? null}, ${equipo?.gasSustanciaId ?? null}::uuid, ${equipo?.gasTexto ?? null}, ${equipo?.cargaGasKg ?? null},
+          ${JSON.stringify(publico)}::jsonb, ${lector.cifrador.cifrar(persona.personaAutorizada, `importaciones.persona_autorizada.${id}`)},
+          ${lector.cifrador.cifrar(persona.dniAutorizada, `importaciones.dni_autorizada.${id}`)})`.execute(trx);
     });
   } catch (error) {
     if (c.apartado === '1' && esErrorCuota(error)) throw await mensajeDeCarrera(trx, objetoCuota, null);
@@ -287,7 +333,7 @@ export async function solicitarImportacion(
   await bitacora(trx, actor, 'solicitud', empresaId, c.apartado,
     `Solicitó importación [${folio}] en "${etiquetaApartado(c.apartado)}": ${comunes.cantidad} ${unidad} de ${sustancia.nombre} para ${empresa.nombre} (AF ${comunes.anioFiscal})`,
     { folio, apartado: c.apartado }, idPeticion);
-  return (await importacionPorId(trx, id)) as RespuestaImportacion;
+  return (await importacionPorId(trx, id, lector)) as RespuestaImportacion;
 }
 
 // ─── Cancelar ───────────────────────────────────────────────────────────────────────────────
@@ -299,6 +345,7 @@ export async function cancelarImportacion(
   rol: string,
   id: string,
   idPeticion: string,
+  lector: Lector,
 ): Promise<RespuestaImportacion> {
   // Con la seguridad por fila, la solicitud de otra empresa no existe para quien cancela.
   const { rows } = await sql<{ folio_solicitud: string; apartado: string; empresa_id: string }>`select folio_solicitud, apartado, empresa_id
@@ -312,7 +359,7 @@ export async function cancelarImportacion(
   await bitacora(trx, actor, 'cancelacion', i.empresa_id, i.apartado,
     `Canceló la solicitud de importación [${i.folio_solicitud}] en "${etiquetaApartado(i.apartado)}"`,
     { folio: i.folio_solicitud, apartado: i.apartado }, idPeticion);
-  return (await importacionPorId(trx, id)) as RespuestaImportacion;
+  return (await importacionPorId(trx, id, lector)) as RespuestaImportacion;
 }
 
 // ─── Resolver y anular ──────────────────────────────────────────────────────────────────────
@@ -410,11 +457,11 @@ async function aprobarConFolio(trx: Transaction<BD>, i: RespuestaImportacion, us
     const codigo = azar.codigo();
     try {
       await conPunto(trx, async () => {
-        // pcg_aplicado y tco2 solo en el apartado 1 (y si la sustancia tiene PCG); tco2 = round(cantidad × pcg, 2).
+        // pcg_aplicado y tco2 solo en el apartado 1 (y si la sustancia tiene PCG); tco2 = cantidad × pcg, sin redondear.
         await sql`update utoh.importaciones i set estado = 'aprobada', resuelta_por = ${usuarioId}::uuid, folio_utoh = ${folioUtoh},
           codigo_autorizacion = ${codigo}, vigencia = ${vigencia}::date,
           pcg_aplicado = case when i.apartado = '1' then s.pcg end,
-          tco2 = case when i.apartado = '1' and s.pcg is not null then round(i.cantidad * s.pcg, 2) end
+          tco2 = case when i.apartado = '1' and s.pcg is not null then i.cantidad * s.pcg end
           from utoh.sustancias s where i.id = ${i.id}::uuid and i.estado = 'pendiente' and s.id = i.sustancia_id`.execute(trx);
       });
       return folioUtoh;
@@ -440,11 +487,12 @@ export async function resolverImportacion(
   trx: Transaction<BD>,
   firmador: Firmador,
   d: DatosResolver,
+  lector: Lector,
   azar: Azar = AZAR,
 ): Promise<RespuestaImportacion & { codigoCorto: string }> {
   const decision = d.decision === 'aprobada' ? 'aprobada' : 'rechazada';
   const motivo = d.motivo.trim();
-  const actual = await importacionPorId(trx, d.id);
+  const actual = await importacionPorId(trx, d.id, lector);
   if (!actual) throw new ErrorNegocio(MENSAJE_SIN_IMPORTACION, 404);
   const firma = await registrarResolucion(trx, firmador, {
     tipoObjeto: 'importacion',
@@ -469,7 +517,7 @@ export async function resolverImportacion(
   await bitacora(trx, { usuarioId: d.usuarioId, empresaId: null }, 'resolucion', actual.empresaId, actual.apartado,
     `${decision === 'aprobada' ? 'Aprobó' : 'Rechazó'} la solicitud de importación [${actual.folioSolicitud}] de "${actual.empresaNombre}" en "${etiquetaApartado(actual.apartado)}"${folioUtoh ? ` (folio ${folioUtoh})` : ''}. Motivo: ${motivo}. Firma ${firma.codigoCorto}`,
     { folio: actual.folioSolicitud, apartado: actual.apartado, decision }, d.idPeticion);
-  const resuelta = (await importacionPorId(trx, d.id)) as RespuestaImportacion;
+  const resuelta = (await importacionPorId(trx, d.id, lector)) as RespuestaImportacion;
   return { ...resuelta, codigoCorto: firma.codigoCorto };
 }
 
@@ -486,9 +534,10 @@ export async function anularImportacion(
   trx: Transaction<BD>,
   firmador: Firmador,
   d: DatosAnular,
+  lector: Lector,
 ): Promise<RespuestaImportacion & { codigoCorto: string }> {
   const motivo = d.motivo.trim();
-  const actual = await importacionPorId(trx, d.id);
+  const actual = await importacionPorId(trx, d.id, lector);
   if (!actual) throw new ErrorNegocio(MENSAJE_SIN_IMPORTACION_APROBADA, 404);
   const firma = await registrarResolucion(trx, firmador, {
     tipoObjeto: 'importacion',
@@ -507,6 +556,6 @@ export async function anularImportacion(
   await bitacora(trx, { usuarioId: d.usuarioId, empresaId: null }, 'resolucion', actual.empresaId, actual.apartado,
     `Anuló la importación [${actual.folioUtoh ?? actual.folioSolicitud}] de "${actual.empresaNombre}" en "${etiquetaApartado(actual.apartado)}". Motivo: ${motivo}. Firma ${firma.codigoCorto}`,
     { folio: actual.folioSolicitud, apartado: actual.apartado, decision: 'anulada' }, d.idPeticion);
-  const anulada = (await importacionPorId(trx, d.id)) as RespuestaImportacion;
+  const anulada = (await importacionPorId(trx, d.id, lector)) as RespuestaImportacion;
   return { ...anulada, codigoCorto: firma.codigoCorto };
 }

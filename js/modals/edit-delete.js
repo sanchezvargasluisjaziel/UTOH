@@ -83,9 +83,10 @@ window.openEditSubstanceModal = function(subId) {
     const nota = s.gwpNote || 'Valor por confirmar con Honduras.';
     const casilla = document.getElementById('edit-modal-gwp-confirmed');
     casilla.checked = false;
-    // La API confirma el PCG solo cuando se captura un factor distinto: sin casilla, con una pista.
-    casilla.parentElement.classList.toggle('hidden', window.esModoApi());
-    document.getElementById('edit-modal-gwp-note').innerText = window.esModoApi() ? `${nota} Al capturar el factor, queda confirmado.` : nota;
+    // El valor actual lo confirma solo el Jefe con el botón "Confirmar PCG" del catálogo (en los dos
+    // modos): sin casilla aquí, con una pista.
+    casilla.parentElement.classList.add('hidden');
+    document.getElementById('edit-modal-gwp-note').innerText = `${nota} El Jefe confirma el valor actual con "Confirmar PCG" en el catálogo; capturar un factor distinto también lo confirma.`;
     toggleEditRefrigerantField();
 
     document.getElementById('edit-modal-limit-container').classList.add('hidden');

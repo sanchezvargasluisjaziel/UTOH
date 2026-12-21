@@ -48,6 +48,8 @@ window.openReceiptById = function(impId, mode = 'both') {
     document.getElementById('rec_dual_banner').classList.toggle('hidden', rejected || annulled);
     document.getElementById('rec_seal_box').classList.toggle('hidden', rejected);
     renderResolutionBlock(imp, status);
+    window.renderReceiptForm(imp);
+    document.getElementById('rec_condiciones').classList.toggle('hidden', rejected || annulled);
 
     document.getElementById('rec_tracking_number').innerText = rejected ? (imp.requestFolio || '---') : (imp.trackingNumber || 'UTOH-2026-M1-000000');
     document.getElementById('rec_company').innerText = imp.company;
@@ -57,7 +59,7 @@ window.openReceiptById = function(impId, mode = 'both') {
         : imp.type;
     document.getElementById('rec_tariff').innerText = imp.tariff || 'S/N';
     document.getElementById('rec_qty_label').innerText = `Cantidad Registrada (${imp.module === '3' ? 'Unidades' : 'TM'}):`;
-    document.getElementById('rec_qty').innerText = imp.module === '3' ? fmtNum(imp.qty, 0) : fmtNum(imp.qty);
+    document.getElementById('rec_qty').innerText = imp.module === '3' ? fmtNum(imp.qty, 0) : fmtTM(imp.qty);
     const co2Row = document.getElementById('rec_qty_co2_row');
     co2Row.classList.toggle('hidden', String(imp.module) === '3');
     document.getElementById('rec_qty_co2').innerText = fmtCO2Num(calcImpCO2(imp));
@@ -71,9 +73,9 @@ window.openReceiptById = function(impId, mode = 'both') {
     if (String(imp.module) === '1' && status === 'aprobada') {
         qBreakdown.classList.remove('hidden');
         const bal = getQuotaBalance(imp.company, imp.type, imp.fiscalYear);
-        document.getElementById('rec_quota_limit').innerText = fmtNum(bal.limitTM);
-        document.getElementById('rec_quota_used').innerText = fmtNum(bal.usedTM);
-        document.getElementById('rec_quota_remaining').innerText = fmtNum(bal.remTM);
+        document.getElementById('rec_quota_limit').innerText = fmtTM(bal.limitTM);
+        document.getElementById('rec_quota_used').innerText = fmtTM(bal.usedTM);
+        document.getElementById('rec_quota_remaining').innerText = fmtTM(bal.remTM);
         document.getElementById('rec_quota_limit_co2').innerText = fmtCO2Num(bal.limitCO2);
         document.getElementById('rec_quota_used_co2').innerText = fmtCO2Num(bal.usedCO2);
         document.getElementById('rec_quota_remaining_co2').innerText = fmtCO2Num(bal.remCO2);
@@ -89,6 +91,47 @@ window.openReceiptById = function(impId, mode = 'both') {
 
     switchReceiptCopyMode(mode);
     document.getElementById('receipt-modal').classList.remove('hidden');
+};
+
+// Secciones del formulario oficial en el comprobante. Todo dato entra con textContent.
+// Nunca muestra el nombre ni el DNI de la persona autorizada.
+window.renderReceiptForm = function(imp) {
+    const box = document.getElementById('rec_formulario');
+    if (!box) return;
+    box.replaceChildren();
+    const mk = (tag, cls, text) => { const el = document.createElement(tag); if (cls) el.className = cls; if (text !== undefined) el.textContent = text; return el; };
+    const secciones = window.formularioImportacion.secciones(imp);
+    if (secciones.length === 0) {
+        box.append(mk('p', 'text-gray-500 border border-gray-200 rounded-xl p-3.5', 'Solicitud anterior al formulario'));
+        return;
+    }
+    const holder = mk('div', 'border border-gray-200 rounded-xl p-3.5 space-y-3');
+    secciones.forEach(s => {
+        const sec = mk('div', 'rec-seccion');
+        sec.append(mk('div', 'text-xs font-bold text-slate-800 uppercase tracking-wider mb-1', s.titulo));
+        if (s.envases) {
+            const tabla = mk('table', 'w-full text-xs');
+            const fila = (celda, valores, cls) => {
+                const tr = mk('tr', cls);
+                valores.forEach((v, i) => tr.append(mk(celda, 'py-1 ' + (i ? 'text-right pl-2' : 'text-left'), v)));
+                return tr;
+            };
+            const cabeza = mk('thead');
+            cabeza.append(fila('th', ['Envase', 'Cantidad', 'Peso neto (kg)', 'Total (kg)'], 'text-gray-500 border-b border-gray-200'));
+            const cuerpo = mk('tbody');
+            s.envases.forEach(e => cuerpo.append(fila('td', [e.nombre, fmtNum(e.cantidad, 0), fmtNum(e.pesoKg), fmtNum(e.totalKg)], 'border-b border-gray-100')));
+            cuerpo.append(fila('td', ['Peso neto total', '', '', fmtNum(s.totalKg)], 'font-bold'));
+            tabla.append(cabeza, cuerpo);
+            sec.append(tabla);
+        }
+        s.filas.forEach(([etiqueta, valor]) => {
+            const d = mk('div', 'flex justify-between gap-3 border-b border-gray-100 py-1');
+            d.append(mk('span', 'text-gray-500 shrink-0', etiqueta + ':'), mk('span', 'font-semibold text-gray-900 text-right break-words min-w-0', valor === null || valor === undefined || valor === '' ? '—' : String(valor)));
+            sec.append(d);
+        });
+        holder.append(sec);
+    });
+    box.append(holder);
 };
 
 // Bloque "Resolución" del comprobante. Todo dato entra con textContent.
@@ -245,7 +288,7 @@ window.verifyTrackingFolio = function() {
                 <div class="font-bold text-emerald-900">✓ FOLIO OFICIAL VÁLIDO (${escapeHtml(found.trackingNumber)})</div>
                 <div><b>Empresa:</b> ${escapeHtml(found.company)}</div>
                 <div><b>Sustancia/Equipo:</b> ${escapeHtml(found.type)} (${escapeHtml(found.tariff)})</div>
-                <div><b>Cantidad:</b> ${found.qty} ${found.module === '3' ? 'Unidades' : 'Ton'} | <b>AF:</b> ${found.fiscalYear}</div>
+                <div><b>Cantidad:</b> ${found.module === '3' ? fmtNum(found.qty, 0) : fmtTM(found.qty)} ${found.module === '3' ? 'Unidades' : 'Ton'} | <b>AF:</b> ${found.fiscalYear}</div>
                 <button data-accion="abrirComprobanteDesdeVerificacion" data-id="${escapeHtml(found.id)}" class="mt-2 w-full py-1.5 bg-emerald-600 text-white rounded font-bold">Abrir Comprobante Completo</button>
             </div>
         `;

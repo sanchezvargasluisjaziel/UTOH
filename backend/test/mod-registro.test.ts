@@ -201,8 +201,11 @@ describe('POST /registro: validaciones del frontend', () => {
     ['dirección vacía', { direccion: '' }, 'La dirección es obligatoria.'],
     ['contraseña corta', { contrasena: 'corta' }, 'La contraseña debe tener entre 12 y 128 caracteres.'],
     ['contraseña común', { contrasena: 'contraseña123' }, 'Esa contraseña es demasiado común. Elige otra.'],
-    ['sin apartados', { apartados: [] }, 'Elige al menos un apartado.'],
-    ['solo apartados inexistentes', { apartados: ['9'] }, 'Elige al menos un apartado.'],
+    ['sin apartados', { apartados: [] }, 'Elige un apartado.'],
+    ['solo apartados inexistentes', { apartados: ['9'] }, 'Elige un apartado.'],
+    ['dos apartados', { apartados: ['1', '2'] }, 'Solo puedes solicitar un apartado al registrarte. Los demás los solicitas desde tu cuenta cuando se apruebe tu registro.'],
+    ['los tres apartados', { apartados: ['3', '1', '2'] }, 'Solo puedes solicitar un apartado al registrarte. Los demás los solicitas desde tu cuenta cuando se apruebe tu registro.'],
+    ['un apartado y uno inexistente', { apartados: ['1', '9'] }, 'Solo puedes solicitar un apartado al registrarte. Los demás los solicitas desde tu cuenta cuando se apruebe tu registro.'],
   ];
   it.each(casos)('%s', async (_nombre, cambio, mensaje) => {
     const d = datos(cambio);
@@ -222,13 +225,14 @@ describe('POST /registro: validaciones del frontend', () => {
 });
 
 describe('POST /registro: alta', () => {
-  it('crea la empresa pendiente, su usuario inactivo, una solicitud por apartado y cifra los datos personales', async () => {
-    const d = datos({ nombre: `  Compañía   Ñandú ${hex()}  `, correo: `T9.${hex(6)}@Ejemplo.HN`, apartados: ['3', '1', '1'] });
+  it('crea la empresa pendiente, su usuario inactivo, una solicitud de su apartado y cifra los datos personales', async () => {
+    // El mismo apartado repetido cuenta como uno.
+    const d = datos({ nombre: `  Compañía   Ñandú ${hex()}  `, correo: `T9.${hex(6)}@Ejemplo.HN`, apartados: ['3', '3'] });
     const r = await post('/registro', d);
     expect(r.statusCode).toBe(201);
     const cuerpo = r.json<{ folios: string[]; usuario: string }>();
     expect(Object.keys(cuerpo).sort()).toEqual(['folios', 'usuario']);
-    expect(cuerpo.folios).toHaveLength(2);
+    expect(cuerpo.folios).toHaveLength(1);
     expect(cuerpo.usuario).toMatch(/^compania\.nandu\.[0-9a-f]{8}(\.[0-9])?$/);
 
     const correo = d.correo.toLowerCase();
@@ -252,10 +256,10 @@ describe('POST /registro: alta', () => {
     expect(u).toEqual({ usuario: cuerpo.usuario, activo: false, correo, rol: 'empresa' });
 
     const sol = await solicitudesDe(e!.id);
-    expect(sol.map((s) => [s.apartado, s.estado])).toEqual([['1', 'pendiente'], ['3', 'pendiente']]);
-    expect(sol.map((s) => s.folio).sort()).toEqual([...cuerpo.folios].sort());
+    expect(sol.map((s) => [s.apartado, s.estado])).toEqual([['3', 'pendiente']]);
+    expect(sol.map((s) => s.folio)).toEqual(cuerpo.folios);
     const bit = await consulta<{ tipo: string; apartado: string }>(sql`select tipo, apartado from utoh.bitacora where empresa_id = ${e!.id}::uuid order by apartado`);
-    expect(bit).toEqual([{ tipo: 'registro', apartado: '1' }, { tipo: 'registro', apartado: '3' }]);
+    expect(bit).toEqual([{ tipo: 'registro', apartado: '3' }]);
     // No se puede entrar hasta que se apruebe un apartado.
     const entrada = await post('/auth/entrar', { usuario: cuerpo.usuario, contrasena: d.contrasena });
     expect(entrada.statusCode).toBe(401);
@@ -294,7 +298,7 @@ describe('POST /registro: alta', () => {
 
   it('un fallo de base no deja empresa ni solicitudes a medias', async () => {
     const previa = await registrarEmpresa();
-    const d = datos({ rtn: previa.d.rtn, apartados: ['1', '2'] });
+    const d = datos({ rtn: previa.d.rtn, apartados: ['2'] });
     const r = await post('/registro', d);
     expect(r.statusCode).toBe(409);
     expect(await consulta(sql`select 1 from utoh.empresas where correo = ${d.correo}`)).toHaveLength(0);
@@ -387,7 +391,7 @@ describe('GET /registro/solicitudes', () => {
   it('un admin ve solo su apartado; pedir otro apartado o ser ing da 403', async () => {
     const admin = await crearUsuario('admin2');
     const ta = await entrar(admin);
-    const reg = await registrarEmpresa({ apartados: ['1', '2'] });
+    const reg = await registrarEmpresa({ apartados: ['2'] });
     const r = await get('/registro/solicitudes', ta);
     expect(r.statusCode).toBe(200);
     const lista = r.json<{ apartado: string; empresaId: string }[]>();
@@ -695,6 +699,21 @@ describe('registro de una empresa sin_registro existente: la propuesta espera al
     return { d, solicitudId: (await solicitudesDe(e.empresaId))[0]!.id };
   };
 
+  // La API ya solo acepta un apartado por registro, pero la base sigue admitiendo una propuesta con
+  // varias solicitudes: para probar esa lógica se llama a registrar_empresa como lo hace el servicio.
+  const reRegistrarEnBase = async (e: Existente, apartados: string[]): Promise<void> => {
+    const hash = await hashContrasena(CLAVE_REGISTRO);
+    await dbApp.transaction().execute(async (trx) => {
+      const { rows } = await sql<{ id: string }>`select utoh.registro_preparar(${e.rtn}, ${e.correo}) as id`.execute(trx);
+      const id = rows[0]!.id;
+      expect(id).toBe(e.empresaId);
+      await sql`select * from utoh.registrar_empresa(${id}::uuid, ${`Propuesta ${hex(6)}`}, ${e.rtn}, ${e.correo},
+        ${cifrador.cifrar('Rep Propuesto', `empresas.representante.${id}`)}, ${cifrador.cifrar('8888-1111', `empresas.telefono.${id}`)},
+        ${cifrador.cifrar('Dirección propuesta', `empresas.direccion.${id}`)}, ${`propuesta.${hex()}`}, ${hash}, ${apartados}::text[],
+        ${`peticion-${hex()}`}, ${`ip-${hex()}`})`.execute(trx);
+    });
+  };
+
   const filaUsuario = async (id: string) =>
     (await consulta<{ hash_contrasena: string; correo: string; activo: boolean; debe: boolean }>(
       sql`select hash_contrasena, correo::text as correo, activo, debe_cambiar_contrasena as debe from utoh.usuarios where id = ${id}::uuid`))[0]!;
@@ -836,9 +855,24 @@ describe('registro de una empresa sin_registro existente: la propuesta espera al
     expect(p.cerrada_en).not.toBeNull();
   });
 
+  it('re-registrar con más de un apartado es 400 y no deja propuesta, solicitudes ni cambios en la empresa', async () => {
+    const e = await existente();
+    const d = datos({ rtn: e.rtn, nombre: `Propuesta ${hex(6)}`, apartados: ['1', '2'] });
+    const r = await post('/registro', d);
+    expect(r.statusCode).toBe(400);
+    expect(r.json()).toEqual({ error: 'Solo puedes solicitar un apartado al registrarte. Los demás los solicitas desde tu cuenta cuando se apruebe tu registro.' });
+    expect(await consulta(sql`select 1 from utoh.propuestas_registro where empresa_id = ${e.empresaId}::uuid`)).toHaveLength(0);
+    expect(await solicitudesDe(e.empresaId)).toHaveLength(0);
+    const [empresa] = await consulta<{ nombre: string; estado: string }>(sql`select nombre, estado from utoh.empresas where id = ${e.empresaId}::uuid`);
+    expect(empresa).toEqual({ nombre: e.nombre, estado: 'sin_registro' });
+    const u = await filaUsuario(e.usuarioId);
+    expect(u.hash_contrasena).toBe(e.hashViejo);
+    expect(u.correo).toBe(e.correo);
+  });
+
   it('una propuesta con dos apartados se aplica al aprobar uno; rechazar uno y vencer el otro la descarta', async () => {
     const e = await existente();
-    await reRegistrar(e, { apartados: ['1', '2'] });
+    await reRegistrarEnBase(e, ['1', '2']);
     const [s1, s2] = await solicitudesDe(e.empresaId);
     const jefe = await jefeConCodigo();
     expect((await resolver(s1!.id, 'rechazada', jefe)).statusCode).toBe(200);
@@ -1028,7 +1062,7 @@ describe('registro de una empresa sin_registro existente: la propuesta espera al
 
   it('dos rechazos simultáneos de las solicitudes de una misma propuesta la dejan cerrada', async () => {
     const e = await existente();
-    await reRegistrar(e, { apartados: ['1', '2'] });
+    await reRegistrarEnBase(e, ['1', '2']);
     const [s1, s2] = await solicitudesDe(e.empresaId);
     const jefe = await crearUsuario('jefe');
     const ctx = { rol: 'jefe', usuarioId: jefe.id, empresaId: null, apartado: null } as const;

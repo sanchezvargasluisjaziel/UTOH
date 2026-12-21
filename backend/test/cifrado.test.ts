@@ -80,6 +80,29 @@ describe('cifrado por columna', () => {
     expect(Buffer.from(c.split('.')[3]!, 'base64url').toString('utf8')).not.toContain(claro);
   });
 
+  it('archivos: ida y vuelta, 29 bytes de encabezado, y sin el claro a la vista', () => {
+    const archivo = Buffer.concat([Buffer.from('%PDF-1.7 '), randomBytes(1000)]);
+    const c = cifrador.cifrarBytes(archivo, CTX);
+    expect(c).toHaveLength(archivo.length + 29);
+    expect(c.includes('%PDF')).toBe(false);
+    expect(cifrador.descifrarBytes(c, CTX).equals(archivo)).toBe(true);
+    expect(cifrador.cifrarBytes(archivo, CTX).equals(c)).toBe(false);
+    expect(cifrador.descifrarBytes(cifrador.cifrarBytes(Buffer.alloc(0), CTX), CTX)).toHaveLength(0);
+  });
+
+  it('archivos: otro contexto, un byte alterado, uno recortado u otra versión se rechazan', () => {
+    const c = cifrador.cifrarBytes(Buffer.from('contenido'), CTX);
+    expect(() => cifrador.descifrarBytes(c, 'adjuntos.contenido.2')).toThrow('No se pudo descifrar');
+    for (const n of [1, 13, 29, c.length - 1]) {
+      const alterado = Buffer.from(c);
+      alterado.writeUInt8(alterado.readUInt8(n) ^ 1, n);
+      expect(() => cifrador.descifrarBytes(alterado, CTX), String(n)).toThrow('No se pudo descifrar');
+    }
+    expect(() => cifrador.descifrarBytes(c.subarray(0, c.length - 1), CTX)).toThrow('No se pudo descifrar');
+    expect(() => cifrador.descifrarBytes(c.subarray(0, 28), CTX)).toThrow('Formato de cifrado inválido');
+    expect(() => cifrador.descifrarBytes(Buffer.concat([Buffer.from([2]), c.subarray(1)]), CTX)).toThrow('versión no soportada');
+  });
+
   it('los errores no filtran el claro ni la llave', () => {
     const llave = randomBytes(32);
     const ci = crearCifrador(llave);

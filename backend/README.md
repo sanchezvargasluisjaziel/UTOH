@@ -43,6 +43,16 @@ node --env-file=.env --import tsx scripts/usuario-crear.ts --recuperar <usuario>
 
 (`npm run usuario:crear -- --rol jefe --usuario <usuario>` sirve si las variables ya están exportadas.) Al entrar por primera vez, el jefe cambia la contraseña e inscribe su segundo factor.
 
+## Relevo del jefe o de un administrador
+
+Las cuentas del personal (jefe, administradores e Ing. en Sistemas) solo se crean por consola, con el mismo script: ni el jefe ni el Ing. en Sistemas dan de alta cuentas desde la pantalla. Cuando el jefe o un administrador deja su puesto, quien administra el servidor:
+
+1. Crea la cuenta de la persona nueva con su rol: `npm run usuario:crear -- --rol jefe --usuario <usuario_nuevo> [--correo <correo>]` (o `--rol admin1`, `admin2`, `admin3`, `ing`).
+2. Le entrega en persona la contraseña temporal que imprime el script (se muestra una sola vez). Al entrar, la persona cambia la contraseña e inscribe su segundo factor.
+3. Cierra el acceso de la cuenta saliente con `npm run usuario:crear -- --recuperar <usuario_saliente>` y **no entrega** esa contraseña temporal: cambia la contraseña, borra el segundo factor y cierra sus sesiones, así que nadie puede volver a entrar con ella. Limpia la terminal o su historial después de ejecutar `--recuperar` (la contraseña temporal queda impresa).
+
+La cuenta saliente no se borra: sus firmas, resoluciones y movimientos de la bitácora siguen a su nombre. El script deja cada alta y cada recuperación en la bitácora como evento de seguridad. Si quien se va es un administrador o el Ing. en Sistemas, el jefe también puede restablecerle el acceso desde Herramientas, pero el alta de la persona nueva siempre es por consola.
+
 ## Rutas
 
 Todas bajo `/api/v1`. "Cap." es lo que revisa la ruta antes de entrar al servicio: `pública`, `sesión` (sesión completa; el permiso fino lo aplica el servicio o la seguridad por fila de la base), una capacidad de `can()` o los estados de sesión admitidos en `/auth`. "TOTP" indica que la ruta pide el segundo factor al firmar: se manda `codigoTotp` en el cuerpo o se sirve la ventana de 5 minutos que abre `POST /auth/confirmar`.
@@ -63,12 +73,15 @@ Todas bajo `/api/v1`. "Cap." es lo que revisa la ruta antes de entrar al servici
 | `POST /registro/solicitudes/:id/resolver` | `decide` (jefe) | sí |
 | `GET /importaciones` | sesión (`viewModule` o `viewRequests` para el personal; empresa: las suyas) | |
 | `POST /importaciones` | `requestImport` | |
+| `POST /importaciones/:id/adjuntos` | sesión (empresa dueña, solicitud pendiente) | |
+| `GET /importaciones/:id/adjuntos/:adjuntoId` | sesión (jefe o empresa dueña; para los demás, 404) | |
 | `POST /importaciones/:id/cancelar` | sesión (empresa dueña) | |
 | `POST /importaciones/:id/resolver` | `decide` (jefe) | sí |
 | `POST /importaciones/:id/anular` | `annul` (jefe) | sí |
 | `GET /cuotas`, `GET /asignaciones`, `GET /sustancias`, `GET /anios`, `GET /empresas` | sesión (la seguridad por fila filtra) | |
 | `POST /cuotas`, `PATCH /cuotas/:id`, `POST /asignaciones` | `editQuotas` | |
 | `POST /sustancias`, `PATCH /sustancias/:id` | `editCatalog` | |
+| `POST /sustancias/:id/confirmar-pcg` (confirma el PCG que ya tiene, sin cambiarlo) | `decide` (jefe) | sí |
 | `POST /anios` | `editYears` | |
 | `PATCH /empresas/:id` | `editCompanies` | |
 | `POST /bajas`, `POST /reactivaciones` | sesión; el servicio revisa según el tipo | solo para empresas |
@@ -80,6 +93,20 @@ Todas bajo `/api/v1`. "Cap." es lo que revisa la ruta antes de entrar al servici
 | `POST /herramientas/usuarios/:id/restablecer-contrasena`, `POST /herramientas/usuarios/:id/restablecer-totp` | sesión; el servicio aplica la matriz del spec §7 (ing y jefe) | sí |
 
 Los dos restablecimientos piden el código del segundo factor de quien los ejecuta: primero se revisa la matriz y se bloquea al usuario objetivo, y solo después se gasta el código, así que un restablecimiento prohibido o a un usuario inexistente nunca lo quema. La contraseña temporal sale una sola vez, con `cache-control: no-store`, y el registro de la API la redacta (`temporal`).
+
+### Un solo apartado al registrarse
+
+`POST /registro` (registro inicial o de una empresa `sin_registro`) acepta exactamente un apartado: con más de uno distinto responde 400 "Solo puedes solicitar un apartado al registrarte. Los demás los solicitas desde tu cuenta cuando se apruebe tu registro." (el mismo apartado repetido cuenta como uno). Los demás apartados los pide la empresa ya registrada con `POST /registro/apartados`. La regla la aplica el servicio; la función de base `registrar_empresa` sigue admitiendo varias solicitudes por propuesta.
+
+### Formulario oficial de importación
+
+`POST /importaciones` exige `fechaLlegada` y `formulario` (contrato en `docs/superpowers/specs/2026-12-20-formulario-importacion-design.md`). Las reglas están en `src/modulos/importaciones/formulario.ts`: responde 400 con el primer dato que falta ("Falta: Número de factura.") o que no es válido. `test/formulario.test.ts` compara sus mensajes con los de la demostración.
+
+- **Cantidad:** en los apartados 1 y 2 debe ser la suma de los envases, calculada en centésimas de kg enteras (340.5 kg son 0.3405 TM). Las toneladas admiten 5 decimales; el TCO2eq se guarda y se compara exacto, y se redondea a 2 solo al mostrarlo.
+- **Datos personales:** el nombre y el DNI de la persona autorizada se guardan cifrados en columnas aparte (migración `0017`). Los ven el jefe y la empresa dueña; los admins y el ing reciben `null`. No salen en la bitácora, las exportaciones ni la verificación pública.
+- **Sin cambios después del alta:** la base rechaza modificar el formulario. Las importaciones anteriores al formulario, las semillas y los respaldos sin `form` devuelven `formulario: null`.
+
+**Documentos** (migración `0018`): el archivo va como cuerpo binario, con el tipo de documento y el nombre en la consulta (`?tipo=factura&nombre=...`). PDF, JPG o PNG de hasta 5 MB, comprobados por sus primeros bytes; máximo 4 subidas a la vez por empresa y 12 en total (429); máximo 10 por solicitud y solo mientras está pendiente. La base aplica el tope y el estado con la importación bloqueada, así que dos subidas simultáneas no lo pasan. El contenido se guarda cifrado con su SHA-256 y no se puede cambiar ni borrar; ningún rol de la API lo lee con un `select`, solo con `utoh.leer_adjunto`. La lista trae los datos del documento, nunca el contenido, y a los admins y al ing les cambia el nombre original por uno genérico (`poder.pdf`), porque podría llevar datos personales.
 
 ### Registrar de nuevo una empresa `sin_registro`
 
@@ -100,7 +127,7 @@ La prueba `test/seguridad-matriz.test.ts` recorre cada ruta registrada con cada 
 La API sirve los archivos del frontend desde la raíz del repositorio (solo `index.html`, `verificar.html` y lo que está bajo `js/`, `css/` y `vendor/`; nunca `backend/`, `docs/`, `tests/`, `scripts/` ni `.env`). Con las variables exportadas (ver "Arrancar la API"):
 
 ```bash
-npm run migrar      # la base debe estar en la migración 0013 (la última)
+npm run migrar      # la base debe estar en la migración 0018 (la última)
 npm run iniciar
 ```
 
@@ -135,15 +162,30 @@ Lo que se firma es el UTF-8 del JSON canónico del contenido de la resolución, 
 
 **Uso.** Primero sin `--confirmar` (simulación): analiza e imprime conteos y errores sin escribir nada. Los errores del análisis pueden nombrar empresas. Solo después de una simulación limpia, repite con `--confirmar`: importa todo en una sola transacción.
 
-**Qué importa:** empresas y sus usuarios, cuotas y asignaciones, importaciones y sustancias nuevas del catálogo. Todas las importaciones quedan con `importada = true`. Las horas del navegador sin zona se leen como hora de Honduras (UTC-6, sin horario de verano).
+**Qué importa:**
+
+- Años fiscales del respaldo (los que ya existen se dejan igual).
+- Empresas y sus usuarios, cuotas y asignaciones, y sustancias nuevas del catálogo.
+- Solicitudes de registro con su estado, motivo y fechas originales (sin quien las resolvió: no es un usuario de esta base).
+- Importaciones con su folio, código de autorización y fechas originales. Todas quedan con `importada = true`. Si traen el formulario (`form`), se valida con las mismas reglas de la API y se cifran los datos de la persona autorizada; un formulario incorrecto detiene la importación con su error.
+- Resoluciones firmadas en el navegador, como históricas: `importada = true`, contrato 2, sin firma, con `fecha_original` y el nombre de quien firmó (`usuario_nombre`). La verificación del comprobante las muestra como históricas.
+- Una fila de bitácora `seguridad` ("Importó un respaldo JSON v2") con el resumen de lo importado, y la bitácora del navegador resumida: una fila `general` por empresa (y una sin empresa) con sus 500 entradas más recientes y cuántas quedaron fuera.
+
+Solo este comando (contexto `sistema`) puede escribir filas históricas: desde la migración 0014, la API no puede insertar resoluciones con `importada`, `fecha_original`, un contrato distinto del 2 ni otro nombre de firmante. Las horas del navegador sin zona se leen como hora de Honduras (UTC-6, sin horario de verano).
 
 **Qué no importa:**
 
 - Los usuarios del personal (jefe, admins, ing) se omiten; se crean con `usuario:crear`.
 - Los hashes de contraseña de la demostración nunca se usan.
+- Los documentos de las importaciones: el respaldo solo trae su nombre, tipo y tamaño. El informe dice cuántos se omitieron.
 - Las bajas importadas no escriben en la cadena `utoh.bajas`: una reactivación posterior queda sin baja previa.
 
 **Contraseñas temporales.** Cada usuario de empresa importado recibe una contraseña temporal y debe cambiarla en su primer inicio de sesión. Quedan en `secretos/importacion-<AAAA-MM-DD-HHMMSS>.csv`, escrito con modo 0600 y sin sobrescribir; la consola solo imprime la ruta. Entrega cada contraseña por un canal seguro y borra el archivo después. Si la importación falla, el CSV se borra solo.
+
+## Pendiente para el despliegue (Etapa 4)
+
+- [ ] Detrás del balanceador o proxy inverso, poner `CONFIANZA_PROXY=si`. Si se queda en `no`, todas las peticiones llegan con la IP del balanceador y los límites por IP (por ejemplo, el de `/verificar`) se comparten entre todos los usuarios: unos pocos agotan el límite de los demás.
+- [ ] Si la API no responde, el frontend muestra "No se pudo conectar con el servidor…" con un botón **Reintentar** en lugar de la demostración; revisar que el balanceador no conteste `404` en `/api/v1/config/cliente` cuando la API está caída (un 404 se toma como sitio estático y abre la demostración). Mejor un 502 o 503. Por la misma razón, el balanceador o la CDN deben mandar todo `/api/*` a la API y nunca reescribirlo a `index.html` (un respaldo de aplicación de una sola página contestaría `200` con HTML y el sitio también caería en la demostración).
 
 ## Pruebas de extremo a extremo
 
@@ -160,15 +202,16 @@ Nunca se sube `.env` ni la carpeta `secretos/` al repositorio, que es público. 
 ## Qué protege cada pieza
 
 - **RLS (seguridad por fila):** cada tabla filtra por el rol, la empresa y el apartado que la API fija en la transacción. Si una ruta de la API olvida revisar permisos, la base igual no devuelve filas de otra empresa; pero el aislamiento depende del contexto que fija la API (spec §6.4): una API comprometida podría declararse otra empresa o el jefe.
-- **Disparadores de solo agregar:** `bitacora`, `resoluciones` y `bajas` rechazan `UPDATE`, `DELETE` y `TRUNCATE`, también del dueño de las tablas. El dueño (o un superusuario) puede deshabilitar esos disparadores; por eso existe la cadena de hash, que delata la alteración, y el ancla externa diaria (WORM) de la etapa de despliegue, que detecta incluso una cadena reescrita completa.
-- **Cadena de hash:** cada fila de esas tablas guarda el hash de la anterior, y una función revisa que la cadena siga completa (ver más abajo). El orden lo fija un candado sobre la fila de la cabeza de cada cadena, que solo alcanzan funciones internas: nadie de fuera puede frenar las inserciones.
-- **Cuota en la base:** aunque la API se equivoque, la base rechaza solicitar más de lo disponible (aprobado más pendiente), aprobar por encima del límite y bajar una cuota de lo ya aprobado más lo pendiente.
-- **Cifrado por columna:** los datos sensibles de las empresas se guardan cifrados, ligados a su tabla, columna y fila, y la llave vive fuera de la base.
+- **Disparadores de solo agregar:** `bitacora`, `resoluciones`, `bajas` y `adjuntos` rechazan `UPDATE`, `DELETE` y `TRUNCATE`, también del dueño de las tablas. El dueño (o un superusuario) puede deshabilitar esos disparadores; por eso existe la cadena de hash de las tres primeras, que delata la alteración, y el ancla externa diaria (WORM) de la etapa de despliegue, que detecta incluso una cadena reescrita completa.
+- **Cadena de hash:** cada fila de esas tres tablas guarda el hash de la anterior, y una función revisa que la cadena siga completa (ver más abajo). El orden lo fija un candado sobre la fila de la cabeza de cada cadena, que solo alcanzan funciones internas: nadie de fuera puede frenar las inserciones.
+- **Cuota en la base:** aunque la API se equivoque, la base rechaza solicitar más de lo disponible (aprobado más pendiente), aprobar por encima del límite y bajar una cuota de lo ya aprobado más lo pendiente. En TCO2eq, cada importación aprobada cuenta con el tCO2 que guardó al aprobarse (migración `0015`): corregir después el PCG de la sustancia no mueve lo aprobado; lo pendiente se calcula con el PCG vigente. Las toneladas se comparan con 5 decimales (migración `0016`), sin redondear a 2.
+- **Cifrado por columna:** los datos sensibles de las empresas, los de la persona autorizada de cada importación y el contenido de los documentos se guardan cifrados, ligados a su tabla, columna y fila, y la llave vive fuera de la base.
 - **Sesiones:** token aleatorio de 256 bits en la cookie `__Host-utoh_sesion` (`HttpOnly`, `Secure`, `SameSite=Strict`); en Redis solo vive su SHA-256, con inactividad de 30 minutos y máximo de 8 horas. La sesión guarda una huella de la credencial: un cambio o restablecimiento de contraseña, o la baja del usuario, la invalida aunque Redis no se purgue.
 - **CSRF:** `SameSite=Strict` más la revisión del encabezado `Origin` contra `ORIGENES_PERMITIDOS` en toda petición que no sea `GET` o `HEAD`.
 - **Contraseñas y segundo factor:** Argon2id (19456 KiB, t = 2, p = 1), límite de intentos por cuenta e IP y TOTP (RFC 6238) obligatorio para el personal; firmar pide además el código, con ventana de 5 minutos.
-- **Entradas y salidas:** todo cuerpo, consulta y parámetro pasa por un esquema Zod estricto (400 si sobra algo, 413 sobre 100 KB, 415 si no es JSON) y toda respuesta pasa por su esquema, que quita lo no declarado. Nunca salen hashes ni columnas cifradas (`test/seguridad-respuestas.test.ts`). Los errores internos dicen "Ocurrió un error. Intenta de nuevo." con el id de petición, nunca la traza.
-- **Bitácora y firmas:** cada resolución se firma y encadena; los registros de la API redactan contraseñas, códigos, cookies y tokens.
+- **Entradas y salidas:** todo cuerpo, consulta y parámetro pasa por un esquema Zod estricto (400 si sobra algo, 413 sobre 100 KB, 415 si no es JSON; solo la subida de documentos acepta PDF, JPG o PNG de hasta 5 MB) y toda respuesta pasa por su esquema, que quita lo no declarado. Nunca salen hashes ni columnas cifradas (`test/seguridad-respuestas.test.ts`). Los errores internos dicen "Ocurrió un error. Intenta de nuevo." con el id de petición, nunca la traza.
+- **Bitácora y firmas:** cada resolución se firma y encadena; los registros de la API redactan contraseñas, códigos, cookies y tokens. Desde la migración 0014, una conexión `utoh_app` (o `utoh_sistema` sin contexto `sistema`) solo agrega resoluciones con contrato 2, sin `importada` ni `fecha_original`, y con `usuario_nombre` igual al usuario del contexto: la API no puede fabricar una resolución histórica sin firma ni firmar a nombre de otro.
+- **Confirmación de la firma:** el 403 que pide el código TOTP lleva `codigo: "confirmar_firma"` además del texto, para que el cliente lo reconozca sin depender del mensaje.
 - **Roles de base:** `utoh_dueno` crea el esquema, `utoh_app` (la API) nunca es dueño y no puede borrar, `utoh_lectura` solo consulta y `utoh_sistema` es la conexión de los scripts de línea de comandos (mismos permisos que `utoh_app`, sin borrar, nunca dueño).
 - **Folios y bitácora:** `utoh_app` no escribe `consecutivos`; los folios solo avanzan con `utoh.siguiente_numero` (`security definer`), así que nadie puede devolver un contador atrás y hacer chocar los folios siguientes. En la bitácora, un admin solo agrega filas de su apartado o filas sin apartado y sin empresa, y la empresa solo los tipos que la API le registra (`sesion`, `registro`, `solicitud`, `cancelacion`) de su propia empresa.
 - **Límites conocidos:** `utoh_app` sigue pudiendo dar de alta años fiscales con cualquier contexto, porque las solicitudes de importación crean el año al vuelo (deuda documentada). El `creada_en` de las tablas encadenadas lo pone el reloj de la base y no se comprueba que crezca de una fila a la siguiente: el orden confiable es el de la cadena. `utoh_lectura` también puede declarar un contexto (por ejemplo `jefe`) y leer lo que ese rol ve; no escribe nada, pero su contraseña merece el mismo cuidado que la de `utoh_app`.

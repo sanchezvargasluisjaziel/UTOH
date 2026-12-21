@@ -27,7 +27,8 @@ const codigoFalso = { codigoTotp: '000000' };
 // Una entrada por ruta registrada. Divergencias respecto de la columna "Cap." del plan (decididas
 // por el controlador): GET /cuotas, /asignaciones, /sustancias, /anios son 'sesion' (la RLS filtra);
 // las bajas y reactivaciones, PATCH de empresa por la fila, cancelar y GET de solicitudes e
-// importaciones se revisan dentro de manejar o bloquear; decide y annul son solo del jefe.
+// importaciones se revisan dentro de manejar o bloquear; decide y annul son solo del jefe (confirmar
+// el PCG de una sustancia usa decide).
 const ESPERADAS: Record<string, Esperada> = {
   'GET /salud': { cap: '"publica"', pasan: TODOS, publica: true, peticion: () => ({ url: '/salud' }) },
   'GET /config/cliente': { cap: '"publica"', pasan: TODOS, publica: true, peticion: () => ({ url: '/config/cliente' }) },
@@ -56,6 +57,8 @@ const ESPERADAS: Record<string, Esperada> = {
   'POST /importaciones/:id/cancelar': { cap: '"sesion"', pasan: TODOS, peticion: () => ({ url: `/importaciones/${id()}/cancelar`, cuerpo: {} }) },
   'POST /importaciones/:id/resolver': { cap: '"decide"', pasan: JEFE, peticion: () => ({ url: `/importaciones/${id()}/resolver`, cuerpo: { decision: 'aprobada', motivo: 'x' } }) },
   'POST /importaciones/:id/anular': { cap: '"annul"', pasan: JEFE, peticion: () => ({ url: `/importaciones/${id()}/anular`, cuerpo: { motivo: 'x' } }) },
+  'POST /importaciones/:id/adjuntos': { cap: '"sesion"', pasan: ['empresa'], peticion: () => ({ url: `/importaciones/${id()}/adjuntos?tipo=factura&nombre=a.pdf` }) },
+  'GET /importaciones/:id/adjuntos/:adjuntoId': { cap: '"sesion"', pasan: TODOS, peticion: () => ({ url: `/importaciones/${id()}/adjuntos/${id()}` }) },
   'GET /cuotas': { cap: '"sesion"', pasan: TODOS, peticion: () => ({ url: '/cuotas' }) },
   'POST /cuotas': {
     cap: '"editQuotas"',
@@ -76,6 +79,7 @@ const ESPERADAS: Record<string, Esperada> = {
     peticion: () => ({ url: '/sustancias', cuerpo: { nombre: `S ${id()}`, fraccion: '2903.39.10.00', apartado: '1' } }),
   },
   'PATCH /sustancias/:id': { cap: '"editCatalog"', pasan: ['jefe', 'admin1', 'admin2', 'admin3'], peticion: () => ({ url: `/sustancias/${id()}`, cuerpo: {} }) },
+  'POST /sustancias/:id/confirmar-pcg': { cap: '"decide"', pasan: JEFE, peticion: () => ({ url: `/sustancias/${id()}/confirmar-pcg`, cuerpo: {} }) },
   'GET /anios': { cap: '"sesion"', pasan: TODOS, peticion: () => ({ url: '/anios' }) },
   'POST /anios': { cap: '"editYears"', pasan: JEFE, peticion: () => ({ url: '/anios', cuerpo: { anio: 'no es un año' } }) },
   'GET /empresas': { cap: '"sesion"', pasan: TODOS, peticion: () => ({ url: '/empresas' }) },
@@ -158,6 +162,7 @@ describe('matriz rol x ruta', () => {
       'POST /importaciones/:id/resolver',
       'POST /reactivaciones',
       'POST /registro/solicitudes/:id/resolver',
+      'POST /sustancias/:id/confirmar-pcg',
     ]);
   });
 

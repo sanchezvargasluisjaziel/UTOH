@@ -1,7 +1,7 @@
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { conContexto } from '../src/db/contexto.js';
-import { montarEntorno, SISTEMA, type Entorno } from './ayuda-importaciones.js';
+import { conFormulario, montarEntorno, SISTEMA, type Entorno } from './ayuda-importaciones.js';
 
 // Concurrencia de la cuota (spec §6.2 y §11).
 const AF = 2099;
@@ -40,7 +40,7 @@ async function conCuotaRetenida<T>(cuotaId: string, fn: () => Promise<T>): Promi
   return resultado;
 }
 
-const cuerpo = (sustanciaId: string, cantidad: number) => ({ apartado: '1', sustanciaId, cantidad, fechaOrden: `${AF}-06-15` });
+const cuerpo = (sustanciaId: string, cantidad: number) => conFormulario({ apartado: '1', sustanciaId, cantidad, fechaOrden: `${AF}-06-15` });
 
 const sumaCompromiso = async (empresaId: string, estado: string): Promise<number> => {
   const filas = await env.consulta<{ s: string }>(sql`select coalesce(sum(cantidad), 0)::text as s from utoh.importaciones

@@ -11,13 +11,18 @@ export const invalido = (mensaje: string): ErrorNegocio => new ErrorNegocio(mens
 // Un mensaje de cuota es un conflicto con lo ya comprometido, no un dato mal escrito.
 export const conflicto = (mensaje: string): ErrorNegocio => new ErrorNegocio(mensaje, 409);
 
-const formatoNumero = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-/** fmtNum (js/core/tco2.js:4): 1,234.50 */
-export const fmtNum = (n: number): string => formatoNumero.format(n);
+const formatoTm = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 5 });
+const formatoCo2 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Toneladas, de 2 a 5 decimales (fmtTM, js/core/tco2.js): 1,234.50 y 0.3405. */
+export const fmtNum = (n: number): string => formatoTm.format(n);
 /** fmtCO2 (js/core/tco2.js:12) */
-export const fmtCO2 = (n: number): string => `${fmtNum(n)} TCO₂eq`;
-/** round2 (js/core/tco2.js:8) */
-export const round2 = (n: number): number => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+export const fmtCO2 = (n: number): string => `${formatoCo2.format(n)} TCO₂eq`;
+/** El TCO₂eq se compara sin redondear: solo se quita el ruido de punto flotante (roundCO2, js/core/tco2.js). */
+export const roundCO2 = (n: number): number => Number(n.toFixed(8));
+/** Hacia arriba a 2 decimales: el mínimo que se puede capturar para cubrir un TCO₂eq ya comprometido. */
+export const centesimasArriba = (n: number): number => Math.ceil(roundCO2(n) * 100 - 1e-6) / 100;
+/** Toneladas a 5 decimales, la precisión de la columna cantidad (roundTM, js/core/tco2.js). */
+export const round5 = (n: number): number => Number(n.toFixed(5));
 
 /** isValidISODate (validators.js:59-65): AAAA-MM-DD real, de 2000 a 2100. */
 export function esFechaIso(texto: string): boolean {
@@ -41,8 +46,8 @@ export function errorCantidad(cantidad: number, apartado: string): string | null
   if (cantidad > MAX_CANTIDAD) return `La cantidad no puede exceder ${MAX_CANTIDAD.toLocaleString('en-US')}.`;
   if (apartado === '3') {
     if (!Number.isInteger(cantidad)) return 'Los equipos se capturan en unidades enteras.';
-  } else if (Math.abs(cantidad * 100 - Math.round(cantidad * 100)) > 1e-6) {
-    return 'La cantidad admite máximo 2 decimales.';
+  } else if (round5(cantidad) === 0 || Math.abs(round5(cantidad) - cantidad) > 1e-9) {
+    return 'La cantidad admite máximo 5 decimales.';
   }
   return null;
 }
@@ -87,8 +92,8 @@ export function errorDeCuota(d: DatosCuota): string | null {
   if (cantidad > disponible + 1e-9) {
     return `La cantidad (${fmtNum(cantidad)} TM) supera la cuota restante (${fmtNum(disponible)} TM) de ${sustancia} para ${empresa} en el AF ${anio}.`;
   }
-  const co2 = d.pcg === null ? null : round2(cantidad * d.pcg);
-  if (co2 !== null && disponibleCo2 !== null && co2 > disponibleCo2 + 1e-9) {
+  const co2 = d.pcg === null ? null : roundCO2(cantidad * d.pcg);
+  if (co2 !== null && disponibleCo2 !== null && co2 > disponibleCo2 + 1e-6) {
     return `El equivalente (${fmtCO2(co2)}) supera la cuota restante en TCO₂eq (${fmtCO2(disponibleCo2)}).`;
   }
   return null;
@@ -134,7 +139,12 @@ export function validarFechasYCantidad(c: CuerpoSolicitud): CamposComunes {
   const cantidad = Number(c.cantidad);
   const error = errorCantidad(cantidad, c.apartado);
   if (error !== null) throw invalido(error);
-  return { cantidad, fechaOrden: c.fechaOrden, fechaLlegada: llegada, anioFiscal: anioFiscalDe(c.fechaOrden) };
+  return { cantidad: round5(cantidad), fechaOrden: c.fechaOrden, fechaLlegada: llegada, anioFiscal: anioFiscalDe(c.fechaOrden) };
+}
+
+/** El formulario oficial pide la fecha prevista de llegada en toda solicitud nueva. */
+export function exigirLlegada(fechaLlegada: string | null): void {
+  if (fechaLlegada === null) throw invalido('Falta: Fecha prevista de llegada al país.');
 }
 
 /** Descripción del artículo (apartado 3), al final de validateImportData. */

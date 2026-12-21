@@ -20,11 +20,16 @@ const xlsIsoDateTime = v => {
 };
 const xlsShort = r => r.short || (r.signature ? window.shortSignature(r.signature) : '');
 
-const IMPORT_COLS = ['Folio solicitud', 'Folio UTOH', 'Empresa', 'Sustancia/Equipo', 'Fracción', 'Cantidad', 'Unidad', 'Fecha orden', 'Fecha llegada', 'AF', 'Estado', 'Motivo', 'Resuelto por', 'Fecha resolución', 'Firma (FD)', 'Vigente hasta'];
+const IMPORT_COLS = ['Folio solicitud', 'Folio UTOH', 'Empresa', 'Sustancia/Equipo', 'Fracción', 'Cantidad', 'Unidad', 'Fecha orden', 'Fecha llegada', 'AF', 'Estado', 'Motivo', 'Resuelto por', 'Fecha resolución', 'Firma (FD)', 'Vigente hasta',
+    'Proveedor', 'Número de factura', 'Medio de transporte', 'Aduana de ingreso'];
 const EQUIP_COLS = ['Condición', 'Tipo', 'Marca', 'Origen', 'Gas', 'Carga kg', 'Clasificación'];
 
 function xlsImportRow(imp) {
     const closing = imp.anulacion || imp.resolution || {};
+    // Nunca se exportan el nombre ni el DNI de la persona autorizada.
+    const form = imp.form || {};
+    const proveedor = form.proveedor || {};
+    const medio = (form.transporte && form.transporte.medio) || '';
     const row = {
         'Folio solicitud': imp.requestFolio || '',
         'Folio UTOH': imp.trackingNumber || '',
@@ -41,7 +46,11 @@ function xlsImportRow(imp) {
         'Resuelto por': closing.by || '',
         'Fecha resolución': xlsIsoDateTime(closing.at),
         'Firma (FD)': xlsShort(closing),
-        'Vigente hasta': imp.validUntil || ''
+        'Vigente hasta': imp.validUntil || '',
+        'Proveedor': proveedor.nombre || '',
+        'Número de factura': proveedor.factura || '',
+        'Medio de transporte': window.formularioImportacion.MEDIOS[medio] || medio,
+        'Aduana de ingreso': (form.ingreso && form.ingreso.aduanaIngreso) || ''
     };
     if (String(imp.module) === '3') {
         Object.assign(row, {

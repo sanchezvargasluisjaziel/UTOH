@@ -5,6 +5,7 @@ const vm = require('node:vm');
 const nodeCrypto = require('node:crypto');
 const { loadApp } = require('./harness');
 const { crearFetchFalso } = require('./fetch-falso');
+const { formularioDe } = require('./formulario-valido');
 
 const NOW = Date.parse('2026-12-01T12:00:00.000Z');
 const CONFIG = 'GET /api/v1/config/cliente';
@@ -126,7 +127,7 @@ test('en demo solo se llama a fetch para detectar el modo', async () => {
     });
     const entrada = await ctx.login('friomax.sa', 'Demo2026!');
     assert.strictEqual(entrada.ok, true);
-    await ctx.submitImportRequest({ module: '1', substance: 'R-134a', tariff: '2903.39', qty: 10, orderDate: '2026-06-15', arrivalDate: '2026-06-30' });
+    await ctx.submitImportRequest({ module: '1', substance: 'R-134a', tariff: '2903.39', qty: 10, orderDate: '2026-06-15', arrivalDate: '2026-06-30', form: formularioDe('1', 10) });
     ctx.setSession('u_jefe');
     await ctx.saveQuotaToDB('FrioMax S.A.', 'R-22', 77, 2026, null);
     const cuota = ctx.appState.quotas.find(q => q.substance === 'R-22');
@@ -140,9 +141,9 @@ test('en demo solo se llama a fetch para detectar el modo', async () => {
 const DELEGADOS = [
     'login', 'logout', 'switchDemoUser',
     'submitRegistration', 'requestAdditionalModule', 'cancelRegistrationRequest', 'resolveRegistration', 'expireRegistrationRequests',
-    'submitImportRequest', 'cancelImportRequest', 'resolveImportRequest', 'annulImport',
+    'submitImportRequest', 'addImportDocuments', 'downloadImportDocument', 'cancelImportRequest', 'resolveImportRequest', 'annulImport',
     'saveQuotaToDB', 'editQuota', 'saveAssignmentToDB',
-    'addSubstance', 'editSubstance', 'addFiscalYear', 'editFiscalYear',
+    'addSubstance', 'editSubstance', 'confirmSubstancePcg', 'addFiscalYear', 'editFiscalYear',
     'updateCompany', 'deactivateEntity', 'reactivateEntity',
     'exportToExcel', 'verifySignatureChain',
     'resetToDemoData', 'restoreUTOHCatalog', 'applyBackupState', 'retryLegacyMigration'
@@ -173,6 +174,11 @@ test('datosDemo expone todas las operaciones y cada una devuelve una promesa', (
 // ---------- datosDemo conserva la lógica ----------
 
 // Secuencia fija; el SHA-256 de abajo se calculó con el código anterior al traslado (sin fechas ni azar reales).
+// Desde que el registro admite un solo apartado, la segunda solicitud (la rechazada) es de otra empresa; el
+// SHA-256 de esta secuencia se recalculó con el código anterior a ese cambio.
+// Desde que la demo guarda tCO2 y pcgAplicado al aprobar (decisión 2.8 A) la huella cambió de nuevo: se
+// comprobó que, al quitar esos dos campos de la única importación aprobada, el estado da la huella anterior
+// (5e80e101…), así que la diferencia es solo lo que se guarda ahora al aprobar.
 async function secuencia(ctx) {
     vm.runInContext(`(() => { let s = 12345; Math.random = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; })()`, ctx);
     let n = 0;
@@ -182,14 +188,18 @@ async function secuencia(ctx) {
     };
     const reg = await ctx.submitRegistration({
         name: 'Frio Nuevo S.A.', rtn: '08011999123456', legalRep: 'Ana Perez', email: 'ana@frionuevo.com',
-        phone: '9999-0000', address: 'Tegucigalpa', password: 'Clave1234', modules: ['1', '2']
+        phone: '9999-0000', address: 'Tegucigalpa', password: 'Clave1234', modules: ['1']
+    });
+    const rechazada = await ctx.submitRegistration({
+        name: 'Equipos Sur S.A.', rtn: '08011999654321', legalRep: 'Luis Rivera', email: 'luis@equipossur.com',
+        phone: '9999-1111', address: 'San Pedro Sula', password: 'Clave1234', modules: ['2']
     });
     ctx.setSession('u_jefe');
     await ctx.resolveRegistration(reg.requests[0].id, 'aprobada', 'Cumple');
-    await ctx.resolveRegistration(reg.requests[1].id, 'rechazada', 'No cumple');
+    await ctx.resolveRegistration(rechazada.requests[0].id, 'rechazada', 'No cumple');
     await ctx.login('friomax.sa', 'Demo2026!');
-    const imp = await ctx.submitImportRequest({ module: '1', substance: 'R-134a', tariff: '2903.39', qty: 100, orderDate: '2026-06-15', arrivalDate: '2026-06-30' });
-    const otra = await ctx.submitImportRequest({ module: '1', substance: 'R-134a', tariff: '2903.39', qty: 10, orderDate: '2026-06-16', arrivalDate: '2026-06-30' });
+    const imp = await ctx.submitImportRequest({ module: '1', substance: 'R-134a', tariff: '2903.39', qty: 100, orderDate: '2026-06-15', arrivalDate: '2026-06-30', form: formularioDe('1', 100) });
+    const otra = await ctx.submitImportRequest({ module: '1', substance: 'R-134a', tariff: '2903.39', qty: 10, orderDate: '2026-06-16', arrivalDate: '2026-06-30', form: formularioDe('1', 10) });
     await ctx.cancelImportRequest(otra.imp.id);
     ctx.setSession('u_jefe');
     await ctx.resolveImportRequest(imp.imp.id, 'aprobada', 'Ok');
@@ -204,13 +214,19 @@ async function secuencia(ctx) {
     await ctx.reactivateEntity('company', 'c2', 'Regresa');
     await ctx.logout();
     await ctx.switchDemoUser('u_ing_sistemas');
-    return nodeCrypto.createHash('sha256').update(JSON.stringify(ctx.appState)).digest('hex');
+    return huella(ctx.appState);
 }
+const huella = estado => nodeCrypto.createHash('sha256').update(JSON.stringify(estado)).digest('hex');
 
 test('datosDemo conserva la lógica: el estado final coincide con el calculado antes del traslado', async () => {
     const ctx = loadApp(undefined, { now: NOW });
     const hash = await secuencia(ctx);
-    assert.strictEqual(hash, '3a7bf25213e70f934372a68ab40a59a61226941ee39f4d41869090905bad56e6');
+    // Con el formulario oficial cada importación guarda además `form` y `adjuntos`; sin esos dos campos el
+    // estado sigue dando la huella anterior.
+    const sinFormulario = JSON.parse(JSON.stringify(ctx.appState));
+    sinFormulario.imports.forEach(i => { delete i.form; delete i.adjuntos; });
+    assert.strictEqual(huella(sinFormulario), '803f1bc7d009d18c490b5faf77f0b3e0a78fc635bd185e10d73b49a7a22b640f');
+    assert.strictEqual(hash, 'a8ea1beb8dac6bbaa118aa76077059cce8bfa35c32925cec6ddb8cbb272ac441');
 });
 
 // ---------- operaciones extraídas de las vistas ----------

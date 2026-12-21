@@ -43,6 +43,12 @@ export function construirOpenApi(rutas: readonly DefRutaRegistrada[]): EsquemaJs
     if (def.cuerpo) {
       operacion['requestBody'] = { required: true, content: { 'application/json': { schema: aJson(def.cuerpo, 'input') } } };
     }
+    if (def.cuerpoBinario) {
+      operacion['requestBody'] = {
+        required: true,
+        content: Object.fromEntries(def.cuerpoBinario.map((mime) => [mime, { schema: { type: 'string', format: 'binary' } }])),
+      };
+    }
     // eslint-disable-next-line security/detect-object-injection -- url sale de las definiciones de ruta, no de la petición
     (paths[url] ??= {})[def.metodo.toLowerCase()] = operacion;
   }

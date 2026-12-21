@@ -123,6 +123,35 @@ test('en modo API la pantalla de entrar no lista usuarios de demostración', () 
     assert.ok(!/Demo2026/.test(document.getElementById('auth-screen').textContent));
 });
 
+test('el registro muestra los 3 apartados como opción única y envía solo el elegido', async () => {
+    const { window, document, fetch } = cargar({
+        [`POST ${A}/registro`]: { estado: 201, cuerpo: { folios: ['REG-1'], usuario: 'frio.nuevo', mensaje: 'Listo.' } }
+    });
+    window.renderAuthScreen('register');
+    const pantalla = document.getElementById('auth-screen');
+    const opciones = Array.from(pantalla.querySelectorAll('input[name="reg_module"]'));
+    assert.deepStrictEqual(opciones.map(o => [o.type, o.value]), [['radio', '1'], ['radio', '2'], ['radio', '3']]);
+    assert.ok(pantalla.querySelector('legend').textContent.includes('Apartado que solicitas (seleccione uno)'));
+    const llenar = (id, v) => { document.getElementById(id).value = v; };
+    llenar('reg_name', 'Frio Nuevo S.A.'); llenar('reg_rtn', '0801-1999-123456'); llenar('reg_legal_rep', 'Ana');
+    llenar('reg_email', 'ana@frionuevo.hn'); llenar('reg_phone', '9999-0000'); llenar('reg_address', 'Tegucigalpa');
+    const clave = 'Clave-Segura-2026';
+    llenar('reg_password', clave); llenar('reg_password2', clave);
+    // Sin elegir apartado no se envía nada.
+    enviar(window, 'form');
+    await esperar();
+    assert.strictEqual(fetch.llamadas.length, 0);
+    assert.strictEqual(window.__swalCalls[0].args[0].text, 'Elige un apartado.');
+    // Al marcar otro, el anterior se desmarca: solo viaja uno.
+    opciones[0].checked = true;
+    opciones[2].checked = true;
+    assert.strictEqual(opciones[0].checked, false);
+    enviar(window, 'form');
+    await esperar();
+    const envio = fetch.llamadas.find(l => l.metodo === 'POST' && l.url === `${A}/registro`);
+    assert.deepStrictEqual(Array.from(envio.cuerpo.apartados), ['3']);
+});
+
 test('cada estado lleva a su pantalla', async () => {
     const { window, document } = cargar({
         [`POST ${A}/auth/totp/inscribir`]: { estado: 200, cuerpo: { secreto: SECRETO, uri: URI } }
@@ -423,6 +452,86 @@ test('si la carga posterior a entrar da 401 no se avisa dos veces', async () => 
     assert.strictEqual(window.__swalCalls.length, 0, 'ningún Swal');
     assert.ok(document.getElementById('auth-screen').textContent.includes('Tu sesión terminó. Vuelve a entrar.'));
     assert.strictEqual(window.currentUser(), null);
+});
+
+// Un 401 en cualquier colección de la carga inicial termina la sesión (vaciar) antes de que la carga
+// acabe: la carga queda descartada y debe leerse como sesión terminada, no como una entrada exitosa.
+function contarDibujos(window) {
+    const cuenta = { dibujos: 0, avisos: 0 };
+    window.renderAll = () => { cuenta.dibujos++; };
+    window.notifyOnLogin = () => { cuenta.avisos++; };
+    return cuenta;
+}
+const CARGA_401 = { [`GET ${A}/empresas`]: { estado: 401, cuerpo: { error: 'No hay sesión.' } } };
+
+test('entrar: un 401 durante la carga inicial es sesión terminada, sin dibujar ni avisar', async () => {
+    const { window, document } = cargar(rutasCarga({ [`POST ${A}/auth/entrar`]: sesion('completa'), ...CARGA_401 }));
+    const directo = await window.datosApi.login('jefe', 'x');
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(directo)), { ok: false, reason: 'sesion_terminada' });
+
+    const cuenta = contarDibujos(window);
+    window.renderAuthScreen('login');
+    document.getElementById('login_identifier').value = 'jefe';
+    document.getElementById('login_password').value = 'x';
+    enviar(window, 'form');
+    await esperar(40);
+    assert.deepStrictEqual(cuenta, { dibujos: 0, avisos: 0 });
+    assert.ok(document.getElementById('auth-screen').textContent.includes('Tu sesión terminó. Vuelve a entrar.'));
+    assert.strictEqual(window.currentUser(), null);
+});
+
+test('segundo factor: un 401 durante la carga inicial es sesión terminada, sin dibujar ni avisar', async () => {
+    const { window, document } = cargar(rutasCarga({ [`POST ${A}/auth/totp`]: sesion('completa'), ...CARGA_401 }));
+    const cuenta = contarDibujos(window);
+    await window.renderPantallaSesion('falta_totp');
+    document.getElementById('sesion_codigo').value = '123456';
+    enviar(window, 'form[data-al-enviar="enviarCodigoTotp"]');
+    await esperar(40);
+    assert.deepStrictEqual(cuenta, { dibujos: 0, avisos: 0 });
+    assert.ok(document.getElementById('auth-screen').textContent.includes('Tu sesión terminó. Vuelve a entrar.'));
+    assert.strictEqual(window.currentUser(), null);
+});
+
+test('iniciar: un 401 durante la carga inicial es sesión terminada y el arranque no dibuja encima', async () => {
+    const c = cargar(rutasCarga({ [`GET ${A}/auth/yo`]: { estado: 200, cuerpo: { estado: 'completa', usuario: usuarioApi(), confirmadoMfaHasta: null } }, ...CARGA_401 }));
+    const r = await c.window.datosApi.iniciar();
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(r)), { ok: false, reason: 'sesion_terminada' });
+});
+
+test('arranque conectado: un 401 durante la carga inicial deja el aviso de sesión terminada sin dibujar encima', async () => {
+    const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+    const scripts = [...html.matchAll(/<script\b[^>]*\bsrc="([^"?]+)/g)].map(m => m[1]).filter(x => !x.startsWith('vendor/'));
+    const { window, document } = cargarConDom(html, scripts);
+    try {
+        window.fetch = crearFetchFalso(rutasCarga({
+            [`GET ${A}/config/cliente`]: { estado: 200, cuerpo: { modo: 'api' } },
+            [`GET ${A}/auth/yo`]: { estado: 200, cuerpo: { estado: 'completa', usuario: usuarioApi(), confirmadoMfaHasta: null } },
+            ...CARGA_401
+        }));
+        const cuenta = contarDibujos(window);
+        for (let i = 0; i < 100 && !document.getElementById('auth-screen').textContent.includes('Tu sesión terminó'); i++) await esperar(10);
+        await esperar(50);
+        assert.ok(document.getElementById('auth-screen').textContent.includes('Tu sesión terminó. Vuelve a entrar.'));
+        assert.deepStrictEqual(cuenta, { dibujos: 0, avisos: 0 });
+        assert.strictEqual(window.currentUser(), null);
+    } finally {
+        window.close();
+    }
+});
+
+test('una operación cuya recarga queda descartada por un 401 no dibuja encima de la pantalla de entrar', async () => {
+    const CUO = '77777777-7777-4777-8777-777777777777';
+    const { window, document } = cargar(rutasCarga({
+        [`POST ${A}/cuotas`]: { estado: 409, cuerpo: { error: 'Ya existe.' } },
+        [`GET ${A}/cuotas`]: { estado: 401, cuerpo: { error: 'No hay sesión.' } }
+    }));
+    window.appState.usuarioSesion = window.traduccion.usuarioSesion({ id: 'u-jefe', usuario: 'jefe', rol: 'jefe', empresaId: null });
+    window.appState.companies = [{ id: 'e1', name: 'Empresa Uno', assignments: [] }];
+    window.appState.substances = [{ id: CUO, name: 'R-22', module: '1' }];
+    const cuenta = contarDibujos(window);
+    await window.datosApi.saveQuotaToDB('Empresa Uno', 'R-22', 10, 2026, null);
+    assert.strictEqual(cuenta.dibujos, 0);
+    assert.ok(document.getElementById('auth-screen').textContent.includes('Tu sesión terminó. Vuelve a entrar.'));
 });
 
 test('un cambio voluntario de contraseña no vuelve a cargar todos los datos', async () => {

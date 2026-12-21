@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { loadApp } = require('./harness');
 const { crearFetchFalso } = require('./fetch-falso');
+const { formularioDe, llenarModal } = require('./formulario-valido');
 
 const A = '/api/v1';
 const ID = '11111111-1111-4111-8111-111111111111';
@@ -28,14 +29,26 @@ test('registro: registrar envía el cuerpo exacto y sin apartados repetidos', as
     });
     const r = await ctx.datosApi.submitRegistration({
         name: ' Empresa  Uno ', rtn: '0801-1999-000011', email: 'a@b.hn', legalRep: 'Ana', phone: '9999-0000',
-        address: 'Calle 1', password: 'Clave-Segura-1', modules: ['1', '2', '1']
+        address: 'Calle 1', password: 'Clave-Segura-1', modules: ['2', '2']
     });
     assert.deepStrictEqual(JSON.parse(JSON.stringify(r)), { ok: true, folios: ['REG-9'], usuario: 'empresa.uno', mensaje: 'Listo.' });
     const llamada = fetch.llamadas.find(l => l.metodo === 'POST' && l.url === `${A}/registro`);
     assert.deepStrictEqual(JSON.parse(JSON.stringify(llamada.cuerpo)), {
         nombre: 'Empresa Uno', rtn: '0801-1999-000011', correo: 'a@b.hn', representante: 'Ana', telefono: '9999-0000',
-        direccion: 'Calle 1', contrasena: 'Clave-Segura-1', apartados: ['1', '2']
+        direccion: 'Calle 1', contrasena: 'Clave-Segura-1', apartados: ['2']
     });
+});
+
+test('registro: más de un apartado se rechaza sin llamar a la API', async () => {
+    const { ctx, fetch } = cargar({});
+    const r = await ctx.datosApi.submitRegistration({
+        name: 'Empresa Uno', rtn: '0801-1999-000011', email: 'a@b.hn', legalRep: 'Ana', phone: '9999-0000',
+        address: 'Calle 1', password: 'Clave-Segura-1', modules: ['1', '2']
+    });
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(r)), {
+        ok: false, error: 'Solo puedes solicitar un apartado al registrarte. Los demás los solicitas desde tu cuenta cuando se apruebe tu registro.'
+    });
+    assert.strictEqual(fetch.llamadas.filter(l => l.url === `${A}/registro`).length, 0);
 });
 
 test('registro: un 401 del envío público no termina la sesión y devuelve el error', async () => {
@@ -75,6 +88,7 @@ test('registro: resolver con 409 devuelve el error y recarga las solicitudes', a
     const { ctx, fetch } = cargar({
         [`POST ${A}/registro/solicitudes/${ID}/resolver`]: { estado: 409, cuerpo: { error: 'La solicitud ya no está pendiente.' } }
     });
+    ctx.renderAll = () => {};
     const r = await ctx.datosApi.resolveRegistration(ID, 'rechazada', 'No');
     assert.strictEqual(r.ok, false);
     assert.strictEqual(r.error, 'La solicitud ya no está pendiente.');
@@ -109,6 +123,56 @@ test('registro: apartado adicional y cancelar usan sus rutas y recargan', async 
     assert.deepStrictEqual(JSON.parse(JSON.stringify(fetch.llamadas.find(l => l.url.endsWith('/cancelar')).cuerpo)), {});
 });
 
+const OPERACIONES_REGISTRO = [
+    ['requestAdditionalModule', `POST ${A}/registro/apartados`, ctx => ctx.datosApi.requestAdditionalModule('e1', '2'), 'empresa'],
+    ['cancelRegistrationRequest', `POST ${A}/registro/solicitudes/${ID}/cancelar`, ctx => ctx.datosApi.cancelRegistrationRequest(ID), 'empresa'],
+    ['resolveRegistration', `POST ${A}/registro/solicitudes/${ID}/resolver`, ctx => ctx.datosApi.resolveRegistration(ID, 'aprobada', 'Cumple'), 'jefe']
+];
+
+for (const [nombre, ruta, llamar, rol] of OPERACIONES_REGISTRO) {
+    for (const respuesta of [{ estado: 400, cuerpo: { error: 'Datos inválidos.' } }, { estado: 500, cuerpo: { error: 'Falla.', idPeticion: 'p1' } }, { red: true }]) {
+        test(`registro: ${nombre} con ${respuesta.red ? 'error de red' : respuesta.estado} no recarga ni dibuja`, async () => {
+            const { ctx, fetch } = cargar({ [ruta]: respuesta }, rol);
+            let dibujos = 0;
+            ctx.renderAll = () => { dibujos++; };
+            const r = await llamar(ctx);
+            assert.strictEqual(r.ok, false);
+            assert.deepStrictEqual(rutas(fetch).filter(l => l.startsWith('GET ')), []);
+            assert.strictEqual(dibujos, 0);
+        });
+    }
+
+    test(`registro: ${nombre} con 409 recarga y vuelve a dibujar`, async () => {
+        const { ctx, fetch } = cargar({ [ruta]: { estado: 409, cuerpo: { error: 'La solicitud ya no está pendiente.' } } }, rol);
+        let dibujos = 0;
+        ctx.renderAll = () => { dibujos++; };
+        const r = await llamar(ctx);
+        assert.strictEqual(r.ok, false);
+        assert.strictEqual(r.error, 'La solicitud ya no está pendiente.');
+        assert.ok(rutas(fetch).includes(`GET ${A}/registro/solicitudes`));
+        assert.strictEqual(dibujos, 1);
+    });
+}
+
+test('recargar: lo que llega después de vaciar() (salir o 401) no vuelve a llenar el estado', async () => {
+    let soltar;
+    const espera = new Promise(r => { soltar = r; });
+    const { ctx } = cargar();
+    // La respuesta de solicitudes se detiene hasta después de vaciar().
+    const base = ctx.fetch;
+    ctx.fetch = async (url, init) => {
+        if (String(url).startsWith(`${A}/registro/solicitudes`)) { await espera; }
+        return base(url, init);
+    };
+    const enVuelo = ctx.datosApi.recargar(['solicitudes']);
+    await new Promise(r => setTimeout(r, 0));
+    ctx.datosApi.vaciar();
+    soltar();
+    const r = await enVuelo;
+    assert.strictEqual(r.descartada, true);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.appState.registrationRequests)), []);
+});
+
 test('registro: expireRegistrationRequests solo recarga solicitudes', async () => {
     const { ctx, fetch } = cargar();
     const n = await ctx.datosApi.expireRegistrationRequests();
@@ -117,7 +181,9 @@ test('registro: expireRegistrationRequests solo recarga solicitudes', async () =
 });
 
 // ---- importaciones ----
-const { DEFAULT_FILES } = require('./harness');
+const fs = require('node:fs');
+const path = require('node:path');
+const { DEFAULT_FILES, ROOT } = require('./harness');
 const { cargarConDom } = require('./dom');
 const SUS1 = '22222222-2222-4222-8222-222222222222';
 const SUS3 = '33333333-3333-4333-8333-333333333333';
@@ -149,14 +215,14 @@ const json = v => JSON.parse(JSON.stringify(v));
 
 test('importaciones: solicitar apartado 1 envía el cuerpo exacto y devuelve la fila traducida', async () => {
     const { ctx, fetch } = cargarImp({ [`POST ${A}/importaciones`]: { estado: 201, cuerpo: impApi() } });
-    const r = await ctx.datosApi.submitImportRequest({ module: '1', substance: 'HFC-134a', tariff: '2903.39', qty: 2, orderDate: '2026-03-01', arrivalDate: '2026-03-16' });
+    const r = await ctx.datosApi.submitImportRequest({ module: '1', substance: 'HFC-134a', tariff: '2903.39', qty: 2, orderDate: '2026-03-01', arrivalDate: '2026-03-16', form: formularioDe('1', 2) });
     assert.strictEqual(r.ok, true);
     assert.strictEqual(r.imp.requestFolio, 'SOL-IMP-2026-M1-000001');
     assert.strictEqual(r.imp.fiscalYear, 2026);
     const llamada = fetch.llamadas.find(l => l.metodo === 'POST' && l.url === `${A}/importaciones`);
     assert.deepStrictEqual(json(llamada.cuerpo), {
         apartado: '1', sustanciaId: SUS1, fraccion: '2903.39', cantidad: 2, fechaOrden: '2026-03-01', fechaLlegada: '2026-03-16',
-        descripcion: null, estadoEquipo: null, tipoArticulo: null, marca: null, origen: null, gasSustanciaId: null, gasTexto: null, cargaGasKg: null
+        descripcion: null, estadoEquipo: null, tipoArticulo: null, marca: null, origen: null, gasSustanciaId: null, gasTexto: null, cargaGasKg: null, formulario: formularioDe('1', 2)
     });
     // La bitácora solo se pide a quien tiene permiso de auditoría (la empresa no).
     const l = rutas(fetch);
@@ -168,14 +234,14 @@ test('importaciones: solicitar apartado 3 envía los campos del equipo', async (
     const r = await ctx.datosApi.submitImportRequest({
         module: '3', substance: 'Aire acondicionado', tariff: '8415.10', qty: 4, orderDate: '2026-03-01', arrivalDate: '',
         productDescription: 'Mini split', condition: 'nuevo', itemKind: 'equipo', brand: 'Marca', origin: 'China',
-        gasSubstanceId: GAS, gasLabel: 'R-410A', gasChargeKg: '1.5'
+        gasSubstanceId: GAS, gasLabel: 'R-410A', gasChargeKg: '1.5', form: formularioDe('3')
     });
     assert.strictEqual(r.ok, true);
     const llamada = fetch.llamadas.find(l => l.metodo === 'POST' && l.url === `${A}/importaciones`);
     assert.deepStrictEqual(json(llamada.cuerpo), {
         apartado: '3', sustanciaId: SUS3, fraccion: '8415.10', cantidad: 4, fechaOrden: '2026-03-01', fechaLlegada: null,
         descripcion: 'Mini split', estadoEquipo: 'nuevo', tipoArticulo: 'equipo', marca: 'Marca', origen: 'China',
-        gasSustanciaId: GAS, gasTexto: null, cargaGasKg: '1.5'
+        gasSustanciaId: GAS, gasTexto: null, cargaGasKg: '1.5', formulario: formularioDe('3')
     });
 });
 
@@ -288,9 +354,8 @@ test('importaciones: el CO2 de una importación histórica usa el tco2 del servi
 });
 
 // ---- importaciones en pantalla (jsdom) ----
-const HTML_IMP = `<div id="import-modal"><input id="modal_current_module" value="1"><input id="modal_order_date" value="2026-03-01">
-<select id="modal_type_select_mod1"><option value="HFC-134a" selected>HFC-134a</option></select><input id="modal_tariff" value="2903.39">
-<input id="modal_qty" value="2"><input id="modal_arrival_date" value="2026-03-16"><button id="modal_submit"></button></div><div id="rec_resolution"></div>`;
+// Con el index.html real: así la prueba también falla si cambia un id del formulario.
+const HTML_IMP = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 function cargarPantalla(rutas) {
     const fetch = crearFetchFalso(rutas);
     const { window, document } = cargarConDom(HTML_IMP, [...DEFAULT_FILES, 'js/modals/import-modal.js', 'js/modals/receipt.js']);
@@ -303,9 +368,15 @@ function cargarPantalla(rutas) {
 
 test('importaciones: con error de red el modal sigue abierto y los campos conservan lo escrito', async () => {
     const { window, document } = cargarPantalla({ [`POST ${A}/importaciones`]: { red: true } });
+    window.appState.companies = [{ id: 'e1', name: 'Empresa Uno', status: 'activa' }];
+    window.approvedModules = () => ['2'];
+    window.appState.substances.push({ id: 's2', name: 'HFO-1234yf', tariff: '2903.51', module: '2', active: true });
+    window.openModuleImportModal('2');
+    llenarModal(document, '2');
     await window.handleImportSubmit({ preventDefault() {} });
     assert.strictEqual(document.getElementById('import-modal').classList.contains('hidden'), false);
-    assert.strictEqual(document.getElementById('modal_qty').value, '2');
+    assert.strictEqual(document.getElementById('modal_qty').value, '0.3405');
+    assert.strictEqual(document.getElementById('modal_proveedor').value, 'Proveedor X');
     assert.ok(window.__swalCalls.length > 0);
 });
 
@@ -336,6 +407,23 @@ test('saldo: usado y pendiente suman el tco2 guardado de cada importación aunqu
     assert.strictEqual(b.pendingCO2, 70);
     assert.strictEqual(b.remCO2, 19849.5);
     assert.strictEqual(b.availCO2, 19779.5);
+});
+
+test('saldo: el cálculo local coincide con el del servidor (0015) cuando el pcg cambia después de aprobar', () => {
+    const { ctx } = cargarImp();
+    const s = ctx.appState;
+    s.quotas = [{ id: 'q1', company: 'Empresa Uno', substance: 'HFC-134a', year: 2026, limit: 500, limitCO2: null, active: true }];
+    // Se aprobó con PCG 1810 (tco2 guardado); hoy el PCG es 2000. La pendiente no guarda tco2 (así la manda la API).
+    s.substances.find(x => x.name === 'HFC-134a').gwp = 2000;
+    const mk = (id, estado, qty, tco2) => ctx.traduccion.importacion(impApi({ id, estado, cantidad: qty, tco2 }));
+    s.imports = [mk('a', 'aprobada', 120, 217200), mk('b', 'aprobada', 10, null), mk('c', 'pendiente', 50, null), mk('x', 'pendiente', 1, null)];
+    // excludeImportId obliga al cálculo local (como al editar), sin el saldo del servidor.
+    const b = ctx.getQuotaBalance('Empresa Uno', 'HFC-134a', 2026, 'x');
+    assert.strictEqual(b.usedCO2, 237200); // 217200 guardado + 10 × 2000 de la que no guardó tco2
+    assert.strictEqual(b.pendingCO2, 100000);
+    assert.strictEqual(b.limitCO2, 1000000);
+    assert.strictEqual(b.remCO2, 762800);
+    assert.strictEqual(b.availCO2, 662800);
 });
 
 test('saldo: sin tco2 guardado (demo) sigue usando el factor actual', () => {
@@ -524,7 +612,7 @@ test('anios: en modo API la vista no muestra "Editar" en los años', () => {
     assert.ok(!html.includes('openEditYearModal'));
 });
 
-test('catálogo: en modo API la casilla de PCG confirmado se oculta y confirmed solo no manda nada', async () => {
+test('catálogo: la casilla de PCG confirmado se oculta (lo confirma el jefe con su botón) y confirmed solo no manda nada', async () => {
     const html = `<div id="edit-modal"><input id="edit-modal-id"><input id="edit-modal-type"><div id="edit-modal-title"></div>
 <div id="edit-modal-name-container"></div><div id="edit-modal-name-label"></div><input id="edit-modal-input">
 <div id="edit-modal-module-container"></div><select id="edit-modal-module"><option value="1">1</option></select><input id="edit-modal-tariff">
@@ -539,7 +627,9 @@ test('catálogo: en modo API la casilla de PCG confirmado se oculta y confirmed 
     window.appState.substances = [window.traduccion.sustancia({ ...sustancias[0], pcg: null, pcgConfirmado: false })];
     window.openEditSubstanceModal(SUS1);
     assert.ok(document.getElementById('lbl').classList.contains('hidden'));
-    assert.ok(document.getElementById('edit-modal-gwp-note').innerText.includes('queda confirmado'));
+    const nota = document.getElementById('edit-modal-gwp-note').innerText;
+    assert.ok(nota.includes('Confirmar PCG'), nota);
+    assert.ok(nota.includes('un factor distinto también lo confirma'), nota);
     const s = window.appState.substances[0];
     const r = await window.datosApi.editSubstance(SUS1, { name: s.name, module: s.module, tariff: s.tariff, refrigerant: s.refrigerant, gwp: null, confirmed: true });
     assert.strictEqual(r.sinCambio, true);
@@ -805,6 +895,35 @@ test('consultas: renderTools en modo API oculta lo exclusivo de la demostración
     assert.ok(html.includes('Exportar a Excel'));
     assert.ok(html.includes('Verificar cadena de firmas'));
     assert.ok(html.includes('Restablecer acceso'));
+});
+
+test('consultas: el jefe en modo API solo ve "Restablecer acceso" en Herramientas y carga su lista', async () => {
+    const fetch = conUrls({ [`GET ${A}/herramientas/usuarios`]: { estado: 200, cuerpo: [{ id: ID, usuario: 'admin.cuota', rol: 'admin1', empresaNombre: null, activo: true }] } });
+    const ctx = loadApp(undefined, { modo: 'api', fetch });
+    ctx.appState.usuarioSesion = ctx.traduccion.usuarioSesion(JEFE_API);
+    ctx.renderAll = () => {};
+    const antes = ctx.renderTools();
+    assert.ok(antes.includes('Restablecer acceso'));
+    ['Exportar a Excel', 'Verificar cadena de firmas', 'Cargar respaldo', 'Restaurar demostración'].forEach(t => assert.ok(!antes.includes(t), t));
+    await new Promise(r => setTimeout(r, 20));
+    assert.ok(fetch.urls.some(u => u.includes('/herramientas/usuarios')));
+    const html = ctx.renderTools();
+    assert.ok(html.includes('admin.cuota'));
+    assert.ok(html.includes('restablecerContrasenaUI') && html.includes('restablecerTotpUI'));
+});
+
+test('consultas: restablecer desde la pantalla lo puede pedir el jefe o el ing; un admin no llega a la API', async () => {
+    for (const [usuario, llama] of [[JEFE_API, true], [ING_API, true], [{ id: 'u3', usuario: 'admin', rol: 'admin1', empresaId: null }, false]]) {
+        const ctx = loadApp(undefined, { modo: 'api', fetch: crearFetchFalso({}) });
+        ctx.appState.usuarioSesion = ctx.traduccion.usuarioSesion(usuario);
+        ctx.appState.usuariosHerramientas = [{ id: ID, usuario: 'admin.cuota', rol: 'admin1', empresaNombre: null, activo: true }];
+        const llamadas = [];
+        ctx.datos.restablecerContrasena = async id => { llamadas.push(['contrasena', id]); return { ok: true }; };
+        ctx.datos.restablecerTotp = async id => { llamadas.push(['totp', id]); return { ok: true }; };
+        await ctx.restablecerContrasenaUI(ID);
+        await ctx.restablecerTotpUI(ID);
+        assert.deepStrictEqual(llamadas.map(l => l[0]), llama ? ['contrasena', 'totp'] : [], usuario.rol);
+    }
 });
 
 test('consultas: cargarUsuarios guarda la lista y la vista la muestra sin datos sensibles', async () => {

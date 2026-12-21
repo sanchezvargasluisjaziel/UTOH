@@ -9,18 +9,19 @@ const NOW = Date.parse('2026-12-01T12:00:00.000Z');
 
 const data = (over = {}) => ({
     name: 'Frio Nuevo S.A.', rtn: '08011999123456', legalRep: 'Ana Perez', email: 'Ana@FrioNuevo.com',
-    phone: '9999-0000', address: 'Tegucigalpa', password: 'Clave1234', modules: ['1', '2'], ...over
+    phone: '9999-0000', address: 'Tegucigalpa', password: 'Clave1234', modules: ['1'], ...over
 });
 const asJefe = ctx => ctx.setSession('u_jefe');
 
-test('register with two modules creates 2 consecutive requests with 5 day expiry', async () => {
+test('register with one module creates 1 request with 5 day expiry; folios are consecutive', async () => {
     const ctx = loadApp(FILES, { now: NOW });
     const r = await ctx.submitRegistration(data());
     assert.strictEqual(r.ok, true);
-    assert.strictEqual(r.requests.length, 2);
+    assert.strictEqual(r.requests.length, 1);
     const n0 = Number(r.requests[0].folio.split('-')[3]);
     assert.ok(/^SOL-REG-2026-\d{6}$/.test(r.requests[0].folio));
-    assert.strictEqual(r.requests[1].folio, `SOL-REG-2026-${String(n0 + 1).padStart(6, '0')}`);
+    const otra = await ctx.submitRegistration(data({ name: 'Otra Empresa', rtn: '08012000000002', email: 'otra@x.com', modules: ['2'] }));
+    assert.strictEqual(otra.requests[0].folio, `SOL-REG-2026-${String(n0 + 1).padStart(6, '0')}`);
     assert.strictEqual(r.requests[0].expiresAt, new Date(NOW + 5 * DAY).toISOString());
     assert.strictEqual(r.company.status, 'pendiente');
     assert.strictEqual(r.company.rtn, '0801-1999-123456');
@@ -45,6 +46,23 @@ test('register validations: duplicate RTN, short password, missing fields, baja'
     ctx.appState.companies.push({ id: 'c_baja', name: 'Baja SA', rtn: '0801-2000-000001', email: 'baja@x.com', status: 'baja' });
     const b = await ctx.submitRegistration(data({ name: 'Otra', rtn: '08012000000001', email: 'otra@x.com' }));
     assert.strictEqual(b.ok, false);
+});
+
+test('register accepts exactly one module: more than one is rejected without writing anything', async () => {
+    const ctx = loadApp(FILES, { now: NOW });
+    const empresas = ctx.appState.companies.length;
+    const solicitudes = ctx.appState.registrationRequests.length;
+    for (const modules of [['1', '2'], ['1', '2', '3'], ['3', '9']]) {
+        const r = await ctx.submitRegistration(data({ modules }));
+        assert.strictEqual(r.ok, false);
+        assert.strictEqual(r.error, 'Solo puedes solicitar un apartado al registrarte. Los demás los solicitas desde tu cuenta cuando se apruebe tu registro.');
+    }
+    const vacio = await ctx.submitRegistration(data({ modules: [] }));
+    assert.strictEqual(vacio.error, 'Elige un apartado.');
+    assert.strictEqual(ctx.appState.companies.length, empresas);
+    assert.strictEqual(ctx.appState.registrationRequests.length, solicitudes);
+    // El mismo apartado repetido cuenta como uno.
+    assert.strictEqual((await ctx.submitRegistration(data({ modules: ['2', '2'] }))).ok, true);
 });
 
 test('company in baja gets the baja message', async () => {
@@ -127,9 +145,9 @@ test('expire marks vencida, sin_registro and is idempotent', async () => {
     // Aunque haya una sesión abierta, el vencimiento lo registra el Sistema
     ctx.setSession(ctx.appState.users.find(u => u.role === 'jefe').id);
     assert.strictEqual(await ctx.expireRegistrationRequests(created + 5 * DAY - 1), 0);
-    assert.strictEqual(await ctx.expireRegistrationRequests(created + 5 * DAY + 1), 2);
+    assert.strictEqual(await ctx.expireRegistrationRequests(created + 5 * DAY + 1), 1);
     assert.strictEqual(await ctx.expireRegistrationRequests(created + 6 * DAY), 0);
-    assert.strictEqual(ctx.appState.registrationRequests.filter(x => x.status === 'vencida').length, 2);
+    assert.strictEqual(ctx.appState.registrationRequests.filter(x => x.status === 'vencida').length, 1);
     assert.strictEqual(r.company.status, 'sin_registro');
     assert.strictEqual(ctx.appState.users.find(u => u.companyId === r.company.id).active, false);
     assert.ok(ctx.appState.auditLogs.some(a => a.kind === 'vencimiento' && a.companyId === r.company.id));
@@ -138,16 +156,22 @@ test('expire marks vencida, sin_registro and is idempotent', async () => {
 
 test('cancel, additional module and pending count', async () => {
     const ctx = loadApp(FILES, { now: NOW });
-    const r = await ctx.submitRegistration(data({ modules: ['1', '2'] }));
+    const r = await ctx.submitRegistration(data({ modules: ['1'] }));
     const jefe = ctx.appState.users.find(u => u.role === 'jefe');
     const a1 = ctx.appState.users.find(u => u.role === 'admin1');
-    assert.strictEqual(ctx.pendingRequestsCount(jefe), 2);
+    const a2 = ctx.appState.users.find(u => u.role === 'admin2');
+    assert.strictEqual(ctx.pendingRequestsCount(jefe), 1);
     assert.strictEqual(ctx.pendingRequestsCount(a1), 1);
+    assert.strictEqual(ctx.pendingRequestsCount(a2), 0);
     assert.strictEqual(ctx.pendingRequestsCount(ctx.appState.users.find(u => u.role === 'ing')), 0);
     asJefe(ctx);
     await ctx.resolveRegistration(r.requests[0].id, 'aprobada', 'ok');
     const emp = ctx.appState.users.find(u => u.companyId === r.company.id);
     ctx.setSession(emp.id);
+    // Ya registrada, solicitar otro apartado sigue igual.
+    assert.strictEqual((await ctx.requestAdditionalModule(r.company.id, '2')).ok, true);
+    assert.strictEqual(ctx.pendingRequestsCount(jefe), 1);
+    assert.strictEqual(ctx.pendingRequestsCount(a2), 1);
     assert.strictEqual((await ctx.requestAdditionalModule(r.company.id, '1')).ok, false); // ya aprobado
     assert.strictEqual((await ctx.requestAdditionalModule(r.company.id, '2')).ok, false); // pendiente
     const add = await ctx.requestAdditionalModule(r.company.id, '3');

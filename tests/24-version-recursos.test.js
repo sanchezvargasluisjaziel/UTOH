@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..');
-const VERSION = '20261208';
+const VERSION = '20261220';
 
 // Solo <script src> y <link href> (no <a>); se excluyen data:, # y URLs de otro origen.
 function referencias(html) {

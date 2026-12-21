@@ -56,6 +56,30 @@ window.customConfirm = function(title, message, onConfirm, opts = {}) {
     })).then(r => finish(!!(r && r.isConfirmed)));
 };
 
+// Teclado en las ventanas propias (role="dialog"): Tab no sale de la ventana y Escape la cierra si su
+// marco declara qué acción la cierra (data-escape). El formulario largo no la declara para no perder lo escrito.
+document.addEventListener('keydown', e => {
+    if (e.key !== 'Tab' && e.key !== 'Escape') return;
+    // Un aviso de SweetAlert abierto maneja su propio teclado.
+    if (document.querySelector('.swal2-popup.swal2-modal')) return;
+    const ventana = Array.from(document.querySelectorAll('[role="dialog"][aria-modal="true"][id]')).filter(d => !d.classList.contains('hidden')).pop();
+    if (!ventana) return;
+    if (e.key === 'Escape') {
+        const cerrar = ventana.dataset.escape && ventana.querySelector(`[data-accion="${ventana.dataset.escape}"]`);
+        if (cerrar) cerrar.click();
+        return;
+    }
+    const enfocables = Array.from(ventana.querySelectorAll('a[href], button, input:not([type="hidden"]), select, textarea'))
+        .filter(el => !el.disabled && !el.closest('.hidden'));
+    if (enfocables.length === 0) return;
+    const primero = enfocables[0];
+    const ultimo = enfocables[enfocables.length - 1];
+    const activo = document.activeElement;
+    if (!ventana.contains(activo)) { e.preventDefault(); primero.focus(); }
+    else if (e.shiftKey && activo === primero) { e.preventDefault(); ultimo.focus(); }
+    else if (!e.shiftKey && activo === ultimo) { e.preventDefault(); primero.focus(); }
+});
+
 // Notificación breve. El mixin se crea una sola vez y se reutiliza.
 window.showToast = function(msg, icon = 'success') {
     if (!window.Swal) return;

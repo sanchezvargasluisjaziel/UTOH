@@ -100,7 +100,7 @@ describe('cuota: al aprobar (solo lo aprobado, sin la propia)', () => {
       await sql`update utoh.cuotas set limite_tm = 100 where id = ${c}`.execute(trx);
       await aprobar(trx, b);
       const { rows } = await sql<{ restante_tm: string }>`select restante_tm from utoh.saldo_cuota(${e}, ${s}, 2026)`.execute(trx);
-      expect(rows[0]?.restante_tm).toBe('0.00');
+      expect(rows[0]?.restante_tm).toBe('0.00000');
     });
   });
 

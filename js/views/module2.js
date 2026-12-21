@@ -52,13 +52,13 @@ function renderModule2(activeImports) {
         mod2Companies.forEach(name => {
             const compImports = mod2Approved.filter(i => i.company === name);
             const subs = substancesOfCompanyInModule(name, '2', compImports);
-            const totalTon = round2(compImports.reduce((acc, cur) => acc + parseFloat(cur.qty || 0), 0));
+            const totalTon = roundTM(compImports.reduce((acc, cur) => acc + parseFloat(cur.qty || 0), 0));
 
             html += `
                 <tr class="hover:bg-gray-50">
                     <td class="p-3.5 font-bold text-gray-900">${escapeHtml(name)}</td>
                     <td class="p-3.5 text-xs text-gray-600">${subs.map(escapeHtml).join(', ')}</td>
-                    <td class="p-3.5 text-right font-extrabold text-emerald-700">${fmtNum(totalTon)}</td>
+                    <td class="p-3.5 text-right font-extrabold text-emerald-700">${fmtTM(totalTon)}</td>
                     <td class="p-3.5 text-right font-bold text-gray-600">${fmtCO2Num(sumCO2(compImports))}</td>
                 </tr>
             `;
@@ -113,7 +113,7 @@ function renderModule2(activeImports) {
                     <td class="p-3.5 font-bold text-gray-900">${escapeHtml(imp.company)}</td>
                     <td class="p-3.5 font-semibold text-emerald-700">${escapeHtml(imp.type)}</td>
                     <td class="p-3.5 font-mono text-xs text-gray-600">${escapeHtml(imp.tariff)}</td>
-                    <td class="p-3.5 text-right font-bold text-gray-900">${fmtNum(imp.qty)}</td>
+                    <td class="p-3.5 text-right font-bold text-gray-900">${fmtTM(imp.qty)}</td>
                     <td class="p-3.5 text-right font-semibold text-gray-600">${fmtCO2Num(calcImpCO2(imp))}</td>
                     <td class="p-3.5">${statusBadge(importStatus(imp), imp)}</td>
                     <td class="p-3.5 text-right whitespace-nowrap">

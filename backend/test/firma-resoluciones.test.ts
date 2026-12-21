@@ -247,7 +247,7 @@ describe('confirmación con el segundo factor', () => {
 
     const sin = await post('/prueba/resolver', { id: s1.id }, t1);
     expect(sin.statusCode).toBe(403);
-    expect(sin.json()).toEqual({ error: MENSAJE_FIRMA });
+    expect(sin.json()).toEqual({ error: MENSAJE_FIRMA, codigo: 'confirmar_firma' });
     expect(await resolucionesDe(s1.id)).toHaveLength(0);
 
     const mal = await post('/prueba/resolver', { id: s1.id, codigoTotp: '000000' }, t1);
@@ -278,7 +278,7 @@ describe('confirmación con el segundo factor', () => {
       desfase = 30_000 + 5 * MIN + 1_000;
       const fuera = await post('/prueba/resolver', { id: s3.id }, t2);
       expect(fuera.statusCode).toBe(403);
-      expect(fuera.json()).toEqual({ error: MENSAJE_FIRMA });
+      expect(fuera.json()).toEqual({ error: MENSAJE_FIRMA, codigo: 'confirmar_firma' });
       expect(await resolucionesDe(s3.id)).toHaveLength(0);
     } finally {
       desfase = 0;

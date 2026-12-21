@@ -132,14 +132,14 @@ function renderQuotas() {
                     <td class="p-3.5 font-bold text-gray-900">${escapeHtml(q.company)} ${isActive(q) ? '' : bajaBadge(q)}</td>
                     <td class="p-3.5 font-semibold text-indigo-700">${escapeHtml(q.substance)}</td>
                     <td class="p-3.5 font-mono text-xs text-gray-600">${escapeHtml(tariff)}</td>
-                    <td class="p-3.5 text-right font-bold">${fmtNum(bal.limitTM)}</td>
+                    <td class="p-3.5 text-right font-bold">${fmtTM(bal.limitTM)}</td>
                     <td class="p-3.5 text-right font-bold">${fmtCO2Num(bal.limitCO2)}</td>
-                    <td class="p-3.5 text-right text-gray-700">${fmtNum(bal.usedTM)}</td>
+                    <td class="p-3.5 text-right text-gray-700">${fmtTM(bal.usedTM)}</td>
                     <td class="p-3.5 text-right text-gray-700">${fmtCO2Num(bal.usedCO2)}</td>
-                    <td class="p-3.5 text-right text-sky-700 font-bold">${fmtNum(bal.pendingTM)}</td>
-                    <td class="p-3.5 text-right ${remClass}">${fmtNum(bal.remTM)}</td>
+                    <td class="p-3.5 text-right text-sky-700 font-bold">${fmtTM(bal.pendingTM)}</td>
+                    <td class="p-3.5 text-right ${remClass}">${fmtTM(bal.remTM)}</td>
                     <td class="p-3.5 text-right ${remCO2Class}">${fmtCO2Num(bal.remCO2)}</td>
-                    <td class="p-3.5 text-right ${bal.availTM < 0 ? 'text-red-600' : 'text-emerald-700'} font-bold">${fmtNum(bal.availTM)}</td>
+                    <td class="p-3.5 text-right ${bal.availTM < 0 ? 'text-red-600' : 'text-emerald-700'} font-bold">${fmtTM(bal.availTM)}</td>
                     <td class="p-3.5 text-right whitespace-nowrap">
                         ${window.can(user, 'editQuotas', '1') ? (isActive(q)
                             ? `<button data-accion="openEditQuotaModal" data-id="${escapeHtml(q.id)}" class="px-2.5 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded font-bold text-xs mr-1.5">Editar Cuota</button>

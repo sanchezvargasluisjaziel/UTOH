@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { conContexto } from '../src/db/contexto.js';
 import { contextoDeSesion } from '../src/http/ruta.js';
 import { AZAR, resolverImportacion, type Azar } from '../src/modulos/importaciones/servicio.js';
-import { COOKIE, montarEntorno, NO_PERMISO, type Empresa, type Entorno } from './ayuda-importaciones.js';
+import { conFormulario, COOKIE, montarEntorno, NO_PERMISO, type Empresa, type Entorno } from './ayuda-importaciones.js';
 
 const AF = 2098;
 const GENERICO_CONFIRMAR = 'Confirma la firma con tu código del segundo factor.';
@@ -20,9 +20,9 @@ afterAll(async () => {
 
 type Cuerpo = Record<string, unknown>;
 
-const cuerpo1 = (sustanciaId: string, extra: Cuerpo = {}): Cuerpo => ({ apartado: '1', sustanciaId, cantidad: 1, fechaOrden: `${AF}-06-15`, ...extra });
-const cuerpo2 = (sustanciaId: string, extra: Cuerpo = {}): Cuerpo => ({ apartado: '2', sustanciaId, cantidad: 1.5, fechaOrden: `${AF}-06-15`, ...extra });
-const cuerpo3 = (sustanciaId: string, extra: Cuerpo = {}): Cuerpo => ({
+const cuerpo1 = (sustanciaId: string, extra: Cuerpo = {}): Cuerpo => conFormulario({ apartado: '1', sustanciaId, cantidad: 1, fechaOrden: `${AF}-06-15`, ...extra });
+const cuerpo2 = (sustanciaId: string, extra: Cuerpo = {}): Cuerpo => conFormulario({ apartado: '2', sustanciaId, cantidad: 1.5, fechaOrden: `${AF}-06-15`, ...extra });
+const cuerpo3 = (sustanciaId: string, extra: Cuerpo = {}): Cuerpo => conFormulario({
   apartado: '3', sustanciaId, cantidad: 2, fechaOrden: `${AF}-06-15`, descripcion: 'Aire acondicionado split', estadoEquipo: 'nuevo',
   tipoArticulo: 'equipo', marca: 'Carrier', origen: 'México', gasTexto: 'Sin gas', ...extra,
 });
@@ -89,7 +89,8 @@ describe('POST /importaciones: mensajes de validateImportData', () => {
     ['cantidad cero', (s) => cuerpo2(s, { cantidad: 0 }), 'La cantidad debe ser mayor a cero.'],
     ['cantidad negativa', (s) => cuerpo2(s, { cantidad: -3 }), 'La cantidad debe ser mayor a cero.'],
     ['cantidad por encima del máximo', (s) => cuerpo2(s, { cantidad: 10_000_001 }), 'La cantidad no puede exceder 10,000,000.'],
-    ['cantidad con tres decimales', (s) => cuerpo2(s, { cantidad: 1.234 }), 'La cantidad admite máximo 2 decimales.'],
+    ['cantidad con seis decimales', (s) => cuerpo2(s, { cantidad: 1.234567 }), 'La cantidad admite máximo 5 decimales.'],
+    ['cantidad menor a la precisión', (s) => cuerpo2(s, { cantidad: 1e-10 }), 'La cantidad admite máximo 5 decimales.'],
   ];
   it.each(casos)('%s', async (_nombre, armar, mensaje) => {
     const r = await env.post('/importaciones', armar(e2.sus.id), e2.token);
@@ -394,7 +395,7 @@ describe('POST /importaciones/:id/resolver', () => {
     const r = await env.conReloj(() => env.post(`/importaciones/${i.id}/resolver`, { decision: 'aprobada', motivo: ' Documentos en regla ', codigoTotp: env.codigo(jefe) }, token));
     expect(r.statusCode, r.body).toBe(200);
     const a = r.json<Importacion>();
-    expect(a).toMatchObject({ id: i.id, estado: 'aprobada', pcgAplicado: 2.5, tco2: 8.33, resueltaPor: jefe.id, anuladaEn: null });
+    expect(a).toMatchObject({ id: i.id, estado: 'aprobada', pcgAplicado: 2.5, tco2: 8.325, resueltaPor: jefe.id, anuladaEn: null });
     expect(a.folioUtoh).toMatch(new RegExp(`^UTOH-${AF}-M1-\\d{6}$`));
     expect(a.codigoAutorizacion).toMatch(/^[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-UTOH-[0-9A-F]{4}$/);
     // 20/12 + 30 días pasaría del 31/12 del año fiscal: el apartado 1 se topa ahí.
@@ -474,7 +475,7 @@ describe('POST /importaciones/:id/resolver', () => {
     const { token } = await jefeListo();
     const r = await env.post(`/importaciones/${i.id}/resolver`, { decision: 'aprobada', motivo: 'ok' }, token);
     expect(r.statusCode).toBe(403);
-    expect(r.json()).toEqual({ error: GENERICO_CONFIRMAR });
+    expect(r.json()).toEqual({ error: GENERICO_CONFIRMAR, codigo: 'confirmar_firma' });
     expect((await filasDe(e.emp.empresaId))[0]!.estado).toBe('pendiente');
   });
 
@@ -522,7 +523,8 @@ describe('POST /importaciones/:id/resolver', () => {
     const jefe = await env.crearUsuario('jefe');
     const resolver = (id: string, azar: Azar) =>
       conContexto(env.dbApp, contextoDeSesion({ usuarioId: jefe.id, rol: 'jefe', empresaId: null }), (trx) =>
-        resolverImportacion(trx, env.firmador, { id, decision: 'aprobada', motivo: 'ok', usuarioId: jefe.id, idPeticion: randomUUID(), confirmadoMfaEn: new Date() }, azar));
+        resolverImportacion(trx, env.firmador, { id, decision: 'aprobada', motivo: 'ok', usuarioId: jefe.id, idPeticion: randomUUID(), confirmadoMfaEn: new Date() },
+          { cifrador: env.cifrador, rol: 'jefe', empresaId: null }, azar));
     const fijo = (folios: string[], codigos: string[]): Azar => {
       const f = [...folios];
       const k = [...codigos];
@@ -589,7 +591,7 @@ describe('POST /importaciones/:id/anular', () => {
     const sinVentana = await env.entrar(await env.crearUsuario('jefe'));
     const r = await env.post(`/importaciones/${i.id}/anular`, { motivo: 'Error de captura' }, sinVentana);
     expect(r.statusCode).toBe(403);
-    expect(r.json()).toEqual({ error: GENERICO_CONFIRMAR });
+    expect(r.json()).toEqual({ error: GENERICO_CONFIRMAR, codigo: 'confirmar_firma' });
     expect((await filasDe(e.emp.empresaId))[0]!.estado).toBe('aprobada');
   });
 

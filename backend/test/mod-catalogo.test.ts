@@ -26,6 +26,7 @@ interface Sustancia {
   nombre: string;
   pcg: number | null;
   pcgConfirmado: boolean;
+  pcgNota: string | null;
   refrigerante: string | null;
   activo: boolean;
 }
@@ -268,6 +269,83 @@ describe('PATCH /sustancias/:id', () => {
     expect(r.json()).toEqual({ error: 'No se encontró la sustancia.' });
     expect((await patch(`/sustancias/${s.id}`, { activo: false }, jefe)).statusCode).toBe(400);
     expect((await patch('/sustancias/no-es-uuid', {}, jefe)).statusCode).toBe(400);
+  });
+});
+
+describe('POST /sustancias/:id/confirmar-pcg', () => {
+  const CONFIRMAR = 'Confirma la firma con tu código del segundo factor.';
+  // Sustancia del apartado 1 con PCG y sin confirmar, como las de la lista de Honduras en amarillo.
+  async function sinConfirmar(pcg: number | null = 3985, apartado = '1'): Promise<{ id: string; nombre: string }> {
+    const nombre = nombreNuevo();
+    const [f] = await env.consulta<{ id: string }>(sql`insert into utoh.sustancias (apartado, fraccion, nombre, pcg, pcg_confirmado, pcg_nota)
+      values (${apartado}, '3824.78.00.00', ${nombre}, ${pcg}, false, 'Valor por confirmar con Honduras') returning id`);
+    return { id: f!.id, nombre };
+  }
+  const estado = async (id: string) =>
+    (await env.consulta<{ pcg: string | null; pcg_confirmado: boolean; pcg_nota: string | null }>(
+      sql`select pcg, pcg_confirmado, pcg_nota from utoh.sustancias where id = ${id}::uuid`))[0]!;
+
+  it('el jefe la confirma con su código sin cambiar el valor; queda en la bitácora', async () => {
+    const jefe = await env.crearUsuario('jefe');
+    const token = await env.entrar(jefe);
+    const s = await sinConfirmar();
+    const sinCodigo = await env.post(`/sustancias/${s.id}/confirmar-pcg`, {}, token);
+    expect(sinCodigo.statusCode).toBe(403);
+    expect(sinCodigo.json()).toEqual({ error: CONFIRMAR, codigo: 'confirmar_firma' });
+    expect((await estado(s.id)).pcg_confirmado).toBe(false);
+
+    const r = await env.conReloj(() => env.post(`/sustancias/${s.id}/confirmar-pcg`, { codigoTotp: env.codigo(jefe) }, token));
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json<Sustancia>()).toMatchObject({ id: s.id, pcg: 3985, pcgConfirmado: true, pcgNota: null });
+    expect(await estado(s.id)).toEqual({ pcg: '3985', pcg_confirmado: true, pcg_nota: null });
+    const bit = await bitacoraDe(s.id);
+    expect(bit).toHaveLength(1);
+    expect(bit[0]).toMatchObject({ tipo: 'edicion', apartado: '1', usuario_id: jefe.id });
+    expect(bit[0]?.accion).toBe(`Confirmó el PCG 3985 de ${s.nombre} en "Sustancias reguladas sujetas a cuota"`);
+  });
+
+  it('confirmar dos veces es 409 y no deja otra entrada; sin PCG es 409; inexistente es 404', async () => {
+    const jefe = await env.crearUsuario('jefe');
+    const token = await env.entrar(jefe);
+    const s = await sinConfirmar();
+    const primera = await env.conReloj(() => env.post(`/sustancias/${s.id}/confirmar-pcg`, { codigoTotp: env.codigo(jefe) }, token));
+    expect(primera.statusCode).toBe(200);
+    // Confirmar rota la sesión: se sigue con la cookie nueva (dentro de la ventana de confirmación).
+    const rotado = primera.cookies.find((c) => c.name === COOKIE)!.value;
+    const otra = await env.post(`/sustancias/${s.id}/confirmar-pcg`, {}, rotado);
+    expect(otra.statusCode).toBe(409);
+    expect(otra.json()).toEqual({ error: 'El PCG de esta sustancia ya está confirmado.' });
+    expect(await bitacoraDe(s.id)).toHaveLength(1);
+
+    const vacia = await sinConfirmar(null);
+    const r = await env.post(`/sustancias/${vacia.id}/confirmar-pcg`, {}, rotado);
+    expect(r.statusCode).toBe(409);
+    expect(r.json()).toEqual({ error: 'La sustancia no tiene PCG que confirmar. Captura el valor con "Editar".' });
+    expect((await estado(vacia.id)).pcg_confirmado).toBe(false);
+
+    const nada = await env.post(`/sustancias/${randomUUID()}/confirmar-pcg`, {}, rotado);
+    expect(nada.statusCode).toBe(404);
+    expect(nada.json()).toEqual({ error: 'No se encontró la sustancia.' });
+  });
+
+  it('solo el jefe: los admin (aun del apartado), el ing y la empresa reciben 403 sin tocar nada', async () => {
+    const s = await sinConfirmar();
+    const empresa = await env.empresaActiva();
+    const tokens = [await personal('admin1'), await personal('admin2'), await personal('admin3'), await personal('ing'), await env.entrar(empresa)];
+    for (const token of tokens) {
+      const r = await env.post(`/sustancias/${s.id}/confirmar-pcg`, { codigoTotp: '000000' }, token);
+      expect(r.statusCode).toBe(403);
+      expect(r.json()).toEqual({ error: NO_PERMISO });
+    }
+    expect((await estado(s.id)).pcg_confirmado).toBe(false);
+    expect(await bitacoraDe(s.id)).toHaveLength(0);
+  });
+
+  it('un campo de más o un id inválido es 400', async () => {
+    const token = await personal('jefe');
+    const s = await sinConfirmar();
+    expect((await env.post(`/sustancias/${s.id}/confirmar-pcg`, { pcg: 1 }, token)).statusCode).toBe(400);
+    expect((await env.post('/sustancias/no-es-uuid/confirmar-pcg', {}, token)).statusCode).toBe(400);
   });
 });
 

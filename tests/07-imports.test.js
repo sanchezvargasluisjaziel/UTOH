@@ -2,11 +2,12 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { loadApp, DEFAULT_FILES } = require('./harness');
+const { formularioDe } = require('./formulario-valido');
 
 const NOW = Date.parse('2026-12-01T12:00:00.000Z');
 const req = (over = {}) => ({
     module: '1', substance: 'R-134a', tariff: '2903.39', qty: 100,
-    orderDate: '2026-06-15', arrivalDate: '2026-06-30', ...over
+    orderDate: '2026-06-15', arrivalDate: '2026-06-30', form: formularioDe(over.module || '1', over.qty || 100), ...over
 });
 function setup() {
     const ctx = loadApp(DEFAULT_FILES, { now: NOW });
@@ -145,4 +146,62 @@ test('cancel only pending; annul only approved with reason', async () => {
     assert.strictEqual(j.anulacion.decision, 'anulada');
     assert.strictEqual(j.anulacion.folio, j.requestFolio);
     assert.strictEqual(ctx.collectSignedRecords(ctx.appState).filter(r => r.signature).length >= 2, true);
+});
+
+// Decisión 2.8 A, también en la demostración: al aprobar se guarda el tCO2 (y el PCG aplicado) de la
+// importación; corregir después el PCG de la sustancia no mueve el saldo de lo aprobado.
+test('approval stores tco2 and pcgAplicado; changing the PCG afterwards keeps the approved balance', async () => {
+    const ctx = setup();
+    const imp = (await ctx.submitImportRequest(req({ qty: 100 }))).imp;
+    assert.strictEqual(imp.tco2, undefined);
+    ctx.setSession('u_jefe');
+    assert.strictEqual((await ctx.resolveImportRequest(imp.id, 'aprobada', 'Cumple')).ok, true);
+    const gwp = ctx.getGwp('R-134a');
+    assert.strictEqual(imp.pcgAplicado, gwp);
+    assert.strictEqual(imp.tco2, ctx.round2(100 * gwp));
+    const antes = bal(ctx);
+    assert.strictEqual(antes.usedCO2, imp.tco2);
+    ctx.appState.substances.find(s => s.name === 'R-134a' && String(s.module) === '1').gwp = gwp + 1000;
+    const despues = bal(ctx);
+    assert.strictEqual(despues.usedCO2, antes.usedCO2);
+    assert.strictEqual(despues.usedTM, antes.usedTM);
+    // El comprobante y los reportes leen el mismo valor guardado.
+    assert.strictEqual(ctx.calcImpCO2(imp), imp.tco2);
+    // Lo pendiente sigue al PCG vigente.
+    ctx.setSession('u_c1');
+    assert.strictEqual((await ctx.submitImportRequest(req({ qty: 10 }))).ok, true);
+    assert.strictEqual(bal(ctx).pendingCO2, ctx.round2(10 * (gwp + 1000)));
+});
+
+test('a rejected request stores no tco2', async () => {
+    const ctx = setup();
+    const imp = (await ctx.submitImportRequest(req({ qty: 5 }))).imp;
+    ctx.setSession('u_jefe');
+    assert.strictEqual((await ctx.resolveImportRequest(imp.id, 'rechazada', 'No cumple')).ok, true);
+    assert.strictEqual(imp.tco2, undefined);
+    assert.strictEqual(imp.pcgAplicado, undefined);
+});
+
+// 0.1135 TM (diez cilindros de 11.35 kg) × 1430 = 162.305: redondear cada una dejaba fuera a la última por 0.01.
+test('tres solicitudes que suman justo la cuota se envían y se aprueban todas', async () => {
+    const ctx = setup();
+    ctx.appState.quotas.find(q => q.company === 'FrioMax S.A.' && q.substance === 'R-134a' && Number(q.year) === 2026).limit = 1;
+    const enKilos = qty => {
+        const form = formularioDe('1', 1);
+        return req({ qty, form: { ...form, envases: [{ tipo: 'cilindro', descripcion: null, cantidad: 1, pesoKg: Math.round(qty * 100000) / 100 }] } });
+    };
+    const ids = [];
+    for (const qty of [0.1135, 0.773, 0.1135]) {
+        const r = await ctx.submitImportRequest(enKilos(qty));
+        assert.strictEqual(r.ok, true, r.error);
+        ids.push(r.imp.id);
+    }
+    assert.match((await ctx.submitImportRequest(enKilos(0.00001))).error, /supera la cuota restante/);
+    ctx.setSession('u_jefe');
+    for (const id of [ids[0], ids[2], ids[1]]) {
+        const r = await ctx.resolveImportRequest(id, 'aprobada', 'Cumple');
+        assert.strictEqual(r.ok, true, r.error);
+    }
+    const b = bal(ctx);
+    assert.deepStrictEqual([b.usedTM, b.remTM, b.usedCO2, b.remCO2], [1, 0, 1430, 0]);
 });

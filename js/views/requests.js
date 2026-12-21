@@ -82,10 +82,9 @@ window.quotaImpact = function(imp) {
     if (String(imp.module) !== '1') return null;
     const bal = window.getQuotaBalance(imp.company, imp.type, imp.fiscalYear, imp.id);
     const qty = parseFloat(imp.qty) || 0;
-    const r2 = n => Math.round(n * 100) / 100;
     return {
         before: { usedTM: bal.usedTM, remTM: bal.remTM },
-        after: { usedTM: r2(bal.usedTM + qty), remTM: r2(bal.remTM - qty) }
+        after: { usedTM: roundTM(bal.usedTM + qty), remTM: roundTM(bal.remTM - qty) }
     };
 };
 
@@ -253,19 +252,22 @@ function importacionDetailHtml(imp) {
     const impactHtml = impact ? `
         <div><div class="text-xs font-bold text-gray-700 mb-1">Impacto en la cuota (TM)</div>
         <table class="w-full text-xs border border-gray-200 rounded"><thead><tr class="bg-gray-50 text-gray-500"><th class="p-2 text-left"></th><th class="p-2 text-right">Importado</th><th class="p-2 text-right">Restante</th></tr></thead><tbody>
-            <tr><td class="p-2 font-semibold">Antes</td><td class="p-2 text-right">${escapeHtml(fmtNum(impact.before.usedTM))}</td><td class="p-2 text-right">${escapeHtml(fmtNum(impact.before.remTM))}</td></tr>
-            <tr><td class="p-2 font-semibold">Después de aprobar</td><td class="p-2 text-right">${escapeHtml(fmtNum(impact.after.usedTM))}</td><td class="p-2 text-right ${impact.after.remTM < 0 ? 'text-red-600 font-bold' : ''}">${escapeHtml(fmtNum(impact.after.remTM))}</td></tr>
+            <tr><td class="p-2 font-semibold">Antes</td><td class="p-2 text-right">${escapeHtml(fmtTM(impact.before.usedTM))}</td><td class="p-2 text-right">${escapeHtml(fmtTM(impact.before.remTM))}</td></tr>
+            <tr><td class="p-2 font-semibold">Después de aprobar</td><td class="p-2 text-right">${escapeHtml(fmtTM(impact.after.usedTM))}</td><td class="p-2 text-right ${impact.after.remTM < 0 ? 'text-red-600 font-bold' : ''}">${escapeHtml(fmtTM(impact.after.remTM))}</td></tr>
         </tbody></table></div>` : '';
     const rules = checks.map(c => `<li class="flex items-start gap-2 text-xs ${c.ok ? 'text-emerald-700' : 'text-red-700'}"><span class="font-bold">${c.ok ? '✓' : '✗'}</span><span>${escapeHtml(c.label)}</span></li>`).join('');
     return `
-        <div class="grid grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             ${detailRow('Folio', imp.requestFolio)}${detailRow('Estado', REQ_STATUS_LABEL[imp.status] || imp.status)}
             ${detailRow('Empresa', imp.company)}${detailRow('Apartado', window.moduleName(imp.module))}
-            ${detailRow(mod3 ? 'Equipo' : 'Sustancia', imp.type)}${detailRow(mod3 ? 'Unidades' : 'Cantidad (TM)', imp.qty)}
-            ${detailRow('Fecha de orden', imp.orderDate)}${detailRow('Llegada estimada', imp.arrivalDate)}
+            ${detailRow(mod3 ? 'Equipo' : 'Sustancia', imp.type)}${detailRow('Posición arancelaria', imp.tariff)}${detailRow(mod3 ? 'Unidades' : 'Cantidad (TM)', mod3 ? fmtNum(imp.qty, 0) : fmtTM(imp.qty))}
+            ${detailRow('Fecha de orden', imp.orderDate)}${detailRow('Llegada prevista', imp.arrivalDate)}
             ${detailRow('Año fiscal', imp.fiscalYear)}${detailRow('Solicitada', reqDate(imp.requestedAt))}
-            ${mod3 ? detailRow('Estado del equipo', imp.condition) + detailRow('Marca', imp.brand) + detailRow('Origen', imp.origin) + detailRow('Gas', imp.gasLabel) + detailRow('Clasificación', window.regulatedLabel(imp)) : ''}
+            ${mod3 ? detailRow('Descripción', imp.productDescription) + detailRow('Estado del equipo', imp.condition) + detailRow('Tipo', imp.itemKind === 'parte' ? 'Parte o repuesto' : 'Equipo completo') + detailRow('Marca', imp.brand) + detailRow('Origen', imp.origin) + detailRow('Gas', imp.gasLabel) + detailRow('Carga de gas por unidad (kg)', imp.gasChargeKg) + detailRow('Clasificación', window.regulatedLabel(imp)) : ''}
         </div>
+        ${window.renderAvisoDocumentos(imp)}
+        ${window.renderFormularioDetalle(imp)}
+        ${window.renderDocumentos(imp)}
         ${impactHtml}
         <div><div class="text-xs font-bold text-gray-700 mb-1">Reglas</div><ul class="space-y-1">${rules}</ul></div>
         ${resolutionBlock(imp.resolution)}`;

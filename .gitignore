@@ -4,3 +4,8 @@ playwright-report/
 .serena/
 .superpowers/
 .playwright-mcp/
+.env
+.env.*
+!.env.example
+secretos/
+*.pem

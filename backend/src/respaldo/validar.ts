@@ -7,7 +7,10 @@
 // insertar (RTN de 14 dígitos, folios, cuotas del apartado 1, fechas…) y arma el plan que usa
 // importarRespaldo. Si hay errores no hay plan: no se importa nada.
 
+import { validarFormulario, type FormularioValidado } from '../modulos/importaciones/formulario.js';
+
 export const MOTIVO_PERSONAL = 'Usuario del personal: créalo con usuario:crear.';
+export const MOTIVO_ADJUNTOS = 'El respaldo solo trae su nombre, tipo y tamaño, no los archivos.';
 
 // Las mismas constantes que el frontend (js/core/storage.js y js/modals/import-db.js).
 const PERSISTED_KEYS = ['companies', 'substances', 'fiscalYears', 'quotas', 'imports', 'auditLogs', 'users', 'registrationRequests', 'counters', 'signatureChain'] as const;
@@ -154,6 +157,8 @@ export interface ImportacionPlan {
   resueltaEn: string | null;
   anuladaEn: string | null;
   motivoAnulacion: string | null;
+  /** Formulario oficial ya validado; nulo si la importación es anterior al formulario. */
+  formulario: FormularioValidado | null;
 }
 
 export interface ResolucionPlan {
@@ -207,7 +212,8 @@ const texto = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 /** Texto de un valor simple (texto o número) sin recortar; '' para lo demás. */
 const cadena = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
 const textoONulo = (v: unknown): string | null => texto(v) || null;
-const round2 = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 100;
+// Toneladas a 5 decimales, la precisión de utoh.importaciones.cantidad.
+const round5 = (n: number): number => Number(n.toFixed(5));
 const llaveNombre = (apartado: string, nombre: string): string => `${apartado}|${nombre.trim().toLowerCase()}`;
 const lista = (v: unknown): Obj[] => (Array.isArray(v) ? v.filter(esObjeto) : []);
 
@@ -589,6 +595,7 @@ export function analizarRespaldo(json: unknown): AnalisisRespaldo {
   const codigos = new Set<string>();
   // Índice en el respaldo de cada importación del plan, para los mensajes de cuota.
   const indice = new Map<ImportacionPlan, number>();
+  let adjuntosOmitidos = 0;
   for (const [i, m] of d.imports.entries()) {
     const at = `imports[${i}]`;
     const clave = texto(m['id']);
@@ -616,6 +623,15 @@ export function analizarRespaldo(json: unknown): AnalisisRespaldo {
     const cantidad = m['qty'] as number;
     if (cantidad > MAX_CANTIDAD) error(`${at}: la cantidad no puede exceder ${MAX_CANTIDAD}.`);
     if (apartado === '3' && !Number.isInteger(cantidad)) error(`${at}: en el apartado 3 la cantidad debe ser un número entero.`);
+    if (apartado !== '3' && (round5(cantidad) === 0 || Math.abs(round5(cantidad) - cantidad) > 1e-9)) error(`${at}: la cantidad admite máximo 5 decimales.`);
+    // La demostración guarda en form el mismo objeto que la API recibe como formulario.
+    let formulario: FormularioValidado | null = null;
+    if (m['form'] !== undefined && m['form'] !== null) {
+      const revision = validarFormulario(m['form'], apartado, cantidad);
+      if (revision.ok) formulario = revision.formulario;
+      else error(`${at}.form: ${revision.error}`);
+    }
+    adjuntosOmitidos += lista(m['adjuntos']).length;
     const fraccion = texto(m['tariff']) || sustancia?.fraccion || '';
     if (!FORMA_FRACCION.test(fraccion)) error(`${at}: la fracción arancelaria debe tener el formato 0000.00.00.00.`);
     const estado = m['status'] === undefined ? 'aprobada' : cadena(m['status']);
@@ -676,17 +692,19 @@ export function analizarRespaldo(json: unknown): AnalisisRespaldo {
     }
     if (!sustancia) continue;
     const plan: ImportacionPlan = {
-      clave, folio, folioUtoh, codigo, empresaClave: empresa.clave, apartado, sustanciaClave: sustancia.clave, fraccion, cantidad,
+      clave, folio, folioUtoh, codigo, empresaClave: empresa.clave, apartado, sustanciaClave: sustancia.clave, fraccion, cantidad: round5(cantidad),
       fechaOrden, fechaLlegada: llegada, anioFiscal: anio, descripcion, equipo,
       vigencia: resuelta && esFechaIso(m['validUntil']) ? m['validUntil'] : null,
       estado,
       creadaEn,
       resueltaEn: estado === 'pendiente' ? null : instante(resolucion?.['at']) ?? instante(cancelacion?.['at']) ?? creadaEn,
-      anuladaEn, motivoAnulacion,
+      anuladaEn, motivoAnulacion, formulario,
     };
     importaciones.push(plan);
     indice.set(plan, i);
   }
+
+  if (adjuntosOmitidos > 0) omitidos.push({ elemento: `Documentos de las importaciones (${adjuntosOmitidos})`, motivo: MOTIVO_ADJUNTOS });
 
   // La base exige cuota para todo lo del apartado 1 y no deja rebasarla (validar_cuota_importacion).
   const sumas = new Map<string, { aprobado: number; pendiente: number }>();
@@ -700,8 +718,8 @@ export function analizarRespaldo(json: unknown): AnalisisRespaldo {
     }
     if (imp.cantidad > cuota.limiteTm) error(`imports[${indice.get(imp)}]: la cantidad excede la cuota de ${sustancia.nombre} (${cuota.limiteTm} TM).`);
     const s = sumas.get(llave) ?? { aprobado: 0, pendiente: 0 };
-    if (imp.estado === 'aprobada') s.aprobado = round2(s.aprobado + imp.cantidad);
-    if (imp.estado === 'pendiente') s.pendiente = round2(s.pendiente + imp.cantidad);
+    if (imp.estado === 'aprobada') s.aprobado = round5(s.aprobado + imp.cantidad);
+    if (imp.estado === 'pendiente') s.pendiente = round5(s.pendiente + imp.cantidad);
     sumas.set(llave, s);
   }
   for (const [llave, s] of sumas) {
@@ -710,8 +728,8 @@ export function analizarRespaldo(json: unknown): AnalisisRespaldo {
     const empresa = empresaPorClave.get(cuota.empresaClave) as EmpresaPlan;
     if (s.aprobado > cuota.limiteTm) {
       error(`La cuota de ${sustancia.nombre} de "${empresa.nombre}" en el año fiscal ${cuota.anio} (${cuota.limiteTm} TM) se excede: las importaciones aprobadas suman ${s.aprobado} TM.`);
-    } else if (round2(s.aprobado + s.pendiente) > cuota.limiteTm) {
-      error(`La cuota de ${sustancia.nombre} de "${empresa.nombre}" en el año fiscal ${cuota.anio} (${cuota.limiteTm} TM) se excede: lo aprobado y lo pendiente suman ${round2(s.aprobado + s.pendiente)} TM.`);
+    } else if (round5(s.aprobado + s.pendiente) > cuota.limiteTm) {
+      error(`La cuota de ${sustancia.nombre} de "${empresa.nombre}" en el año fiscal ${cuota.anio} (${cuota.limiteTm} TM) se excede: lo aprobado y lo pendiente suman ${round5(s.aprobado + s.pendiente)} TM.`);
     }
   }
 

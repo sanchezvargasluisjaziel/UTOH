@@ -85,7 +85,13 @@ test('userModules and visibleTabs', () => {
     assert.deepStrictEqual([...ctx.userModules(find(ctx, 'admin3'))], ['3']);
     assert.deepStrictEqual([...ctx.userModules(find(ctx, 'ing'))], ['1', '2', '3']);
     const tabs = ctx.visibleTabs(find(ctx, 'jefe'));
-    assert.ok(!tabs.includes('tools') && !tabs.includes('portal'));
+    // En la demostración el jefe no tiene Herramientas: ahí no hay accesos que restablecer (decisión 2.3 B).
+    assert.deepStrictEqual([...tabs], ['requests', 'quotas', 'mod1', 'mod2', 'mod3', 'companies', 'substances', 'years', 'audit', 'history']);
+    assert.ok(!tabs.includes('portal'));
+    assert.strictEqual(ctx.canResetAccess(find(ctx, 'jefe')), true);
+    assert.strictEqual(ctx.canResetAccess(find(ctx, 'ing')), true);
+    ['admin1', 'admin2', 'admin3', 'empresa'].forEach(r => assert.strictEqual(ctx.canResetAccess(find(ctx, r)), false, r));
+    assert.strictEqual(ctx.canResetAccess(null), false);
     assert.deepStrictEqual([...ctx.visibleTabs(emp)], ['portal', 'history']);
     assert.deepStrictEqual([...ctx.visibleTabs(find(ctx, 'admin1'))], ['requests', 'mod1', 'quotas', 'companies', 'substances', 'audit', 'history']);
     assert.deepStrictEqual([...ctx.visibleTabs(find(ctx, 'ing'))], ['quotas', 'mod1', 'mod2', 'mod3', 'companies', 'substances', 'years', 'audit', 'tools', 'history']);
@@ -101,4 +107,14 @@ test('logAudit uses session user and falls back to Sistema', async () => {
     assert.strictEqual(ctx.appState.auditLogs[0].user, 'Jefe UTOH (jefe)');
     assert.strictEqual(ctx.appState.auditLogs[0].kind, 'sesion');
     assert.strictEqual(ctx.getMonitoredCompanyFilter(), null);
+});
+
+test('in API mode the jefe gets the tools tab to reset access; demo hides it', () => {
+    const api = loadApp(undefined, { modo: 'api' });
+    assert.deepStrictEqual([...api.visibleTabs({ role: 'jefe' })], ['requests', 'quotas', 'mod1', 'mod2', 'mod3', 'companies', 'substances', 'years', 'audit', 'tools', 'history']);
+    assert.ok(api.visibleTabs({ role: 'ing' }).includes('tools'));
+    assert.ok(!api.visibleTabs({ role: 'admin1' }).includes('tools'));
+    const demo = loadApp();
+    assert.ok(!demo.visibleTabs({ role: 'jefe' }).includes('tools'));
+    assert.ok(demo.visibleTabs({ role: 'ing' }).includes('tools'));
 });

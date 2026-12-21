@@ -539,8 +539,8 @@ describe('jefe e ing', () => {
 
   it('jefe resuelve: inserta resoluciones y actualiza importaciones', async () => {
     await como(ctxJefe(), async (trx) => {
-      await sql`insert into utoh.resoluciones (tipo_objeto, objeto_id, decision, motivo, usuario_id, empresa_id, apartado, firma, id_llave, codigo_corto, confirmado_mfa_en)
-        values ('importacion', ${F.impA}, 'rechazada', 'x', ${F.jefe}, ${F.empA}, '1', ${randomBytes(64)}, 'llave', ${codigoCorto()}, now())`.execute(trx);
+      await sql`insert into utoh.resoluciones (tipo_objeto, objeto_id, decision, motivo, usuario_id, usuario_nombre, contrato_firma, empresa_id, apartado, firma, id_llave, codigo_corto, confirmado_mfa_en)
+        values ('importacion', ${F.impA}, 'rechazada', 'x', ${F.jefe}, ${F.usuarioJefe}, 2, ${F.empA}, '1', ${randomBytes(64)}, 'llave', ${codigoCorto()}, now())`.execute(trx);
       expect(await afectadas(trx, sql`update utoh.importaciones set estado = 'rechazada', resuelta_en = now(), resuelta_por = ${F.jefe} where id = ${F.impA}`)).toBe(1n);
       await falla(trx, '42501', insertarImportacion(F.empA, '1', F.s1));
     });

@@ -22,6 +22,8 @@ export const MENSAJE_PROPUESTA_VIEJA = 'La empresa ya tiene un registro aprobado
 export const MENSAJE_SIN_SOLICITUD = 'No se encontró la solicitud.';
 export const MENSAJE_SIN_PERMISO_ACCION = 'No tienes permiso para esta acción.';
 const MENSAJE_SIN_APARTADO_DISPONIBLE = 'Elige al menos un apartado disponible.';
+export const MENSAJE_UN_APARTADO =
+  'Solo puedes solicitar un apartado al registrarte. Los demás los solicitas desde tu cuenta cuando se apruebe tu registro.';
 
 export const REGEX_CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const APARTADOS_VALIDOS = ['1', '2', '3'];
@@ -76,7 +78,10 @@ export function validarRegistro(cuerpo: CuerpoRegistro): DatosEmpresa {
   const telefono = cuerpo.telefono.trim();
   const direccion = cuerpo.direccion.trim();
   const rtnEscrito = cuerpo.rtn.trim();
-  const apartados = [...new Set(cuerpo.apartados)].filter((a): a is Apartado => APARTADOS_VALIDOS.includes(a)).sort();
+  // El registro (inicial o de una empresa sin_registro) pide exactamente un apartado; repetir el mismo
+  // cuenta como uno. Los demás se piden ya registrada (solicitarApartado).
+  const pedidos = [...new Set(cuerpo.apartados)];
+  const apartados = pedidos.filter((a): a is Apartado => APARTADOS_VALIDOS.includes(a));
 
   if (nombre.length < 2) throw invalido('El nombre de la empresa es obligatorio (mínimo 2 caracteres).');
   if (nombre.length > 120) throw invalido('El nombre de la empresa no puede exceder 120 caracteres.');
@@ -91,7 +96,8 @@ export function validarRegistro(cuerpo: CuerpoRegistro): DatosEmpresa {
   if (direccion === '') throw invalido('La dirección es obligatoria.');
   const errorContrasena = validarContrasenaNueva(cuerpo.contrasena);
   if (errorContrasena !== null) throw invalido(errorContrasena);
-  if (apartados.length === 0) throw invalido('Elige al menos un apartado.');
+  if (pedidos.length > 1) throw invalido(MENSAJE_UN_APARTADO);
+  if (apartados.length === 0) throw invalido('Elige un apartado.');
   return { nombre, rtn, correo, representante, telefono, direccion, contrasena: cuerpo.contrasena, apartados };
 }
 

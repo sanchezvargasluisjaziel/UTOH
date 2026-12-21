@@ -63,8 +63,8 @@ window.deactivationBlocker = function(kind, id) {
     if (!t) return 'No se encontró el registro.';
     if (kind === 'quota') {
         const bal = window.getQuotaBalance(t.obj.company, t.obj.substance, t.obj.year);
-        if (bal.usedTM > 0) return `${t.obj.company} ya importó ${window.fmtNum(bal.usedTM)} TM de ${t.obj.substance} en el AF ${t.obj.year}. Anule primero esas importaciones.`;
-        if (bal.pendingTM > 0) return `${t.obj.company} tiene ${window.fmtNum(bal.pendingTM)} TM de ${t.obj.substance} en solicitudes pendientes en el AF ${t.obj.year}. Deben resolverse primero.`;
+        if (bal.usedTM > 0) return `${t.obj.company} ya importó ${window.fmtTM(bal.usedTM)} TM de ${t.obj.substance} en el AF ${t.obj.year}. Anule primero esas importaciones.`;
+        if (bal.pendingTM > 0) return `${t.obj.company} tiene ${window.fmtTM(bal.pendingTM)} TM de ${t.obj.substance} en solicitudes pendientes en el AF ${t.obj.year}. Deben resolverse primero.`;
     }
     if (kind === 'substance') {
         const n = state.imports.filter(i => i.status === 'pendiente' && i.type === t.obj.name && String(i.module) === t.module).length;
@@ -87,5 +87,6 @@ window.updateCompany = (...a) => window.datos.updateCompany(...a);
 window.editQuota = (...a) => window.datos.editQuota(...a);
 window.addSubstance = (...a) => window.datos.addSubstance(...a);
 window.editSubstance = (...a) => window.datos.editSubstance(...a);
+window.confirmSubstancePcg = (...a) => window.datos.confirmSubstancePcg(...a);
 window.addFiscalYear = (...a) => window.datos.addFiscalYear(...a);
 window.editFiscalYear = (...a) => window.datos.editFiscalYear(...a);

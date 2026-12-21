@@ -93,6 +93,22 @@
         });
     }
 
+    const F = () => window.formularioImportacion;
+
+    // Mensaje del primer documento que no cumple las reglas de la API, o null.
+    async function revisarDocumentosDemo(documentos, yaTiene) {
+        for (let i = 0; i < documentos.length; i++) {
+            const error = await F().revisarArchivo(documentos[i].archivo, yaTiene + i);
+            if (error) return error;
+        }
+        return null;
+    }
+
+    // La demostración no guarda el archivo: solo su nombre, tipo y tamaño.
+    function metadatosDe(d) {
+        return { id: regNewId('doc_'), tipo: d.tipo, nombre: F().nombreDe(d.archivo), mime: F().mimeDe(d.archivo), tamano: d.archivo.size, creadoEn: new Date().toISOString() };
+    }
+
     function cleanText(v) { return String(v === undefined || v === null ? '' : v).trim(); }
 
     // =========================================================================
@@ -138,7 +154,9 @@
         const phone = String(d.phone || '').trim();
         const address = String(d.address || '').trim();
         const password = String(d.password || '');
-        const modules = [...new Set((Array.isArray(d.modules) ? d.modules : []).map(String))].filter(m => REG_VALID_MODULES.includes(m));
+        // El registro pide un solo apartado; los demás se solicitan ya registrada (requestAdditionalModule).
+        const pedidos = [...new Set((Array.isArray(d.modules) ? d.modules : []).map(String))];
+        const modules = pedidos.filter(m => REG_VALID_MODULES.includes(m));
 
         if (!window.hasSecureCrypto()) return { ok: false, error: 'sin_crypto' };
 
@@ -159,7 +177,8 @@
         if (!phone) return { ok: false, error: 'El teléfono es obligatorio.' };
         if (!address) return { ok: false, error: 'La dirección es obligatoria.' };
         if (password.length < 8) return { ok: false, error: 'La contraseña debe tener al menos 8 caracteres.' };
-        if (modules.length === 0) return { ok: false, error: 'Elige al menos un apartado.' };
+        if (pedidos.length > 1) return { ok: false, error: window.MENSAJE_UN_APARTADO };
+        if (modules.length === 0) return { ok: false, error: 'Elige un apartado.' };
 
         const reuseUser = reuse ? state.users.find(u => u.role === 'empresa' && u.companyId === reuse.id) : null;
         if (state.users.some(u => u !== reuseUser && String(u.email || '').toLowerCase() === email)) {
@@ -311,9 +330,14 @@
         return { ok: true, request: req, company };
     };
 
-    ops.submitImportRequest = function(data) {
+    ops.submitImportRequest = async function(data) {
         const state = window.appState;
         const d = data || {};
+        const documentos = d.documentos || [];
+        if (documentos.length) {
+            const errorDocumento = await revisarDocumentosDemo(documentos, 0);
+            if (errorDocumento) return { ok: false, error: errorDocumento };
+        }
         const user = window.currentUser();
         if (!user || user.role !== 'empresa') return { ok: false, error: 'Solo las empresas pueden solicitar importaciones.' };
         const company = state.companies.find(c => c.id === user.companyId);
@@ -329,12 +353,15 @@
             description: mod === '3' ? productDescription : undefined
         });
         if (error) return { ok: false, error };
+        if (!d.arrivalDate) return { ok: false, error: `Falta: ${F().ETIQUETAS.fechaLlegada}.` };
         let equipment = null;
         if (mod === '3') {
             const r = validateEquipmentFields(d, productDescription);
             if (r.error) return { ok: false, error: r.error };
             equipment = r.fields;
         }
+        const formulario = F().preparar(d.form, mod, qty);
+        if (formulario.error) return { ok: false, error: formulario.error };
 
         const fiscalYear = window.calculateFiscalYear(d.orderDate);
         if (!state.fiscalYears.some(y => Number(y.year) === fiscalYear)) {
@@ -366,13 +393,45 @@
             requestedBy: label,
             requestedAt: nowIso,
             registeredBy: label,
-            registeredAt: nowIso
+            registeredAt: nowIso,
+            form: formulario.form,
+            adjuntos: documentos.map(metadatosDe)
         };
         state.imports.unshift(imp);
         window.logAudit(`Solicitó importación [${requestFolio}] en "${window.moduleName(mod)}": ${imp.qty} ${mod === '3' ? 'Unidades' : 'Ton'} de ${imp.type} para ${company.name} (AF ${fiscalYear})`,
             window.moduleName(mod), { companyId: company.id, module: mod, kind: 'solicitud' });
         regPersist();
-        return { ok: true, imp };
+        return { ok: true, imp, documentosFallidos: [] };
+    };
+
+    // La empresa agrega documentos a una solicitud suya pendiente (solo metadatos en la demostración).
+    ops.addImportDocuments = async function(impId, documentos) {
+        const lista = documentos || [];
+        const no = error => ({ ok: false, error, subidos: 0, fallidos: [] });
+        const buscar = () => {
+            const imp = window.appState.imports.find(i => i.id === impId);
+            const user = window.currentUser();
+            if (!imp || !user || user.role !== 'empresa' || user.companyId !== imp.companyId) return { error: 'No se encontró la solicitud.' };
+            if (imp.status !== 'pendiente' || imp._resolving) return { error: F().MENSAJES.noPendiente };
+            return { imp };
+        };
+        const antes = buscar();
+        if (antes.error) return no(antes.error);
+        const error = await revisarDocumentosDemo(lista, (antes.imp.adjuntos || []).length);
+        if (error) return no(error);
+        // Tras leer los archivos se vuelve a revisar: la solicitud pudo resolverse mientras tanto.
+        const { imp, error: despues } = buscar();
+        if (despues) return no(despues);
+        if ((imp.adjuntos || []).length + lista.length > F().MAX_ADJUNTOS) return no(F().MENSAJES.maximo);
+        imp.adjuntos = (imp.adjuntos || []).concat(lista.map(metadatosDe));
+        window.logAudit(`Agregó ${lista.length} documento(s) a la solicitud de importación [${imp.requestFolio}]`,
+            window.moduleName(imp.module), { companyId: imp.companyId, module: imp.module, kind: 'solicitud' });
+        regPersist();
+        return { ok: true, imp, subidos: lista.length, fallidos: [] };
+    };
+
+    ops.downloadImportDocument = function() {
+        return { ok: false, error: F().MENSAJES.demoSinArchivo };
     };
 
     ops.resolveImportRequest = async function(impId, decision, reason) {
@@ -413,6 +472,13 @@
                 imp.validUntil = window.authorizationValidity(imp);
                 imp.deliveredToAdmin = true;
                 imp.deliveredToCompany = true;
+                // Decisión 2.8 A: el apartado 1 guarda el PCG y el tCO2 del día en que se aprueba (como la
+                // API); el saldo, el comprobante y los reportes usan ese valor aunque el PCG cambie después.
+                const gwp = String(imp.module) === '1' ? window.getGwp(imp.type) : null;
+                if (gwp !== null) {
+                    imp.pcgAplicado = gwp;
+                    imp.tco2 = window.calcCO2(imp.qty, imp.type);
+                }
             }
             imp.resolution = { folio: imp.requestFolio, requestId: imp.id, decision, reason: cleanReason, by: user.username, at, signature: sig.signature, prev: sig.prev, short: sig.short };
             imp.status = decision;
@@ -918,6 +984,22 @@
         s.gwp = newGwp;
         const pcgText = s.gwpConfirmed && newGwp !== null ? ` (PCG ${newGwp} confirmado)` : '';
         logAudit(`Editó sustancia/equipo "${s.name}"${pcgText}`, 'Catálogo', { kind: 'edicion' });
+        return { ok: true };
+    };
+
+    // Botón "Confirmar PCG": el jefe confirma el PCG que ya tiene la sustancia, sin cambiar el valor.
+    ops.confirmSubstancePcg = function(subId) {
+        const user = window.currentUser();
+        if (!window.can(user, 'decide')) return { ok: false, error: 'No tienes permiso para esta acción.' };
+        const s = window.appState.substances.find(x => x.id === subId);
+        if (!s) return { ok: false, error: 'No se encontró la sustancia.' };
+        const gwp = (s.gwp === null || s.gwp === undefined || s.gwp === '') ? null : Number(s.gwp);
+        if (String(s.module) === '3' || gwp === null) return { ok: false, error: 'La sustancia no tiene PCG que confirmar. Captura el valor con "Editar".' };
+        if (s.gwpConfirmed === true || !s.gwpPending) return { ok: false, error: 'El PCG de esta sustancia ya está confirmado.' };
+        s.gwpConfirmed = true;
+        s.gwpPending = false;
+        s.gwpNote = '';
+        logAudit(`Confirmó el PCG ${gwp} de "${s.name}"`, 'Catálogo', { kind: 'edicion' });
         return { ok: true };
     };
 

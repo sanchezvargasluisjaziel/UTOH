@@ -454,7 +454,7 @@ describe('POST /bajas y /reactivaciones de una empresa: firmadas con el segundo 
     const { token } = await jefeListo();
     const r = await baja({ tipo: 'empresa', id: e.empresaId, motivo: 'Incumplimiento' }, token);
     expect(r.statusCode).toBe(403);
-    expect(r.json()).toEqual({ error: CONFIRMAR });
+    expect(r.json()).toEqual({ error: CONFIRMAR, codigo: 'confirmar_firma' });
     expect((await empresaDe(e.empresaId)).estado).toBe('activa');
     expect(await resolucionesDe(e.empresaId)).toHaveLength(0);
     expect(await bajasDe(e.empresaId)).toHaveLength(0);
@@ -645,7 +645,7 @@ describe('POST /bajas y /reactivaciones de una empresa: firmadas con el segundo 
 
     const sinCodigo = await reactivar({ tipo: 'empresa', id: e.empresaId, motivo: 'Subsanó' }, (await jefeListo()).token);
     expect(sinCodigo.statusCode).toBe(403);
-    expect(sinCodigo.json()).toEqual({ error: CONFIRMAR });
+    expect(sinCodigo.json()).toEqual({ error: CONFIRMAR, codigo: 'confirmar_firma' });
 
     const { jefe: j2, token: t2 } = await jefeListo();
     const r = await env.conReloj(() => reactivar({ tipo: 'empresa', id: e.empresaId, motivo: '  Subsanó  ', codigoTotp: env.codigo(j2) }, t2));

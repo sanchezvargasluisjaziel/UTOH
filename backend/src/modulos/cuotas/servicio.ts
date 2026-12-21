@@ -2,7 +2,7 @@ import { sql, type Transaction } from 'kysely';
 import type { BD } from '../../db/tipos.js';
 import { ErrorNegocio } from '../../http/errores.js';
 import { bitacora, etiquetaApartado, type ActorBitacora } from '../comun.js';
-import { conflicto, fmtCO2, fmtNum, invalido, MAX_CANTIDAD, round2 } from '../importaciones/validacion.js';
+import { conflicto, fmtCO2, fmtNum, invalido, MAX_CANTIDAD, centesimasArriba, round5 } from '../importaciones/validacion.js';
 import type { CuerpoAsignacion, CuerpoCambioCuota, CuerpoCuota, RespuestaAsignacion, RespuestaCuota } from './esquemas.js';
 
 export const MENSAJE_SIN_CUOTA = 'No se encontró la cuota.';
@@ -125,12 +125,12 @@ async function validarLimites(trx: Transaction<BD>, d: DatosLimites): Promise<Li
     usado_tco2::float8 as usado_tco2, pendiente_tco2::float8 as pendiente_tco2
     from utoh.saldo_cuota(${d.empresaId}::uuid, ${d.sustanciaId}::uuid, ${d.anio}::int)`.execute(trx);
   const bal = rows[0] as FilaSaldoCuota;
-  const comprometidoTm = round2(bal.usado_tm + bal.pendiente_tm);
+  const comprometidoTm = round5(bal.usado_tm + bal.pendiente_tm);
   if (tm < comprometidoTm - 1e-9) {
     throw conflicto(`La cuota (${fmtNum(tm)} TM) no puede ser menor a lo ya importado o solicitado (${fmtNum(comprometidoTm)} TM).`);
   }
   if (tco2 !== null && bal.usado_tco2 !== null) {
-    const comprometidoCo2 = round2(bal.usado_tco2 + (bal.pendiente_tco2 ?? 0));
+    const comprometidoCo2 = centesimasArriba(bal.usado_tco2 + (bal.pendiente_tco2 ?? 0));
     if (tco2 < comprometidoCo2 - 1e-9) {
       throw conflicto(`La cuota en TCO₂eq no puede ser menor a lo ya importado o solicitado (${fmtCO2(comprometidoCo2)}).`);
     }

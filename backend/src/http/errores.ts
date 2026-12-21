@@ -1,11 +1,14 @@
 /** Error con un mensaje apto para mostrarse tal cual a quien llama (español, sin detalles internos). */
 export class ErrorNegocio extends Error {
   readonly estado: number;
+  /** Código estable para el cliente (por ejemplo 'confirmar_firma'); sale en la respuesta junto a error. */
+  readonly codigo: string | undefined;
 
-  constructor(mensaje: string, estado = 400) {
+  constructor(mensaje: string, estado = 400, codigo?: string) {
     super(mensaje);
     this.name = 'ErrorNegocio';
     this.estado = estado;
+    this.codigo = codigo;
   }
 }
 
@@ -24,6 +27,9 @@ const MENSAJES_RESTRICCION = new Map<string, { mensaje: string; estado: number }
   ['cuotas_unica', { mensaje: 'Ya existe una cuota para esa empresa, sustancia y año.', estado: 409 }],
   ['asignaciones_unica', { mensaje: 'Esa sustancia ya está asignada a la empresa en ese apartado.', estado: 409 }],
   ['solicitudes_registro_activa_unica', { mensaje: 'Ya hay una solicitud de registro vigente para ese apartado.', estado: 409 }],
+  // Las lanza el disparador de utoh.adjuntos (0018), ya con la importación bloqueada.
+  ['adjuntos_solo_pendiente', { mensaje: 'Solo se pueden agregar documentos a una solicitud pendiente.', estado: 409 }],
+  ['adjuntos_maximo', { mensaje: 'La solicitud ya tiene 10 documentos.', estado: 409 }],
 ]);
 
 // Disparadores de la base que lanzan check_violation sin nombre de restricción y cuyo texto ya es

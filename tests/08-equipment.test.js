@@ -2,13 +2,14 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { loadApp, DEFAULT_FILES } = require('./harness');
+const { formularioDe } = require('./formulario-valido');
 
 const NOW = Date.parse('2026-12-01T12:00:00.000Z');
 const req = (over = {}) => ({
     module: '3', substance: 'Equipos de aire acondicionado tipo Split System', tariff: '8415.10.00.00', qty: 2,
     orderDate: '2026-06-15', arrivalDate: '2026-06-30', productDescription: 'Minisplit 12,000 BTU',
     condition: 'nuevo', itemKind: 'equipo', brand: 'LG', origin: 'Corea del Sur',
-    gasSubstanceId: 's4', gasLabel: 'R-22', gasChargeKg: 1.2, ...over
+    gasSubstanceId: 's4', gasLabel: 'R-22', gasChargeKg: 1.2, form: formularioDe('3'), ...over
 });
 function setup() {
     const ctx = loadApp(DEFAULT_FILES, { now: NOW });

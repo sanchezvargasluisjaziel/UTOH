@@ -61,6 +61,13 @@ window.validateDatabasePayload = function(data, opts) {
         if (!isValidISODate(m.orderDate)) return `${at}: "orderDate" debe tener el formato AAAA-MM-DD.`;
         if (!Number.isInteger(m.fiscalYear)) return `${at}: "fiscalYear" no es válido.`;
         if (!opts.v2 && !isStr(m.trackingNumber)) return `${at}: falta "trackingNumber".`;
+        // Las importaciones anteriores al formulario no lo traen (o lo traen en null).
+        if (m.form !== undefined && m.form !== null) {
+            const revisado = typeof m.form === 'object' ? window.formularioImportacion.preparar(m.form, m.module, m.qty) : { error: 'no es un objeto.' };
+            if (revisado.error) return `${at}: "form" no es válido. ${revisado.error}`;
+        }
+        if (m.adjuntos !== undefined && m.adjuntos !== null && (!Array.isArray(m.adjuntos) || m.adjuntos.some(a => !a || !isStr(a.id) || !isStr(a.nombre) ||
+            !Object.prototype.hasOwnProperty.call(window.formularioImportacion.TIPOS_ADJUNTO, a.tipo)))) return `${at}: "adjuntos" debe ser una lista de documentos.`;
     }
     return null;
 };

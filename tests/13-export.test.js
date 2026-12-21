@@ -64,7 +64,7 @@ test('formula-like company name is prefixed; bajas are included with Estado', ()
 test('imports sheets have Spanish headers; Equipos adds mod-3 columns', () => {
     const ctx = load();
     const sheets = ctx.buildExportSheets(user(ctx, 'jefe'));
-    assert.deepEqual(Array.from(sheets['Sin cuota'].headers), ['Folio solicitud', 'Folio UTOH', 'Empresa', 'Sustancia/Equipo', 'Fracción', 'Cantidad', 'Unidad', 'Fecha orden', 'Fecha llegada', 'AF', 'Estado', 'Motivo', 'Resuelto por', 'Fecha resolución', 'Firma (FD)', 'Vigente hasta']);
+    assert.deepEqual(Array.from(sheets['Sin cuota'].headers), ['Folio solicitud', 'Folio UTOH', 'Empresa', 'Sustancia/Equipo', 'Fracción', 'Cantidad', 'Unidad', 'Fecha orden', 'Fecha llegada', 'AF', 'Estado', 'Motivo', 'Resuelto por', 'Fecha resolución', 'Firma (FD)', 'Vigente hasta', 'Proveedor', 'Número de factura', 'Medio de transporte', 'Aduana de ingreso']);
     assert.deepEqual(Array.from(sheets.Equipos.headers).slice(-7), ['Condición', 'Tipo', 'Marca', 'Origen', 'Gas', 'Carga kg', 'Clasificación']);
     sheets['Sujetas a cuota'].forEach(r => assert.equal(r.Unidad, 'TM'));
     sheets.Equipos.forEach(r => assert.equal(r.Unidad, 'Unidades'));
@@ -101,12 +101,18 @@ test('exportToExcel writes file, logs audit; alerts without XLSX; blocks empresa
     assert.equal(log.length, 1);
 });
 
-test('resetToDemoData and renderTools are for ing only', async () => {
+test('resetToDemoData is for ing only; in the demo the jefe has no tools to use', async () => {
     const ctx = load();
     ctx.setSession('u_jefe');
     await ctx.resetToDemoData();
     assert.ok(ctx.__swalCalls.some(c => c.method === 'fire' && c.args[0].titleText === 'Sin permiso'));
-    assert.match(ctx.renderTools(), /solo para Ing/);
+    const jefe = ctx.renderTools();
+    assert.match(jefe, /En la demostración no hay accesos del personal que restablecer/);
+    assert.ok(!jefe.includes('Restablecer acceso'));
+    ['Cargar respaldo', 'Exportar a Excel', 'Restaurar datos de demostración', 'Verificar cadena de firmas', 'Reintentar migración'].forEach(t => assert.ok(!jefe.includes(t), t));
+    assert.ok(!/data-accion="(openImportDBModal|exportToExcel|verifySignatureChainUI|resetToDemoData|retryLegacyMigration)"/.test(jefe));
+    ctx.setSession('u_admin_cuota');
+    assert.match(ctx.renderTools(), /solo para Ing\. en Sistemas y el Jefe/);
     ctx.setSession('u_ing_sistemas');
     const html = ctx.renderTools();
     ['Cargar respaldo (JSON)', 'Exportar a Excel', 'Restaurar datos de demostración', 'Verificar cadena de firmas'].forEach(t => assert.ok(html.includes(t), t));

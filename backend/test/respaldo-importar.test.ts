@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { cargarConfigImportacion } from '../src/config/index.js';
 import { conContexto } from '../src/db/contexto.js';
 import { urlPruebas, dbComo } from './ayuda.js';
-import { hex, montarEntorno, SISTEMA, type Entorno } from './ayuda-importaciones.js';
+import { conFormulario, formularioPrueba, hex, montarEntorno, SISTEMA, type Entorno } from './ayuda-importaciones.js';
 import { LLAVE_DATOS_PRUEBAS } from './llave.js';
 
 const RAIZ = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -78,6 +78,11 @@ function transformar(suf: string, anio: number): Respaldo {
   // Dos resoluciones firmadas en el navegador: una importación aprobada y un registro.
   Object.assign(r.imports[0]!['resolution'] as Registro, { short: codigoCorto(), by: 'jefe.anterior', at: '2026-11-20T16:30:00.000Z' });
   Object.assign(r.registrationRequests[0]!['resolution'] as Registro, { short: codigoCorto(), by: 'jefe.anterior', at: '2026-11-18T14:00:00.000Z' });
+  // Una importación del apartado 2 con el formulario oficial y un documento, como los guarda la demostración.
+  Object.assign(r.imports[2]!, {
+    form: formularioPrueba(Number(r.imports[2]!['qty']), '2'),
+    adjuntos: [{ id: 'doc_1', tipo: 'factura', nombre: 'factura.pdf', mime: 'application/pdf', tamano: 10, creadoEn: '2026-11-20T16:30:00.000Z' }],
+  });
   return r;
 }
 
@@ -194,6 +199,8 @@ describe('npm run respaldo:importar -- <archivo.json> (sin --confirmar)', () => 
       expect(salida).not.toContain('@');
       expect(salida).not.toContain('0801-2095');
       expect(salida).not.toContain('Marta Elena');
+      expect(salida).not.toContain('Ñáñez');
+      expect(salida).not.toContain('0801-1990');
     }
   });
 });
@@ -266,9 +273,22 @@ describe('npm run respaldo:importar -- <archivo.json> --confirmar', () => {
     expect(f!.resuelta_por).toBeNull();
     // La sustancia que ya existía se reutilizó y su PCG dio el TCO2eq (120 × 1810).
     expect(f!.sustancia_id).toBe(r22Id);
-    expect(f!.tco2).toBe('217200.00');
+    expect(Number(f!.tco2)).toBe(217200);
     const r22 = await env.consulta(sql`select 1 from utoh.sustancias where nombre = ${`R-22 ${suf}`}`);
     expect(r22).toHaveLength(1);
+  });
+
+  it('el formulario se importa con los datos personales cifrados; sin formulario queda en null y los documentos se omiten', async () => {
+    const leer = async (n: number) => (await env.consulta<{ id: string; formulario: unknown; p: string | null; d: string | null }>(sql`select id, formulario,
+      persona_autorizada_cifrado as p, dni_autorizada_cifrado as d from utoh.importaciones where folio_solicitud = ${respaldo.imports.at(n)!['requestFolio']}`))[0]!;
+    const con = await leer(2);
+    const { personaAutorizada, dniAutorizada, ...publico } = formularioPrueba(45, '2');
+    expect(con.formulario).toEqual(publico);
+    expect(env.cifrador.descifrar(con.p!, `importaciones.persona_autorizada.${con.id}`)).toBe(personaAutorizada);
+    expect(env.cifrador.descifrar(con.d!, `importaciones.dni_autorizada.${con.id}`)).toBe(dniAutorizada);
+    expect(await leer(0)).toMatchObject({ formulario: null, p: null, d: null });
+    expect(await env.consulta(sql`select 1 from utoh.adjuntos where importacion_id = ${con.id}::uuid`)).toHaveLength(0);
+    expect(simulacion.salida).toContain('Documentos de las importaciones (1): El respaldo solo trae su nombre, tipo y tamaño, no los archivos.');
   });
 
   it('una solicitud de registro aprobada conserva sus fechas y no lleva quien la resolvió', async () => {
@@ -297,7 +317,7 @@ describe('npm run respaldo:importar -- <archivo.json> --confirmar', () => {
     const e = await env.empresaActiva('2');
     const token = await env.entrar(e);
     const sus = await env.sustancia('2');
-    const r = await env.post('/importaciones', { apartado: '2', sustanciaId: sus.id, cantidad: 5, fechaOrden: `${anio}-03-10` }, token);
+    const r = await env.post('/importaciones', conFormulario({ apartado: '2', sustanciaId: sus.id, cantidad: 5, fechaOrden: `${anio}-03-10` }), token);
     expect(r.statusCode, r.body).toBe(201);
     const folio = r.json<{ folioSolicitud: string }>().folioSolicitud;
     expect(folio.startsWith(`SOL-IMP-${anio}-M2-`)).toBe(true);
@@ -410,6 +430,21 @@ describe('migración 0012', () => {
         (folio_solicitud, empresa_id, apartado, sustancia_id, fraccion, cantidad, fecha_orden, creada_en, importada)
         values (${`SOL-IMP-2095-M2-${seis()}`}, ${e.empresaId}::uuid, '2', ${sus.id}::uuid, '2903.39.10.00', 5, '2095-06-15', '2020-01-01', true)
         returning abs(extract(epoch from (creada_en - now()))) < 5 and not importada as ok`.execute(trx);
+      expect(rows[0]?.ok).toBe(true);
+      throw REVERTIR;
+    }).catch((x: unknown) => { if (x !== REVERTIR) throw x; });
+  });
+
+  it('fuera de sistema anulada_en también la fija la base', async () => {
+    const jefe = await env.crearUsuario('jefe');
+    const e = await env.empresaActiva('1');
+    const sus = await env.sustancia('1');
+    await env.cuota(e.empresaId, sus.id, 2095, 1000);
+    const id = await env.sembrar({ empresaId: e.empresaId, sustanciaId: sus.id, cantidad: 5, anio: 2095, estado: 'aprobada' });
+    const REVERTIR = new Error('revertir');
+    await conContexto(env.dbApp, { rol: 'jefe', usuarioId: jefe.id, empresaId: null, apartado: null }, async (trx) => {
+      const { rows } = await sql<{ ok: boolean }>`update utoh.importaciones set estado = 'anulada', anulada_en = '2020-01-01', anulada_por = ${jefe.id}::uuid,
+        motivo_anulacion = 'Prueba de fecha' where id = ${id}::uuid returning abs(extract(epoch from (anulada_en - now()))) < 5 as ok`.execute(trx);
       expect(rows[0]?.ok).toBe(true);
       throw REVERTIR;
     }).catch((x: unknown) => { if (x !== REVERTIR) throw x; });

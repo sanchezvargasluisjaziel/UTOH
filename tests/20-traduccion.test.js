@@ -52,6 +52,10 @@ test('sustancia: confirmada, pendiente y equipo', () => {
     const pend = plano(ctx.traduccion.sustancia({ ...base, pcg: null, pcgConfirmado: false, pcgNota: 'Por confirmar con Honduras' }));
     assert.strictEqual(pend.gwpPending, true);
     assert.strictEqual(pend.gwpNote, 'Por confirmar con Honduras');
+    // Con valor pero sin confirmar también queda por confirmar (botón "Confirmar PCG" del jefe).
+    assert.strictEqual(plano(ctx.traduccion.sustancia({ ...base, pcg: 3985, pcgConfirmado: false })).gwpPending, true);
+    // Los apartados 2 y 3 no llevan PCG que confirmar (como en la demo).
+    assert.strictEqual(plano(ctx.traduccion.sustancia({ ...base, apartado: '2', pcg: null, pcgConfirmado: false })).gwpPending, false);
     const eq = plano(ctx.traduccion.sustancia({ ...base, apartado: '3', pcg: null, pcgConfirmado: false, refrigerante: 'R-410A', tipo: 'equipo' }));
     assert.strictEqual(eq.kind, 'equipo');
     assert.strictEqual(eq.refrigerant, 'R-410A');
@@ -110,8 +114,17 @@ test('importacion: solicitud pendiente de apartado 1', () => {
     assert.deepStrictEqual(r, {
         id: ID(20), module: '1', company: 'Frío Prueba', companyId: ID(1), type: 'R-134a', tariff: '2903.45.00.00', qty: 3.5,
         orderDate: '2031-03-01', arrivalDate: '', fiscalYear: 2031, productDescription: '', status: 'pendiente',
-        requestFolio: 'SOL-IMP-2031-M1-0001', requestedAt: '2031-03-01T15:00:00.000Z'
+        requestFolio: 'SOL-IMP-2031-M1-0001', requestedAt: '2031-03-01T15:00:00.000Z', form: null, adjuntos: []
     });
+});
+
+test('importacion: el formulario y los documentos pasan tal como los manda la API', () => {
+    const { ctx } = cargar();
+    const formulario = { personaAutorizada: null, dniAutorizada: null, envases: null };
+    const adjuntos = [{ id: ID(30), tipo: 'factura', nombre: 'f.pdf', mime: 'application/pdf', tamano: 10, creadoEn: '2031-03-01T15:00:00.000Z' }];
+    const r = plano(ctx.traduccion.importacion(importacionApi({ formulario, adjuntos })));
+    assert.deepStrictEqual(r.form, formulario);
+    assert.deepStrictEqual(r.adjuntos, adjuntos);
 });
 
 test('importacion: aprobada con folio, código, vigencia y resolución', () => {

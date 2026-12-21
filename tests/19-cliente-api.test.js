@@ -94,6 +94,30 @@ test('pedir: 403 de confirmación pide código, confirma y repite una sola vez',
     assert.deepStrictEqual(JSON.parse(JSON.stringify(fetch.llamadas[2].cuerpo)), { decision: 'aprobada', motivo: 'ok' });
 });
 
+test('pedir: el 403 se reconoce por codigo "confirmar_firma" aunque cambie el texto', async () => {
+    const { ctx, fetch } = cargar({
+        [RESOLVER]: [{ estado: 403, cuerpo: { error: 'Otro texto de confirmación.', codigo: 'confirmar_firma' } }, { estado: 200, cuerpo: { id: '1' } }],
+        [CONFIRMAR]: { estado: 200, cuerpo: { ok: true } }
+    });
+    let dialogos = 0;
+    ctx.pedirCodigoConfirmacion = async () => { dialogos++; return { confirmado: true }; };
+    const r = await ctx.clienteApi.pedir('POST', '/importaciones/1/resolver', { decision: 'aprobada', motivo: 'ok' });
+    assert.strictEqual(r.ok, true);
+    assert.strictEqual(dialogos, 1);
+    assert.deepStrictEqual(llamadas(fetch), [RESOLVER, RESOLVER]);
+});
+
+test('pedir: un 403 con otro codigo no pide confirmación', async () => {
+    const { ctx, fetch } = cargar({ [RESOLVER]: { estado: 403, cuerpo: { error: 'No tienes permiso para esta acción.', codigo: 'otro' } } });
+    let dialogos = 0;
+    ctx.pedirCodigoConfirmacion = async () => { dialogos++; return { confirmado: true }; };
+    const r = await ctx.clienteApi.pedir('POST', '/importaciones/1/resolver', { decision: 'aprobada', motivo: 'ok' });
+    assert.strictEqual(r.ok, false);
+    assert.strictEqual(r.estado, 403);
+    assert.strictEqual(dialogos, 0);
+    assert.deepStrictEqual(llamadas(fetch), [RESOLVER]);
+});
+
 test('pedir: código cancelado devuelve MENSAJE_CONFIRMACION_CANCELADA con una sola llamada', async () => {
     const { ctx, fetch } = cargar({ [RESOLVER]: { estado: 403, cuerpo: { error: CONFIRMAR_TEXTO } } });
     ctx.pedirCodigoConfirmacion = async () => null;
