@@ -73,6 +73,11 @@ export interface DefRuta<
    * Buffer y fija content-type y content-disposition; respuesta debe ser z.instanceof(Buffer).
    */
   binaria?: string;
+  /**
+   * El cuerpo es un archivo y no JSON: tipos MIME que documenta OpenAPI. La ruta se registra en su propio
+   * contexto de Fastify, con un analizador solo para esos tipos; cuerpo no se declara.
+   */
+  cuerpoBinario?: readonly string[];
   // Sintaxis de método para que las definiciones concretas quepan en el registro (bivarianza).
   manejar(req: Peticion<C, Q, P>, trx: Transaction<BD> | null, reply: FastifyReply): Promise<unknown>;
   /**

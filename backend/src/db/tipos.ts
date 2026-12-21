@@ -130,6 +130,10 @@ export interface TablaImportaciones {
   anulada_por: string | null;
   motivo_anulacion: string | null;
   importada: Generated<boolean>;
+  /** Formulario oficial sin datos personales; null en las solicitudes anteriores. */
+  formulario: unknown;
+  persona_autorizada_cifrado: string | null;
+  dni_autorizada_cifrado: string | null;
 }
 
 // Tablas que solo se agregan: ninguna columna se puede actualizar (never en la actualización).
@@ -205,6 +209,20 @@ export interface TablaBajas {
   version_canonica: VersionCanonica;
 }
 
+/** Documentos de una importación. Solo se agregan; contenido_cifrado sale únicamente por utoh.leer_adjunto. */
+export interface TablaAdjuntos {
+  id: SoloAgregar<string>;
+  importacion_id: SoloAgregar<string>;
+  tipo: SoloAgregar<'factura' | 'ficha' | 'taller' | 'contrato' | 'poder' | 'otro'>;
+  nombre: SoloAgregar<string>;
+  mime: SoloAgregar<string>;
+  tamano: SoloAgregar<number>;
+  sha256: SoloAgregar<Buffer>;
+  contenido_cifrado: SoloAgregar<Buffer>;
+  subido_por: SoloAgregar<string>;
+  creado_en: HoraServidor;
+}
+
 export interface BD {
   'utoh.empresas': TablaEmpresas;
   'utoh.usuarios': TablaUsuarios;
@@ -216,6 +234,7 @@ export interface BD {
   'utoh.consecutivos': TablaConsecutivos;
   'utoh.solicitudes_registro': TablaSolicitudesRegistro;
   'utoh.importaciones': TablaImportaciones;
+  'utoh.adjuntos': TablaAdjuntos;
   'utoh.bitacora': TablaBitacora;
   'utoh.resoluciones': TablaResoluciones;
   'utoh.bajas': TablaBajas;

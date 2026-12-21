@@ -3,12 +3,18 @@ import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 export interface Cifrador {
   cifrar(texto: string, contexto: string): string;
   descifrar(cifrado: string, contexto: string): string;
+  /** Para archivos: versión (1 byte) | iv (12) | etiqueta (16) | datos, sin pasar por texto. */
+  cifrarBytes(datos: Buffer, contexto: string): Buffer;
+  descifrarBytes(cifrado: Buffer, contexto: string): Buffer;
 }
 
 const VERSION = 'v1';
 const BYTES_LLAVE = 32;
 const BYTES_IV = 12;
 const BYTES_TAG = 16;
+const VERSION_BYTES = 1;
+const BYTES_ENCABEZADO = 1 + BYTES_IV + BYTES_TAG;
+const MENSAJE_NO_DESCIFRA = 'No se pudo descifrar: dato alterado o contexto incorrecto.';
 const FORMATO_B64URL = /^[A-Za-z0-9_-]+$/;
 const FORMATO_DATOS = /^[A-Za-z0-9_-]*$/;
 
@@ -48,7 +54,30 @@ export function crearCifrador(llave: Buffer): Cifrador {
         const claro = Buffer.concat([descifra.update(Buffer.from(datosB64, 'base64url')), descifra.final()]);
         return claro.toString('utf8');
       } catch {
-        throw new Error('No se pudo descifrar: dato alterado o contexto incorrecto.');
+        throw new Error(MENSAJE_NO_DESCIFRA);
+      }
+    },
+
+    cifrarBytes(datos, contexto) {
+      const iv = randomBytes(BYTES_IV);
+      const cifra = createCipheriv('aes-256-gcm', copia, iv, { authTagLength: BYTES_TAG });
+      cifra.setAAD(Buffer.from(contexto, 'utf8'));
+      const cifrados = [cifra.update(datos), cifra.final()];
+      return Buffer.concat([Buffer.from([VERSION_BYTES]), iv, cifra.getAuthTag(), ...cifrados]);
+    },
+
+    descifrarBytes(cifrado, contexto) {
+      if (cifrado.length < BYTES_ENCABEZADO) throw new Error('Formato de cifrado inválido.');
+      if (cifrado[0] !== VERSION_BYTES) throw new Error('Cifrado de versión no soportada.');
+      const iv = cifrado.subarray(1, 1 + BYTES_IV);
+      const tag = cifrado.subarray(1 + BYTES_IV, BYTES_ENCABEZADO);
+      try {
+        const descifra = createDecipheriv('aes-256-gcm', copia, iv, { authTagLength: BYTES_TAG });
+        descifra.setAAD(Buffer.from(contexto, 'utf8'));
+        descifra.setAuthTag(tag);
+        return Buffer.concat([descifra.update(cifrado.subarray(BYTES_ENCABEZADO)), descifra.final()]);
+      } catch {
+        throw new Error(MENSAJE_NO_DESCIFRA);
       }
     },
   };

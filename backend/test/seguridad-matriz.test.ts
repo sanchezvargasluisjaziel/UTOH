@@ -57,6 +57,8 @@ const ESPERADAS: Record<string, Esperada> = {
   'POST /importaciones/:id/cancelar': { cap: '"sesion"', pasan: TODOS, peticion: () => ({ url: `/importaciones/${id()}/cancelar`, cuerpo: {} }) },
   'POST /importaciones/:id/resolver': { cap: '"decide"', pasan: JEFE, peticion: () => ({ url: `/importaciones/${id()}/resolver`, cuerpo: { decision: 'aprobada', motivo: 'x' } }) },
   'POST /importaciones/:id/anular': { cap: '"annul"', pasan: JEFE, peticion: () => ({ url: `/importaciones/${id()}/anular`, cuerpo: { motivo: 'x' } }) },
+  'POST /importaciones/:id/adjuntos': { cap: '"sesion"', pasan: ['empresa'], peticion: () => ({ url: `/importaciones/${id()}/adjuntos?tipo=factura&nombre=a.pdf` }) },
+  'GET /importaciones/:id/adjuntos/:adjuntoId': { cap: '"sesion"', pasan: TODOS, peticion: () => ({ url: `/importaciones/${id()}/adjuntos/${id()}` }) },
   'GET /cuotas': { cap: '"sesion"', pasan: TODOS, peticion: () => ({ url: '/cuotas' }) },
   'POST /cuotas': {
     cap: '"editQuotas"',

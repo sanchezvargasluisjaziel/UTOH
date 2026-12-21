@@ -23,6 +23,44 @@ export const NO_PERMISO = 'No tienes permiso para esta acción.';
 
 export const hex = (n = 4): string => randomBytes(n).toString('hex');
 
+/** Un formulario oficial válido cuyos envases suman esas toneladas (en el apartado 3, sin sustancia ni envases). */
+export function formularioPrueba(tm: number, apartado = '1'): Record<string, unknown> {
+  const centesimas = Math.round(tm * 100_000);
+  const envase = centesimas <= 10_000_000 ? { cantidad: 1, pesoKg: centesimas / 100 } : { cantidad: tm * 10, pesoKg: 100 };
+  return {
+    personaAutorizada: 'María José Ñáñez',
+    dniAutorizada: '0801-1990-12345',
+    sustancia: apartado === '3' ? null : {
+      tipo: 'pura', codigoAshrae: 'R-22', nombreQuimico: 'Clorodifluorometano', nombreComercial: 'Freón 22', tipoUso: 'Refrigeración',
+      fabricante: 'Química del Istmo', paisFabricacion: 'China',
+    },
+    envases: apartado === '3' ? null : [{ tipo: 'cilindro', descripcion: null, ...envase }],
+    paisProcedencia: 'Panamá',
+    proveedor: { nombre: 'Proveedor Uno S.A.', direccion: 'Zona Libre de Colón', correo: 'ventas@proveedor.test', factura: 'F-001' },
+    transporte: { medio: 'maritimo', puertoEmbarque: 'Balboa' },
+    ingreso: { aduanaIngreso: 'Puerto Cortés', aduanaAforo: 'La Mesa', almacenFiscal: null, agenciaAduanera: 'Aduanas del Norte', transitoInterno: false, destinoFinal: null },
+  };
+}
+
+/**
+ * Completa el cuerpo de una solicitud con lo que pide el formulario oficial, salvo lo que ya traiga. La
+ * llegada es el mismo día de la orden: así la vigencia que se espera sigue contando desde esa fecha.
+ */
+export function conFormulario(cuerpo: Record<string, unknown>): Record<string, unknown> {
+  return { fechaLlegada: cuerpo['fechaOrden'], formulario: formularioPrueba(Number(cuerpo['cantidad']), String(cuerpo['apartado'])), ...cuerpo };
+}
+
+export const PDF = Buffer.from('%PDF-1.7\ncontenido de prueba\n%%EOF\n', 'latin1');
+export const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('datos')]);
+export const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from('datos')]);
+
+export interface Subida {
+  tipo?: string;
+  nombre?: string;
+  mime?: string | null;
+  contenido?: Buffer | undefined;
+}
+
 export interface Usuario {
   id: string;
   usuario: string;
@@ -42,6 +80,8 @@ export interface Entorno {
   firmador: Firmador;
   post(url: string, cuerpo: unknown, token?: string): Promise<LightMyRequestResponse>;
   get(url: string, token?: string): Promise<LightMyRequestResponse>;
+  /** Sube un documento con el archivo como cuerpo (por omisión, un PDF de factura). */
+  subir(importacionId: string, d: Subida, token?: string): Promise<LightMyRequestResponse>;
   consulta<T = Record<string, unknown>>(q: RawBuilder<unknown>): Promise<T[]>;
   crearUsuario(rol: RolUsuario, empresaId?: string | null): Promise<Usuario>;
   entrar(u: Usuario): Promise<string>;
@@ -103,6 +143,17 @@ export async function montarEntorno(): Promise<Entorno> {
     });
   const post: Entorno['post'] = (url, cuerpo, token) => peticion('POST', url, cuerpo, token);
   const get: Entorno['get'] = (url, token) => peticion('GET', url, undefined, token);
+  const subir: Entorno['subir'] = (importacionId, d, token) => {
+    const { tipo = 'factura', nombre = 'factura.pdf', mime = 'application/pdf' } = d;
+    const contenido = 'contenido' in d ? d.contenido : PDF;
+    return app.inject({
+      method: 'POST',
+      url: `/api/v1/importaciones/${importacionId}/adjuntos?${new URLSearchParams({ tipo, nombre }).toString()}`,
+      headers: { origin: ORIGEN, ...(mime === null ? {} : { 'content-type': mime }), ...(token ? { cookie: `${COOKIE}=${token}` } : {}) },
+      ...(contenido === undefined ? {} : { payload: contenido }),
+      remoteAddress: ip(),
+    });
+  };
   const tokenDe = (r: { cookies: { name: string; value: string }[] }): string => r.cookies.find((c) => c.name === COOKIE)?.value ?? '';
 
   const consulta: Entorno['consulta'] = async <T>(q: RawBuilder<unknown>) =>
@@ -174,7 +225,7 @@ export async function montarEntorno(): Promise<Entorno> {
   };
 
   return {
-    app, redis, config, dueno, dbApp, cifrador, firmador, post, get, consulta, crearUsuario, entrar, empresaActiva, sustancia, cuota, sembrar,
+    app, redis, config, dueno, dbApp, cifrador, firmador, post, get, subir, consulta, crearUsuario, entrar, empresaActiva, sustancia, cuota, sembrar,
     codigo: (u) => codigoEn(u.secreto as string, pasoActual(new Date()) + 1),
     conReloj: async (fn) => {
       desfase = 30_000;

@@ -5,7 +5,7 @@ import { canonico } from '../src/cripto/canonico.js';
 import { verificarFirma } from '../src/firma/firmador.js';
 import { crearServidor } from '../src/http/servidor.js';
 import { dbComo } from './ayuda.js';
-import { COOKIE, hex, montarEntorno, ORIGEN, type Entorno, type Usuario } from './ayuda-importaciones.js';
+import { conFormulario, COOKIE, hex, montarEntorno, ORIGEN, type Entorno, type Usuario } from './ayuda-importaciones.js';
 
 const AF = 2013;
 const NO_ENCONTRADO = 'No se encontró el comprobante.';
@@ -42,7 +42,7 @@ async function importacionAprobada(): Promise<Aprobada> {
   const sus = await env.sustancia('1', 2.5);
   await env.cuota(empresa.empresaId, sus.id, AF, 50);
   const tokenEmpresa = await env.entrar(empresa);
-  const s = await env.post('/importaciones', { apartado: '1', sustanciaId: sus.id, cantidad: 2, fechaOrden: `${AF}-06-15` }, tokenEmpresa);
+  const s = await env.post('/importaciones', conFormulario({ apartado: '1', sustanciaId: sus.id, cantidad: 2, fechaOrden: `${AF}-06-15` }), tokenEmpresa);
   expect(s.statusCode, s.body).toBe(201);
   const jefe = await env.crearUsuario('jefe');
   const tokenJefe = await env.entrar(jefe);

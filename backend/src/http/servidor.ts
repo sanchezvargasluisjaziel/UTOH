@@ -3,7 +3,7 @@ import type { Writable } from 'node:stream';
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import type { Kysely } from 'kysely';
 import { z } from 'zod';
@@ -59,11 +59,26 @@ function rutasRedaccion(): string[] {
   return rutas;
 }
 
+/**
+ * Lo mismo que registra Fastify de cada petición, sin la consulta de las rutas de documentos: el nombre
+ * de un archivo puede llevar datos personales.
+ */
+function peticionParaRegistro(req: FastifyRequest): Record<string, unknown> {
+  return {
+    method: req.method,
+    url: /adjuntos/i.test(req.url) ? req.url.split('?')[0] : req.url,
+    host: req.host,
+    remoteAddress: req.ip,
+    remotePort: req.socket.remotePort,
+  };
+}
+
 function opcionesLog(deps: DepsServidor) {
   const silencioso = deps.flujoLog === undefined && deps.config.entorno === 'pruebas';
   return {
     level: silencioso ? 'silent' : 'info',
     redact: { paths: rutasRedaccion(), censor: '[redactado]' },
+    serializers: { req: peticionParaRegistro },
     ...(deps.flujoLog ? { stream: deps.flujoLog } : {}),
   };
 }
