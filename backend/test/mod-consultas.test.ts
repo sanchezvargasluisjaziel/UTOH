@@ -109,8 +109,9 @@ describe('GET /exportar/:tipo', () => {
     expect(encabezados(wb.getWorksheet('Sujetas a cuota') as ExcelJS.Worksheet)).toEqual([
       'Folio solicitud', 'Folio UTOH', 'Empresa', 'Sustancia/Equipo', 'Fracción', 'Cantidad', 'Unidad', 'Fecha orden', 'Fecha llegada', 'AF', 'Estado',
       'Motivo', 'Resuelto por', 'Fecha resolución', 'Firma (FD)', 'Vigente hasta',
+      'Proveedor', 'Número de factura', 'Medio de transporte', 'Aduana de ingreso',
     ]);
-    expect(encabezados(wb.getWorksheet('Equipos') as ExcelJS.Worksheet).slice(16)).toEqual([
+    expect(encabezados(wb.getWorksheet('Equipos') as ExcelJS.Worksheet).slice(20)).toEqual([
       'Condición', 'Tipo', 'Marca', 'Origen', 'Gas', 'Carga kg', 'Clasificación',
     ]);
     expect(encabezados(wb.getWorksheet('Usuarios') as ExcelJS.Worksheet)).toEqual(['Usuario', 'Correo', 'Rol', 'Empresa', 'Activo', 'Alta', 'Último acceso']);

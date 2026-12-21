@@ -119,7 +119,7 @@ const FECHA_HORA = (columna: RawBuilder<unknown>): RawBuilder<unknown> => sql`to
 
 const COLUMNAS_IMPORTACION = [
   'Folio solicitud', 'Folio UTOH', 'Empresa', 'Sustancia/Equipo', 'Fracción', 'Cantidad', 'Unidad', 'Fecha orden', 'Fecha llegada', 'AF', 'Estado',
-  'Motivo', 'Resuelto por', 'Fecha resolución', 'Firma (FD)', 'Vigente hasta',
+  'Motivo', 'Resuelto por', 'Fecha resolución', 'Firma (FD)', 'Vigente hasta', 'Proveedor', 'Número de factura', 'Medio de transporte', 'Aduana de ingreso',
 ] as const;
 const COLUMNAS_EQUIPO = ['Condición', 'Tipo', 'Marca', 'Origen', 'Gas', 'Carga kg', 'Clasificación'] as const;
 
@@ -165,7 +165,14 @@ interface FilaImportacionHoja {
   carga_gas_kg: number | null;
   gas_sustancia_id: string | null;
   gas_apartado: string | null;
+  proveedor: string | null;
+  factura: string | null;
+  medio: string | null;
+  aduana_ingreso: string | null;
 }
+
+// MEDIOS de js/core/formulario-importacion.js.
+const MEDIOS = new Map([['maritimo', 'Marítimo'], ['terrestre', 'Terrestre'], ['aereo', 'Aéreo']]);
 
 async function hojaImportaciones(trx: Transaction<BD>, apartado: Apartado): Promise<Hoja> {
   // La resolución que cierra la solicitud es la más reciente del objeto (la anulación va después de la aprobación).
@@ -175,7 +182,9 @@ async function hojaImportaciones(trx: Transaction<BD>, apartado: Apartado): Prom
     i.fecha_llegada::text as fecha_llegada, i.anio_fiscal, i.estado, coalesce(r.motivo, i.motivo_anulacion) as motivo, u.usuario::text as por,
     ${FECHA_HORA(sql`coalesce(r.creada_en, i.anulada_en, i.resuelta_en)`)} as fecha_resolucion, r.codigo_corto, i.vigencia::text as vigencia,
     i.estado_equipo, i.tipo_articulo, i.marca, i.origen, coalesce(i.gas_texto, gs.nombre) as gas, i.carga_gas_kg::float8 as carga_gas_kg,
-    i.gas_sustancia_id, gs.apartado as gas_apartado
+    i.gas_sustancia_id, gs.apartado as gas_apartado, i.formulario #>> '{proveedor,nombre}' as proveedor,
+    i.formulario #>> '{proveedor,factura}' as factura, i.formulario #>> '{transporte,medio}' as medio,
+    i.formulario #>> '{ingreso,aduanaIngreso}' as aduana_ingreso
     from utoh.importaciones i
     join utoh.empresas e on e.id = i.empresa_id
     join utoh.sustancias s on s.id = i.sustancia_id
@@ -198,6 +207,8 @@ async function hojaImportaciones(trx: Transaction<BD>, apartado: Apartado): Prom
       const base = [
         f.folio_solicitud, f.folio_utoh, f.empresa, f.tipo, f.fraccion, f.cantidad, esEquipo ? 'Unidades' : 'TM', f.fecha_orden, f.fecha_llegada,
         f.anio_fiscal, estado(f.estado), f.motivo, f.por, f.fecha_resolucion, f.codigo_corto, f.vigencia,
+        // El nombre y el DNI de la persona autorizada nunca se exportan.
+        f.proveedor, f.factura, f.medio === null ? null : (MEDIOS.get(f.medio) ?? f.medio), f.aduana_ingreso,
       ];
       return esEquipo ? [...base, f.estado_equipo, f.tipo_articulo, f.marca, f.origen, f.gas, f.carga_gas_kg, clasificacion(f)] : base;
     }),
