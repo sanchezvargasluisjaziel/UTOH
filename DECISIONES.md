@@ -16,9 +16,14 @@ Respuestas de Jaziel a "Control de Importaciones UTOH: decisiones pendientes" (r
 - **3. Decisiones que ya tomamos.** De acuerdo con todas.
 - **Alta de un jefe nuevo (o de un administrador).** Cuando el Jefe o un administrador deja su puesto, la cuenta nueva la da de alta quien administra el servidor, con `npm run usuario:crear`. Nadie la crea desde la pantalla, tampoco el Jefe ni el Ing. en Sistemas. El procedimiento está en [backend/README.md](backend/README.md#relevo-del-jefe-o-de-un-administrador).
 - **Verificación del correo o teléfono al registrarse.** Se hará después del despliegue: necesita el dominio (2.14) y un servicio de envío de correos o mensajes. Mientras tanto, el registro no manda correos.
+- **Formulario oficial de importación.** Jaziel indicó que los formularios de la UTOH "son para registrar las importaciones". Hecho: la solicitud pide los datos del Excel de sustancias 2026 (persona autorizada, sustancia, envases, proveedor, transporte e ingreso al país) y recibe los documentos (PDF, JPG o PNG). La cantidad se calcula con los envases. El diseño está en [docs/superpowers/specs/2026-12-20-formulario-importacion-design.md](docs/superpowers/specs/2026-12-20-formulario-importacion-design.md).
 
 ## Abiertas
 
+- **Formulario de equipos.** El apartado 3 se hizo con los requisitos 2026 en PDF, sin el Excel de equipos a la vista; falta compararlo.
+- **Quién ve los documentos.** Hoy solo el Jefe y la empresa dueña los descargan y ven a la persona autorizada. Falta confirmar si los administradores de apartado también.
+- **Factura o ficha faltante.** La pantalla las pide para enviar. Si una no alcanza a subirse, el Jefe ve un aviso y decide. Falta confirmar si debe bloquearse la aprobación.
+- **Documentos del primer registro de la empresa** (escritura, RTN, permiso de operación) y registro de talleres y agencias aduaneras: falta definir si entran al sistema.
 - **2.7 Vigencia de la autorización.** Queda solo informativa (opción A) mientras Jaziel lo consulta con la UTOH ("Dejemos esta opción, les vamos a preguntar").
 - **2.10 PCG que faltan.** Siguen faltando los valores oficiales de las sustancias por confirmar con Honduras (7 sin valor: R-141a, HFC-223R y los polioles).
 - **2.11 Caso extraordinario (Art. 31 del Acuerdo 006-2012).** Sin respuesta todavía.

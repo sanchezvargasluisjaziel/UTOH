@@ -73,6 +73,8 @@ Todas bajo `/api/v1`. "Cap." es lo que revisa la ruta antes de entrar al servici
 | `POST /registro/solicitudes/:id/resolver` | `decide` (jefe) | sí |
 | `GET /importaciones` | sesión (`viewModule` o `viewRequests` para el personal; empresa: las suyas) | |
 | `POST /importaciones` | `requestImport` | |
+| `POST /importaciones/:id/adjuntos` | sesión (empresa dueña, solicitud pendiente) | |
+| `GET /importaciones/:id/adjuntos/:adjuntoId` | sesión (jefe o empresa dueña; para los demás, 404) | |
 | `POST /importaciones/:id/cancelar` | sesión (empresa dueña) | |
 | `POST /importaciones/:id/resolver` | `decide` (jefe) | sí |
 | `POST /importaciones/:id/anular` | `annul` (jefe) | sí |
@@ -96,6 +98,16 @@ Los dos restablecimientos piden el código del segundo factor de quien los ejecu
 
 `POST /registro` (registro inicial o de una empresa `sin_registro`) acepta exactamente un apartado: con más de uno distinto responde 400 "Solo puedes solicitar un apartado al registrarte. Los demás los solicitas desde tu cuenta cuando se apruebe tu registro." (el mismo apartado repetido cuenta como uno). Los demás apartados los pide la empresa ya registrada con `POST /registro/apartados`. La regla la aplica el servicio; la función de base `registrar_empresa` sigue admitiendo varias solicitudes por propuesta.
 
+### Formulario oficial de importación
+
+`POST /importaciones` exige `fechaLlegada` y `formulario` (contrato en `docs/superpowers/specs/2026-12-20-formulario-importacion-design.md`). Las reglas están en `src/modulos/importaciones/formulario.ts`: responde 400 con el primer dato que falta ("Falta: Número de factura.") o que no es válido. `test/formulario.test.ts` compara sus mensajes con los de la demostración.
+
+- **Cantidad:** en los apartados 1 y 2 debe ser la suma de los envases, calculada en centésimas de kg enteras (340.5 kg son 0.3405 TM). Las toneladas admiten 5 decimales; el TCO2eq se guarda y se compara exacto, y se redondea a 2 solo al mostrarlo.
+- **Datos personales:** el nombre y el DNI de la persona autorizada se guardan cifrados en columnas aparte (migración `0017`). Los ven el jefe y la empresa dueña; los admins y el ing reciben `null`. No salen en la bitácora, las exportaciones ni la verificación pública.
+- **Sin cambios después del alta:** la base rechaza modificar el formulario. Las importaciones anteriores al formulario, las semillas y los respaldos sin `form` devuelven `formulario: null`.
+
+**Documentos** (migración `0018`): el archivo va como cuerpo binario, con el tipo de documento y el nombre en la consulta (`?tipo=factura&nombre=...`). PDF, JPG o PNG de hasta 5 MB, comprobados por sus primeros bytes; máximo 4 subidas a la vez por empresa y 12 en total (429); máximo 10 por solicitud y solo mientras está pendiente. La base aplica el tope y el estado con la importación bloqueada, así que dos subidas simultáneas no lo pasan. El contenido se guarda cifrado con su SHA-256 y no se puede cambiar ni borrar; ningún rol de la API lo lee con un `select`, solo con `utoh.leer_adjunto`. La lista trae los datos del documento, nunca el contenido, y a los admins y al ing les cambia el nombre original por uno genérico (`poder.pdf`), porque podría llevar datos personales.
+
 ### Registrar de nuevo una empresa `sin_registro`
 
 Si el RTN o el correo de `POST /registro` corresponden a una empresa `sin_registro` que ya existe, la solicitud **no modifica** la empresa ni la contraseña o el correo de su usuario. Lo propuesto (nombre, RTN, correo, representante, teléfono y dirección cifrados con los mismos contextos de la empresa, y el hash Argon2id de la contraseña elegida) se guarda en `utoh.propuestas_registro`, ligado a las solicitudes; `utoh_app` no tiene permiso de lectura sobre su columna `hash_contrasena`. La respuesta no trae el usuario existente: devuelve `usuario: null` y el mensaje "Tu solicitud quedó registrada. Al aprobarse podrás entrar con tu usuario anterior y la contraseña que acabas de elegir.". Al aprobar, en la misma transacción que la resolución firmada, se aplican los datos, el correo y la contraseña (sin obligar a cambiarla) y se cierran las sesiones del usuario; al rechazar, cancelar o vencer la última solicitud pendiente de esa propuesta, se descartan el hash y los datos cifrados. En `GET /registro/solicitudes` cada solicitud lleva `reutiliza` y, solo para el jefe y mientras la propuesta esté abierta, los bloques `anterior` y `propuesta`.
@@ -115,7 +127,7 @@ La prueba `test/seguridad-matriz.test.ts` recorre cada ruta registrada con cada 
 La API sirve los archivos del frontend desde la raíz del repositorio (solo `index.html`, `verificar.html` y lo que está bajo `js/`, `css/` y `vendor/`; nunca `backend/`, `docs/`, `tests/`, `scripts/` ni `.env`). Con las variables exportadas (ver "Arrancar la API"):
 
 ```bash
-npm run migrar      # la base debe estar en la migración 0014 (la última)
+npm run migrar      # la base debe estar en la migración 0018 (la última)
 npm run iniciar
 ```
 
@@ -155,7 +167,7 @@ Lo que se firma es el UTF-8 del JSON canónico del contenido de la resolución, 
 - Años fiscales del respaldo (los que ya existen se dejan igual).
 - Empresas y sus usuarios, cuotas y asignaciones, y sustancias nuevas del catálogo.
 - Solicitudes de registro con su estado, motivo y fechas originales (sin quien las resolvió: no es un usuario de esta base).
-- Importaciones con su folio, código de autorización y fechas originales. Todas quedan con `importada = true`.
+- Importaciones con su folio, código de autorización y fechas originales. Todas quedan con `importada = true`. Si traen el formulario (`form`), se valida con las mismas reglas de la API y se cifran los datos de la persona autorizada; un formulario incorrecto detiene la importación con su error.
 - Resoluciones firmadas en el navegador, como históricas: `importada = true`, contrato 2, sin firma, con `fecha_original` y el nombre de quien firmó (`usuario_nombre`). La verificación del comprobante las muestra como históricas.
 - Una fila de bitácora `seguridad` ("Importó un respaldo JSON v2") con el resumen de lo importado, y la bitácora del navegador resumida: una fila `general` por empresa (y una sin empresa) con sus 500 entradas más recientes y cuántas quedaron fuera.
 
@@ -165,6 +177,7 @@ Solo este comando (contexto `sistema`) puede escribir filas históricas: desde l
 
 - Los usuarios del personal (jefe, admins, ing) se omiten; se crean con `usuario:crear`.
 - Los hashes de contraseña de la demostración nunca se usan.
+- Los documentos de las importaciones: el respaldo solo trae su nombre, tipo y tamaño. El informe dice cuántos se omitieron.
 - Las bajas importadas no escriben en la cadena `utoh.bajas`: una reactivación posterior queda sin baja previa.
 
 **Contraseñas temporales.** Cada usuario de empresa importado recibe una contraseña temporal y debe cambiarla en su primer inicio de sesión. Quedan en `secretos/importacion-<AAAA-MM-DD-HHMMSS>.csv`, escrito con modo 0600 y sin sobrescribir; la consola solo imprime la ruta. Entrega cada contraseña por un canal seguro y borra el archivo después. Si la importación falla, el CSV se borra solo.
@@ -189,14 +202,14 @@ Nunca se sube `.env` ni la carpeta `secretos/` al repositorio, que es público. 
 ## Qué protege cada pieza
 
 - **RLS (seguridad por fila):** cada tabla filtra por el rol, la empresa y el apartado que la API fija en la transacción. Si una ruta de la API olvida revisar permisos, la base igual no devuelve filas de otra empresa; pero el aislamiento depende del contexto que fija la API (spec §6.4): una API comprometida podría declararse otra empresa o el jefe.
-- **Disparadores de solo agregar:** `bitacora`, `resoluciones` y `bajas` rechazan `UPDATE`, `DELETE` y `TRUNCATE`, también del dueño de las tablas. El dueño (o un superusuario) puede deshabilitar esos disparadores; por eso existe la cadena de hash, que delata la alteración, y el ancla externa diaria (WORM) de la etapa de despliegue, que detecta incluso una cadena reescrita completa.
-- **Cadena de hash:** cada fila de esas tablas guarda el hash de la anterior, y una función revisa que la cadena siga completa (ver más abajo). El orden lo fija un candado sobre la fila de la cabeza de cada cadena, que solo alcanzan funciones internas: nadie de fuera puede frenar las inserciones.
-- **Cuota en la base:** aunque la API se equivoque, la base rechaza solicitar más de lo disponible (aprobado más pendiente), aprobar por encima del límite y bajar una cuota de lo ya aprobado más lo pendiente. En TCO2eq, cada importación aprobada cuenta con el tCO2 que guardó al aprobarse (migración `0015`): corregir después el PCG de la sustancia no mueve lo aprobado; lo pendiente se calcula con el PCG vigente.
-- **Cifrado por columna:** los datos sensibles de las empresas se guardan cifrados, ligados a su tabla, columna y fila, y la llave vive fuera de la base.
+- **Disparadores de solo agregar:** `bitacora`, `resoluciones`, `bajas` y `adjuntos` rechazan `UPDATE`, `DELETE` y `TRUNCATE`, también del dueño de las tablas. El dueño (o un superusuario) puede deshabilitar esos disparadores; por eso existe la cadena de hash de las tres primeras, que delata la alteración, y el ancla externa diaria (WORM) de la etapa de despliegue, que detecta incluso una cadena reescrita completa.
+- **Cadena de hash:** cada fila de esas tres tablas guarda el hash de la anterior, y una función revisa que la cadena siga completa (ver más abajo). El orden lo fija un candado sobre la fila de la cabeza de cada cadena, que solo alcanzan funciones internas: nadie de fuera puede frenar las inserciones.
+- **Cuota en la base:** aunque la API se equivoque, la base rechaza solicitar más de lo disponible (aprobado más pendiente), aprobar por encima del límite y bajar una cuota de lo ya aprobado más lo pendiente. En TCO2eq, cada importación aprobada cuenta con el tCO2 que guardó al aprobarse (migración `0015`): corregir después el PCG de la sustancia no mueve lo aprobado; lo pendiente se calcula con el PCG vigente. Las toneladas se comparan con 5 decimales (migración `0016`), sin redondear a 2.
+- **Cifrado por columna:** los datos sensibles de las empresas, los de la persona autorizada de cada importación y el contenido de los documentos se guardan cifrados, ligados a su tabla, columna y fila, y la llave vive fuera de la base.
 - **Sesiones:** token aleatorio de 256 bits en la cookie `__Host-utoh_sesion` (`HttpOnly`, `Secure`, `SameSite=Strict`); en Redis solo vive su SHA-256, con inactividad de 30 minutos y máximo de 8 horas. La sesión guarda una huella de la credencial: un cambio o restablecimiento de contraseña, o la baja del usuario, la invalida aunque Redis no se purgue.
 - **CSRF:** `SameSite=Strict` más la revisión del encabezado `Origin` contra `ORIGENES_PERMITIDOS` en toda petición que no sea `GET` o `HEAD`.
 - **Contraseñas y segundo factor:** Argon2id (19456 KiB, t = 2, p = 1), límite de intentos por cuenta e IP y TOTP (RFC 6238) obligatorio para el personal; firmar pide además el código, con ventana de 5 minutos.
-- **Entradas y salidas:** todo cuerpo, consulta y parámetro pasa por un esquema Zod estricto (400 si sobra algo, 413 sobre 100 KB, 415 si no es JSON) y toda respuesta pasa por su esquema, que quita lo no declarado. Nunca salen hashes ni columnas cifradas (`test/seguridad-respuestas.test.ts`). Los errores internos dicen "Ocurrió un error. Intenta de nuevo." con el id de petición, nunca la traza.
+- **Entradas y salidas:** todo cuerpo, consulta y parámetro pasa por un esquema Zod estricto (400 si sobra algo, 413 sobre 100 KB, 415 si no es JSON; solo la subida de documentos acepta PDF, JPG o PNG de hasta 5 MB) y toda respuesta pasa por su esquema, que quita lo no declarado. Nunca salen hashes ni columnas cifradas (`test/seguridad-respuestas.test.ts`). Los errores internos dicen "Ocurrió un error. Intenta de nuevo." con el id de petición, nunca la traza.
 - **Bitácora y firmas:** cada resolución se firma y encadena; los registros de la API redactan contraseñas, códigos, cookies y tokens. Desde la migración 0014, una conexión `utoh_app` (o `utoh_sistema` sin contexto `sistema`) solo agrega resoluciones con contrato 2, sin `importada` ni `fecha_original`, y con `usuario_nombre` igual al usuario del contexto: la API no puede fabricar una resolución histórica sin firma ni firmar a nombre de otro.
 - **Confirmación de la firma:** el 403 que pide el código TOTP lleva `codigo: "confirmar_firma"` además del texto, para que el cliente lo reconozca sin depender del mensaje.
 - **Roles de base:** `utoh_dueno` crea el esquema, `utoh_app` (la API) nunca es dueño y no puede borrar, `utoh_lectura` solo consulta y `utoh_sistema` es la conexión de los scripts de línea de comandos (mismos permisos que `utoh_app`, sin borrar, nunca dueño).

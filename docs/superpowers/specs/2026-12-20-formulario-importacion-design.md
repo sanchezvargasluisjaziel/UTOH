@@ -25,7 +25,8 @@ secciones comunes (solicitante, proveedor, transporte, ingreso y documentos). Se
 - Apartados 1 y 2: la cantidad se calcula con los envases. `cantidad` (TM) = suma(cantidad × pesoKg) / 1000.
   La API recalcula y rechaza con 400 si la `cantidad` recibida no coincide (tolerancia 1e-6).
   La cantidad admite hasta **5 decimales** de TM (10 g); la cuota asignada sigue con 2. Nada que sume o compare
-  TM puede redondear a 2 decimales. El TCO₂eq sigue con 2 decimales.
+  TM puede redondear a 2 decimales. El TCO₂eq se guarda y se compara exacto y solo se redondea a 2 decimales al
+  mostrarlo: redondear cada importación impedía aprobar la última de las que suman justo la cuota.
 - El Excel deja fuera del total la primera fila de latas; aquí todos los envases cuentan.
 - Los datos y los documentos no se pueden modificar ni borrar después de enviados.
 - El nombre y el DNI de la persona autorizada son datos personales: se guardan cifrados (como los de la empresa) y
@@ -90,6 +91,7 @@ incorrecto. Etiquetas, en este orden de validación: "Nombre de la persona autor
 - Se guardan en la base, cifrados, con su SHA-256. Mensajes: "El archivo debe ser PDF, JPG o PNG.",
   "El archivo no puede pesar más de 5 MB.", "La solicitud ya tiene 10 documentos.",
   "Solo se pueden agregar documentos a una solicitud pendiente."
+- Cada servidor recibe a la vez hasta 4 archivos por empresa y 12 en total; los demás reciben 429 y se reintentan.
 - Demostración: no guarda archivos; registra nombre, tipo y tamaño, y lo avisa.
 
 ## Pantallas
@@ -97,7 +99,8 @@ incorrecto. Etiquetas, en este orden de validación: "Nombre de la persona autor
   presentación, proveedor y transporte, ingreso al país, documentos). Renglones de envases con peso total por renglón y
   total en kg y TM. Si falla la subida de un documento, la solicitud ya enviada se conserva y se puede
   reintentar desde "Agregar documentos" en sus solicitudes pendientes.
-- **Jefe y administradores:** el detalle de la solicitud muestra todas las secciones y los documentos descargables.
+- **Jefe y administradores:** el detalle muestra todas las secciones y la lista de documentos. Solo el jefe y la empresa
+  dueña ven a la persona autorizada y descargan los archivos.
 - **Comprobante:** agrega sustancia, presentación, proveedor, transporte e ingreso, y las condiciones de la hoja MODELO.
 - **Exportación a Excel** (demostración y servidor): columnas de proveedor, factura, medio de transporte y aduana de ingreso.
 
