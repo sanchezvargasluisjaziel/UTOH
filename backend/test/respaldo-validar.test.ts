@@ -3,7 +3,8 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import { analizarRespaldo, MOTIVO_PERSONAL } from '../src/respaldo/validar.js';
+import { analizarRespaldo, MOTIVO_ADJUNTOS, MOTIVO_PERSONAL } from '../src/respaldo/validar.js';
+import { formularioPrueba } from './ayuda-importaciones.js';
 
 const RAIZ_REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 // eslint-disable-next-line security/detect-non-literal-fs-filename -- archivo fijo de las pruebas
@@ -134,6 +135,39 @@ describe('analizarRespaldo: lo que la base exigiría al importar', () => {
     q['limit'] = 299;
     const a = analizarRespaldo(r);
     expect(a.errores.some((e) => e.includes('excede') && e.includes('R-410A'))).toBe(true);
+  });
+
+  it('la cuota se compara con 5 decimales, no con 2', () => {
+    const r = fresco();
+    r.quotas.find((x) => x['substance'] === 'R-410A')!['limit'] = 300;
+    const extra = structuredClone(r.imports[1]!);
+    Object.assign(extra, { id: 'imp-extra', qty: 0.00001, status: 'pendiente', requestFolio: 'SOL-IMP-2026-M1-999999' });
+    delete extra['resolution'];
+    r.imports.push(extra);
+    expect(analizarRespaldo(r).errores).toEqual([expect.stringContaining('suman 300.00001 TM')]);
+    extra['qty'] = 0.000001;
+    expect(analizarRespaldo(r).errores).toContain('imports[4]: la cantidad admite máximo 5 decimales.');
+  });
+
+  it('valida el formulario (form) si viene, y cuenta los documentos como omitidos', () => {
+    const r = fresco();
+    const imp = r.imports[2]!;
+    imp['form'] = formularioPrueba(45, '2');
+    imp['adjuntos'] = [{ id: 'd1' }, { id: 'd2' }];
+    const bien = analizarRespaldo(r);
+    expect(bien.errores).toEqual([]);
+    expect(bien.plan!.importaciones[2]!.formulario).toMatchObject({ persona: { dniAutorizada: '0801-1990-12345' }, totalTm: 45 });
+    expect(bien.plan!.importaciones[0]!.formulario).toBeNull();
+    expect(bien.omitidos).toContainEqual({ elemento: 'Documentos de las importaciones (2)', motivo: MOTIVO_ADJUNTOS });
+
+    imp['form'] = { ...formularioPrueba(45, '2'), paisProcedencia: '' };
+    expect(analizarRespaldo(r).errores).toEqual(['imports[2].form: Falta: País de procedencia.']);
+    imp['form'] = formularioPrueba(44, '2');
+    expect(analizarRespaldo(r).errores).toEqual(['imports[2].form: La cantidad no coincide con los envases capturados.']);
+    imp['form'] = 'texto';
+    expect(analizarRespaldo(r).errores).toEqual(['imports[2].form: Falta: Nombre de la persona autorizada.']);
+    imp['form'] = null;
+    expect(analizarRespaldo(r).errores).toEqual([]);
   });
 
   it('un RTN que no tiene 14 dígitos es un error (la base lo rechazaría)', () => {

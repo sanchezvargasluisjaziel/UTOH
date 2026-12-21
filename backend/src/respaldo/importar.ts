@@ -187,22 +187,27 @@ export async function importarRespaldo(
   const importacionId = new Map<string, string>();
   for (const i of ordenImportaciones(plan.importaciones)) {
     const eq = i.equipo;
-    const { rows } = await sql<{ id: string }>`insert into utoh.importaciones
-      (folio_solicitud, empresa_id, apartado, sustancia_id, fraccion, cantidad, fecha_orden, fecha_llegada, descripcion,
-       estado_equipo, tipo_articulo, marca, origen, gas_sustancia_id, gas_texto, carga_gas_kg, creada_en, importada)
-      values (${i.folio}, ${emp(i.empresaClave)}::uuid, ${i.apartado}, ${sus(i.sustanciaClave)}::uuid, ${i.fraccion}, ${i.cantidad},
+    // El id se genera aquí porque es parte del contexto con el que se cifran los datos personales.
+    const id = randomUUID();
+    const persona = i.formulario?.persona;
+    await sql`insert into utoh.importaciones
+      (id, folio_solicitud, empresa_id, apartado, sustancia_id, fraccion, cantidad, fecha_orden, fecha_llegada, descripcion,
+       estado_equipo, tipo_articulo, marca, origen, gas_sustancia_id, gas_texto, carga_gas_kg, creada_en, importada,
+       formulario, persona_autorizada_cifrado, dni_autorizada_cifrado)
+      values (${id}::uuid, ${i.folio}, ${emp(i.empresaClave)}::uuid, ${i.apartado}, ${sus(i.sustanciaClave)}::uuid, ${i.fraccion}, ${i.cantidad},
         ${i.fechaOrden}::date, ${i.fechaLlegada}::date, ${i.descripcion}, ${eq?.estadoEquipo ?? null}, ${eq?.tipoArticulo ?? null},
         ${eq?.marca ?? null}, ${eq?.origen ?? null}, ${eq?.gasSustanciaClave ? sus(eq.gasSustanciaClave) : null}::uuid, ${eq?.gasTexto ?? null},
-        ${eq?.cargaGasKg ?? null}, ${i.creadaEn}::timestamptz, true)
-      returning id`.execute(trx);
-    const id = (rows[0] as { id: string }).id;
+        ${eq?.cargaGasKg ?? null}, ${i.creadaEn}::timestamptz, true,
+        ${i.formulario ? JSON.stringify(i.formulario.publico) : null}::jsonb,
+        ${persona ? deps.cifrador.cifrar(persona.personaAutorizada, `importaciones.persona_autorizada.${id}`) : null},
+        ${persona ? deps.cifrador.cifrar(persona.dniAutorizada, `importaciones.dni_autorizada.${id}`) : null})`.execute(trx);
     importacionId.set(i.clave, id);
     if (i.estado === 'aprobada' || i.estado === 'anulada') {
-      // Como al aprobar en la API: en el apartado 1 el PCG aplicado es el de la sustancia y tco2 = round(cantidad × PCG, 2).
+      // Como al aprobar en la API: en el apartado 1 el PCG aplicado es el de la sustancia y tco2 = cantidad × PCG, sin redondear.
       await sql`update utoh.importaciones m set estado = 'aprobada', resuelta_en = ${i.resueltaEn}::timestamptz, folio_utoh = ${i.folioUtoh},
           codigo_autorizacion = ${i.codigo}, vigencia = ${i.vigencia}::date,
           pcg_aplicado = case when m.apartado = '1' then s.pcg end,
-          tco2 = case when m.apartado = '1' and s.pcg is not null then round(m.cantidad * s.pcg, 2) end
+          tco2 = case when m.apartado = '1' and s.pcg is not null then m.cantidad * s.pcg end
         from utoh.sustancias s where s.id = m.sustancia_id and m.id = ${id}::uuid`.execute(trx);
       if (i.estado === 'anulada') {
         await sql`update utoh.importaciones set estado = 'anulada', anulada_en = ${i.anuladaEn}::timestamptz, motivo_anulacion = ${i.motivoAnulacion}
