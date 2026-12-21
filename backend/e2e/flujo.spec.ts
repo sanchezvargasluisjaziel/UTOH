@@ -1,6 +1,8 @@
+/* eslint-disable security/detect-non-literal-fs-filename -- solo pruebas: ruta temporal que entrega Playwright */
 import { randomInt } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { confirmarSiLoPide, elegirOpcion, entrarComo, responderMotivo } from './ayuda.js';
+import { PDF_PRUEBA, confirmarSiLoPide, elegirOpcion, entrarComo, llenarFormulario, responderMotivo } from './ayuda.js';
 
 const ANIO = '2026';
 const SUSTANCIA = 'R-134a';
@@ -72,7 +74,13 @@ test('registro, cuota, solicitud, aprobación, comprobante verificable y anulaci
   await empresa.locator('#modal_order_date').fill(`${ANIO}-10-15`);
   await empresa.locator('#modal_arrival_date').fill(`${ANIO}-11-15`);
   await elegirOpcion(empresa, '#modal_type_select_mod1', SUSTANCIA);
-  await empresa.locator('#modal_qty').fill('10');
+  // 1000 cilindros de 10 kg más 340.5 kg: la cantidad se calcula sola y conserva los kilos.
+  await llenarFormulario(empresa, { cantidad: '1000', pesoKg: '10' });
+  await empresa.locator('#modal_envase_agregar').click();
+  await empresa.locator('#modal_env_2_tipo').selectOption('cilindro');
+  await empresa.locator('#modal_env_2_cantidad').fill('15');
+  await empresa.locator('#modal_env_2_peso').fill('22.7');
+  await expect(empresa.locator('#modal_qty')).toHaveValue('10.3405');
   await empresa.locator('#modal_submit').click();
   await expect(empresa.locator('#import-modal')).toBeHidden();
   await expect(empresa.locator('tr', { hasText: SUSTANCIA }).filter({ hasText: 'Pendiente' })).toHaveCount(1);
@@ -83,6 +91,15 @@ test('registro, cuota, solicitud, aprobación, comprobante verificable y anulaci
   await jefe.locator('#tab-requests').click();
   const filaImportacion = jefe.locator('tr', { hasText: nombre }).filter({ hasText: 'sujetas a cuota' }).filter({ has: jefe.locator('button', { hasText: 'Revisar' }) });
   await filaImportacion.getByRole('button', { name: 'Revisar' }).click();
+  // El detalle muestra el formulario oficial y el jefe descarga la factura tal como se subió.
+  await expect(jefe.locator('#request-detail-modal')).toContainText('Proveedor de Prueba');
+  await expect(jefe.locator('#request-detail-modal')).toContainText('Persona Autorizada de Prueba');
+  const [descarga] = await Promise.all([
+    jefe.waitForEvent('download'),
+    jefe.getByRole('button', { name: 'Descargar factura.pdf' }).click(),
+  ]);
+  expect(descarga.suggestedFilename()).toBe('factura.pdf');
+  expect(readFileSync(await descarga.path()).equals(PDF_PRUEBA)).toBe(true);
   // Dos clics seguidos en el mismo instante (un clic físico sobre el fondo del diálogo lo cancelaría).
   await jefe.locator('#request-detail-approve').evaluate((b) => { (b as HTMLElement).click(); (b as HTMLElement).click(); });
   await responderMotivo(jefe, 'Cumple las reglas del Art. 26');
@@ -112,6 +129,9 @@ test('registro, cuota, solicitud, aprobación, comprobante verificable y anulaci
   const filaEmpresa = empresa.locator('tr', { hasText: SUSTANCIA }).filter({ hasText: 'Aprobada' });
   await filaEmpresa.getByRole('button', { name: 'Ver comprobante' }).click();
   await expect(empresa.locator('#rec_resolution')).toContainText(/FD-/);
+  await expect(empresa.locator('#rec_formulario')).toContainText('Proveedor de Prueba');
+  await expect(empresa.locator('#receipt-modal')).not.toContainText('Persona Autorizada de Prueba');
+  await expect(empresa.locator('#receipt-modal')).not.toContainText('0801-1990-00000');
   const liga = await empresa.locator('#rec_qr_link').getAttribute('href');
   expect(liga).toContain('/verificar.html?c=');
   const verificador = await ctxEmpresa.newPage();

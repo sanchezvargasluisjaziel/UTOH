@@ -167,3 +167,36 @@ export async function elegirOpcion(page: Page, selector: string, prefijo: string
   if (valor === null) throw new Error(`No hay una opción que empiece con "${prefijo}" en ${selector}.`);
   await page.locator(selector).selectOption(valor);
 }
+
+/** PDF mínimo de prueba (la API revisa sus primeros bytes). */
+export const PDF_PRUEBA = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n', 'latin1');
+
+/** Llena lo común del formulario oficial; en los apartados 1 y 2, un renglón de cilindros. */
+export async function llenarFormulario(page: Page, envase: { cantidad: string; pesoKg: string } | null): Promise<void> {
+  await page.locator('#modal_persona').fill('Persona Autorizada de Prueba');
+  await page.locator('#modal_dni').fill('0801-1990-00000');
+  if (envase !== null) {
+    await page.locator('#modal_sus_tipo').selectOption('pura');
+    await page.locator('#modal_nombre_quimico').fill('Tetrafluoroetano');
+    await page.locator('#modal_tipo_uso').fill('Refrigeración');
+    await page.locator('#modal_fabricante').fill('Fabricante de Prueba');
+    await page.locator('#modal_pais_fabricacion').fill('México');
+    await page.locator('#modal_env_1_tipo').selectOption('cilindro');
+    await page.locator('#modal_env_1_cantidad').fill(envase.cantidad);
+    await page.locator('#modal_env_1_peso').fill(envase.pesoKg);
+  }
+  await page.locator('#modal_pais_procedencia').fill('México');
+  await page.locator('#modal_proveedor').fill('Proveedor de Prueba');
+  await page.locator('#modal_proveedor_direccion').fill('Calle de Prueba 1');
+  await page.locator('#modal_proveedor_correo').fill('ventas@proveedor.test');
+  await page.locator('#modal_factura').fill('PF-0001');
+  await page.locator('#modal_medio').selectOption('maritimo');
+  await page.locator('#modal_puerto').fill('Veracruz');
+  await page.locator('#modal_aduana_ingreso').fill('Puerto Cortés');
+  await page.locator('#modal_aduana_aforo').fill('Puerto Cortés');
+  await page.locator('#modal_agencia').fill('Agencia de Prueba');
+  await page.locator('#modal_transito').selectOption('no');
+  for (const tipo of ['factura', 'ficha']) {
+    await page.locator(`#modal_doc_${tipo}`).setInputFiles({ name: `${tipo}.pdf`, mimeType: 'application/pdf', buffer: PDF_PRUEBA });
+  }
+}
