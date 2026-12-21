@@ -6,14 +6,14 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%236366f1'/%3E%3Ctext x='16' y='23' font-size='20' font-family='Arial' font-weight='bold' text-anchor='middle' fill='white'%3EU%3C/text%3E%3C/svg%3E">
     <title>UTOH - Sistema de Control de Importaciones (Protocolo de Montreal)</title>
     <!-- Tailwind compilado y fuentes Inter locales -->
-    <link rel="stylesheet" href="css/app.css?v=20261218">
+    <link rel="stylesheet" href="css/app.css?v=20261220">
     <!-- SweetAlert2: diálogos y notificaciones -->
-    <link rel="stylesheet" href="vendor/sweetalert2/sweetalert2.min.css?v=20261218">
+    <link rel="stylesheet" href="vendor/sweetalert2/sweetalert2.min.css?v=20261220">
     <!-- qrcode-generator: códigos QR de los comprobantes -->
-    <script src="vendor/qrcode-generator/qrcode.js?v=20261218"></script>
-    <script src="vendor/sweetalert2/sweetalert2.min.js?v=20261218"></script>
-    <script src="vendor/xlsx/xlsx.full.min.js?v=20261218"></script>
-    <link rel="stylesheet" href="css/styles.css?v=20261218">
+    <script src="vendor/qrcode-generator/qrcode.js?v=20261220"></script>
+    <script src="vendor/sweetalert2/sweetalert2.min.js?v=20261220"></script>
+    <script src="vendor/xlsx/xlsx.full.min.js?v=20261220"></script>
+    <link rel="stylesheet" href="css/styles.css?v=20261220">
 </head>
 <body class="h-screen flex flex-col overflow-hidden text-slate-800">
 
@@ -191,141 +191,346 @@
     <!-- MODALES DEL SISTEMA                                                     -->
     <!-- ======================================================================= -->
 
-    <!-- 1. MODAL ESPECÍFICO DE REGISTRO DE IMPORTACIÓN POR MÓDULO -->
-    <div id="import-modal" class="fixed inset-0 bg-gray-900 bg-opacity-60 hidden z-50 flex items-center justify-center p-4 backdrop-blur-sm">
-        <div class="bg-white rounded-xl shadow-2xl max-w-lg w-full max-h-[92vh] flex flex-col overflow-hidden">
-            <div class="px-6 py-4 border-b border-gray-100 flex justify-between items-center bg-indigo-900 text-white" id="modal-header-bar">
+    <!-- 1. MODAL DE SOLICITUD DE IMPORTACIÓN (formulario oficial por secciones) -->
+    <div id="import-modal" role="dialog" aria-modal="true" aria-labelledby="modal-module-title" class="fixed inset-0 bg-gray-900 bg-opacity-60 hidden z-50 flex items-center justify-center p-2 sm:p-4 backdrop-blur-sm">
+        <div class="bg-white rounded-xl shadow-2xl max-w-4xl w-full max-h-[96vh] flex flex-col overflow-hidden">
+            <div class="px-4 sm:px-6 py-4 border-b border-gray-100 flex justify-between items-center gap-3 bg-indigo-900 text-white shrink-0" id="modal-header-bar">
                 <div>
                     <span class="text-[10px] uppercase tracking-wider font-bold text-indigo-200 block" id="modal-module-subtitle">Registro Oficial UTOH</span>
                     <h3 class="text-lg font-bold" id="modal-module-title">Solicitar importación</h3>
                 </div>
-                <button data-accion="closeModal" class="text-indigo-200 hover:text-white">
+                <button type="button" data-accion="closeModal" aria-label="Cerrar" class="text-indigo-200 hover:text-white rounded outline-none focus:ring-2 focus:ring-indigo-200">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                 </button>
             </div>
 
-            <form data-al-enviar="handleImportSubmit" class="p-6 overflow-y-auto space-y-4 text-left">
+            <form id="import-form" data-al-enviar="handleImportSubmit" novalidate class="p-4 sm:p-6 overflow-y-auto space-y-4 text-left">
                 <input type="hidden" id="modal_current_module" value="1">
+                <p class="text-xs text-gray-600">Los campos con <span class="text-red-500 font-bold">*</span> son obligatorios.</p>
 
-                <!-- Fechas de Orden vs Llegada (Regla Año Fiscal 2 Ene - 31 Dic) -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-indigo-50/70 p-3.5 rounded-xl border border-indigo-100">
-                    <div>
-                        <label class="block text-xs font-bold text-indigo-950 mb-1">Fecha de Orden (Define AF) <span class="text-red-500">*</span></label>
-                        <input type="date" id="modal_order_date" required data-al-cambiar="onOrderDateOrCompanyChange" class="w-full p-2 border border-indigo-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-gray-600 mb-1">Fecha Estimada Llegada</label>
-                        <input type="date" id="modal_arrival_date" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none">
-                    </div>
-                    <div class="sm:col-span-2 text-[11px] text-indigo-800 font-medium flex items-center justify-between pt-1 border-t border-indigo-100">
-                        <span>Regla Fiscal (2 Ene - 31 Dic): Se contabiliza al ordenarse.</span>
-                        <span id="modal_computed_fy_badge" class="font-extrabold bg-indigo-600 text-white px-2 py-0.5 rounded">AF 2026</span>
-                    </div>
-                </div>
-
-                <!-- Selector de Empresa filtrado por el apartado activo -->
-                <div>
-                    <div class="flex justify-between items-center mb-1">
-                        <label class="block text-xs font-bold text-gray-700" id="modal_company_label">Empresa Importadora <span class="text-red-500">*</span></label>
-                    </div>
-                    <select id="modal_company" required data-al-cambiar="onOrderDateOrCompanyChange" class="w-full p-2.5 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"></select>
-                </div>
-
-                <!-- Campos Exclusivos MÓDULO 1 (Solo gases con cuota asignada) -->
-                <div id="fields-mod1" class="space-y-3">
-                    <div>
-                        <label class="block text-xs font-bold text-gray-700 mb-1">Sustancia Regulada con Cuota Autorizada <span class="text-red-500">*</span></label>
-                        <select id="modal_type_select_mod1" data-al-cambiar="autoFillTariffAndDetails" data-modulo="1" class="w-full p-2.5 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"></select>
-                        <p id="mod1_quota_available_text" class="text-xs font-semibold text-emerald-700 mt-1"></p>
-                    </div>
-                </div>
-
-                <!-- Campos Exclusivos MÓDULO 2 (Solo gases no regulados) -->
-                <div id="fields-mod2" class="hidden space-y-3">
-                    <div>
-                        <label class="block text-xs font-bold text-gray-700 mb-1">Sustancia Regulada sin Cuota <span class="text-red-500">*</span></label>
-                        <select id="modal_type_select_mod2" data-al-cambiar="autoFillTariffAndDetails" data-modulo="2" class="w-full p-2.5 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-emerald-500"></select>
-                    </div>
-                </div>
-
-                <!-- Campos Exclusivos MÓDULO 3 (Solo Equipos / Unidades) -->
-                <div id="fields-mod3" class="hidden space-y-3">
-                    <div>
-                        <label class="block text-xs font-bold text-gray-700 mb-1">Categoría Arancelaria del Equipo / Aparato <span class="text-red-500">*</span></label>
-                        <select id="modal_type_select_mod3" data-al-cambiar="autoFillTariffAndDetails" data-modulo="3" class="w-full p-2.5 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-purple-500"></select>
-                    </div>
-                    <div>
-                        <label class="block text-xs font-bold text-gray-700 mb-1">Descripción del Artículo / Modelo Específico <span class="text-red-500">*</span></label>
-                        <input type="text" id="modal_product_desc" class="w-full p-2.5 border border-gray-300 rounded-lg text-sm outline-none focus:ring-2 focus:ring-purple-500" placeholder="Ej. Minisplit Inverter 18,000 BTU Marca LG">
-                    </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                            <label class="block text-xs font-bold text-gray-700 mb-1">Estado del Equipo <span class="text-red-500">*</span></label>
-                            <select id="modal_condition" data-al-cambiar="onEquipmentConditionChange" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-purple-500">
-                                <option value="nuevo">Nuevo</option>
-                                <option value="usado">Usado</option>
-                            </select>
+                <section id="modal_sec_solicitante" aria-labelledby="modal_sec1_titulo" class="border border-gray-200 rounded-xl overflow-hidden">
+                    <h4 class="px-4 py-2.5 bg-gray-50 border-b border-gray-200 text-sm font-bold text-gray-800 flex items-center gap-2"><span class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs flex items-center justify-center shrink-0">1</span><span id="modal_sec1_titulo">Datos del solicitante</span></h4>
+                    <div class="p-4 space-y-3">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div class="sm:col-span-2">
+                                <label for="modal_company" class="block text-xs font-bold text-gray-700 mb-1">Empresa importadora <span class="text-red-500">*</span></label>
+                                <select id="modal_company" aria-required="true" data-al-cambiar="onOrderDateOrCompanyChange" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"></select>
+                            </div>
                         </div>
-                        <div>
-                            <label class="block text-xs font-bold text-gray-700 mb-1">Tipo <span class="text-red-500">*</span></label>
-                            <select id="modal_item_kind" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-purple-500">
-                                <option value="equipo">Equipo completo</option>
-                                <option value="parte">Parte o repuesto</option>
-                            </select>
+                        <dl class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-gray-50 border border-gray-200 rounded-lg p-3">
+                            <div><dt class="text-[11px] uppercase font-bold text-gray-500">RTN</dt><dd id="modal_company_rtn" class="text-sm text-gray-800 break-words">—</dd></div>
+                            <div><dt class="text-[11px] uppercase font-bold text-gray-500">Teléfono</dt><dd id="modal_company_phone" class="text-sm text-gray-800 break-words">—</dd></div>
+                            <div><dt class="text-[11px] uppercase font-bold text-gray-500">Dirección</dt><dd id="modal_company_address" class="text-sm text-gray-800 break-words">—</dd></div>
+                            <div><dt class="text-[11px] uppercase font-bold text-gray-500">Correo</dt><dd id="modal_company_email" class="text-sm text-gray-800 break-words">—</dd></div>
+                            <p class="sm:col-span-2 text-[11px] text-gray-500">Datos de tu registro. Si hay un error, comunícate con la UTOH.</p>
+                        </dl>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label for="modal_persona" class="block text-xs font-bold text-gray-700 mb-1">Nombre de la persona autorizada <span class="text-red-500">*</span></label>
+                                <input type="text" id="modal_persona" maxlength="150" aria-required="true" autocomplete="off" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div>
+                                <label for="modal_dni" class="block text-xs font-bold text-gray-700 mb-1">DNI de la persona autorizada <span class="text-red-500">*</span></label>
+                                <input type="text" id="modal_dni" maxlength="20" placeholder="Ej. 0801-1990-12345" aria-required="true" autocomplete="off" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
                         </div>
-                        <div>
-                            <label class="block text-xs font-bold text-gray-700 mb-1">Marca o Fabricante <span class="text-red-500">*</span></label>
-                            <input type="text" id="modal_brand" maxlength="100" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-purple-500" placeholder="Ej. LG">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-gray-700 mb-1">País de Origen <span class="text-red-500">*</span></label>
-                            <input type="text" id="modal_origin" maxlength="100" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-purple-500" placeholder="Ej. Corea del Sur">
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-gray-700 mb-1">Gas que Contiene <span class="text-red-500">*</span></label>
-                            <select id="modal_gas_select" data-al-cambiar="onEquipmentGasChange" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-purple-500"></select>
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-gray-700 mb-1">Carga de Gas por Unidad (kg, opcional)</label>
-                            <input type="number" id="modal_gas_charge" step="0.001" min="0.001" max="10000" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-purple-500" placeholder="Ej. 1.2">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-indigo-50/70 p-3 rounded-lg border border-indigo-100">
+                            <div>
+                                <label for="modal_order_date" class="block text-xs font-bold text-gray-700 mb-1">Fecha de orden (define el año fiscal) <span class="text-red-500">*</span></label>
+                                <input type="date" id="modal_order_date" aria-required="true" data-al-cambiar="onOrderDateOrCompanyChange" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div class="text-[11px] text-indigo-800 font-medium flex flex-col items-start justify-end gap-1">
+                                <span id="modal_computed_fy_badge" class="font-extrabold bg-indigo-600 text-white px-2 py-0.5 rounded">AF 2026</span>
+                                <span>Regla fiscal (2 ene - 31 dic): se contabiliza al ordenarse.</span>
+                            </div>
                         </div>
                     </div>
-                    <div id="modal_gas_other_wrap" class="hidden">
-                        <label class="block text-xs font-bold text-gray-700 mb-1">Escribe el Gas (o "Sin gas") <span class="text-red-500">*</span></label>
-                        <input type="text" id="modal_gas_other" maxlength="100" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-purple-500" placeholder="Ej. R-1270 o Sin gas">
-                    </div>
-                    <p id="modal_equipment_hint" class="text-xs font-semibold text-purple-700"></p>
-                </div>
+                </section>
 
-                <!-- Fracción Arancelaria Automática y Cantidad -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                    <div>
-                        <label class="block text-xs font-bold text-gray-700 mb-1">Fracción Arancelaria (Automática)</label>
-                        <input type="text" id="modal_tariff" readonly class="w-full p-2.5 border border-gray-200 rounded-lg text-sm font-mono bg-gray-100 text-gray-700 cursor-not-allowed" placeholder="Se autocompleta...">
+                <section id="modal_sec_producto" aria-labelledby="modal_sec2_titulo" class="border border-gray-200 rounded-xl overflow-hidden">
+                    <h4 class="px-4 py-2.5 bg-gray-50 border-b border-gray-200 text-sm font-bold text-gray-800 flex items-center gap-2"><span class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs flex items-center justify-center shrink-0">2</span><span id="modal_sec2_titulo">Datos de la sustancia solicitada</span></h4>
+                    <div class="p-4 space-y-3">
+                        <div id="fields-mod1">
+                                <label for="modal_type_select_mod1" class="block text-xs font-bold text-gray-700 mb-1">Sustancia regulada con cuota autorizada <span class="text-red-500">*</span></label>
+                                <select id="modal_type_select_mod1" aria-required="true" data-al-cambiar="autoFillTariffAndDetails" data-modulo="1" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"></select>
+                                <p id="mod1_quota_available_text" class="text-xs font-semibold text-emerald-700 mt-1"></p>
+                        </div>
+                        <div id="fields-mod2" class="hidden">
+                                <label for="modal_type_select_mod2" class="block text-xs font-bold text-gray-700 mb-1">Sustancia regulada sin cuota <span class="text-red-500">*</span></label>
+                                <select id="modal_type_select_mod2" aria-required="true" data-al-cambiar="autoFillTariffAndDetails" data-modulo="2" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"></select>
+                        </div>
+                        <div id="fields-mod3" class="hidden space-y-3">
+                            <div>
+                                <label for="modal_type_select_mod3" class="block text-xs font-bold text-gray-700 mb-1">Categoría arancelaria del equipo o aparato <span class="text-red-500">*</span></label>
+                                <select id="modal_type_select_mod3" aria-required="true" data-al-cambiar="autoFillTariffAndDetails" data-modulo="3" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"></select>
+                            </div>
+                            <div>
+                                <label for="modal_product_desc" class="block text-xs font-bold text-gray-700 mb-1">Descripción del artículo o modelo específico <span class="text-red-500">*</span></label>
+                                <input type="text" id="modal_product_desc" maxlength="200" placeholder="Ej. Minisplit Inverter 18,000 BTU" aria-required="true" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label for="modal_condition" class="block text-xs font-bold text-gray-700 mb-1">Estado del equipo <span class="text-red-500">*</span></label>
+                                <select id="modal_condition" aria-required="true" data-al-cambiar="onEquipmentConditionChange" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                                    <option value="nuevo">Nuevo</option>
+                                    <option value="usado">Usado</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="modal_item_kind" class="block text-xs font-bold text-gray-700 mb-1">Tipo <span class="text-red-500">*</span></label>
+                                <select id="modal_item_kind" aria-required="true" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                                    <option value="equipo">Equipo completo</option>
+                                    <option value="parte">Parte o repuesto</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="modal_brand" class="block text-xs font-bold text-gray-700 mb-1">Marca o fabricante <span class="text-red-500">*</span></label>
+                                <input type="text" id="modal_brand" maxlength="100" placeholder="Ej. LG" aria-required="true" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div>
+                                <label for="modal_origin" class="block text-xs font-bold text-gray-700 mb-1">País de origen <span class="text-red-500">*</span></label>
+                                <input type="text" id="modal_origin" maxlength="100" placeholder="Ej. Corea del Sur" aria-required="true" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div>
+                                <label for="modal_gas_select" class="block text-xs font-bold text-gray-700 mb-1">Gas que contiene <span class="text-red-500">*</span></label>
+                                <select id="modal_gas_select" aria-required="true" data-al-cambiar="onEquipmentGasChange" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"></select>
+                            </div>
+                            <div>
+                                <label for="modal_gas_charge" class="block text-xs font-bold text-gray-700 mb-1">Carga de gas por unidad (kg, opcional)</label>
+                                <input type="number" id="modal_gas_charge" placeholder="Ej. 1.2" step="0.001" min="0.001" max="10000" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                        </div>
+                            <div id="modal_gas_other_wrap" class="hidden">
+                                <label for="modal_gas_other" class="block text-xs font-bold text-gray-700 mb-1">Escribe el gas (o "Sin gas") <span class="text-red-500">*</span></label>
+                                <input type="text" id="modal_gas_other" maxlength="100" aria-required="true" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500" placeholder="Ej. R-1270 o Sin gas">
+                            </div>
+                            <p id="modal_equipment_hint" class="text-xs font-semibold text-purple-700"></p>
+                        </div>
+                        <div>
+                            <label for="modal_tariff" class="block text-xs font-bold text-gray-700 mb-1">Posición arancelaria (automática)</label>
+                            <input type="text" id="modal_tariff" readonly class="w-full p-2 border border-gray-200 rounded-lg text-sm bg-gray-100 text-gray-700 cursor-not-allowed outline-none focus:ring-2 focus:ring-indigo-500 font-mono" placeholder="Se completa sola">
+                        </div>
+                        <div id="modal_sustancia_campos" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label for="modal_sus_tipo" class="block text-xs font-bold text-gray-700 mb-1">Tipo de sustancia <span class="text-red-500">*</span></label>
+                                <select id="modal_sus_tipo" aria-required="true" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                                    <option value="">Selecciona</option>
+                                    <option value="pura">Sustancia pura</option>
+                                    <option value="mezcla">Mezcla</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="modal_ashrae" class="block text-xs font-bold text-gray-700 mb-1">Código ASHRAE <span class="text-red-500">*</span></label>
+                                <input type="text" id="modal_ashrae" maxlength="50" aria-required="true" aria-describedby="modal_ashrae_ayuda" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                                <p id="modal_ashrae_ayuda" class="text-[11px] text-gray-500 mt-1">Sugerido según la sustancia; puedes corregirlo.</p>
+                            </div>
+                            <div>
+                                <label for="modal_nombre_quimico" class="block text-xs font-bold text-gray-700 mb-1">Nombre químico <span class="text-red-500">*</span></label>
+                                <input type="text" id="modal_nombre_quimico" maxlength="150" placeholder="Ej. Tetrafluoroetano" aria-required="true" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div>
+                                <label for="modal_nombre_comercial" class="block text-xs font-bold text-gray-700 mb-1">Nombre comercial <span class="text-red-500">*</span></label>
+                                <input type="text" id="modal_nombre_comercial" maxlength="150" aria-required="true" aria-describedby="modal_comercial_ayuda" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                                <p id="modal_comercial_ayuda" class="text-[11px] text-gray-500 mt-1">Sugerido según la sustancia; puedes corregirlo.</p>
+                            </div>
+                            <div>
+                                <label for="modal_tipo_uso" class="block text-xs font-bold text-gray-700 mb-1">Tipo de uso <span class="text-red-500">*</span></label>
+                                <input type="text" id="modal_tipo_uso" maxlength="100" placeholder="Ej. Refrigeración" list="modal_usos" aria-required="true" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div>
+                                <label for="modal_fabricante" class="block text-xs font-bold text-gray-700 mb-1">Fabricante <span class="text-red-500">*</span></label>
+                                <input type="text" id="modal_fabricante" maxlength="150" aria-required="true" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div>
+                                <label for="modal_pais_fabricacion" class="block text-xs font-bold text-gray-700 mb-1">País de fabricación <span class="text-red-500">*</span></label>
+                                <input type="text" id="modal_pais_fabricacion" maxlength="100" aria-required="true" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                        </div>
+                        <datalist id="modal_usos"><option value="Refrigeración"></option><option value="Aire acondicionado"></option><option value="Espumas"></option><option value="Limpieza"></option><option value="Aerosoles"></option><option value="Extinción de incendios"></option></datalist>
                     </div>
-                    <div>
-                        <label class="block text-xs font-bold text-gray-700 mb-1" id="modal_qty_label">Cantidad (Toneladas) <span class="text-red-500">*</span></label>
-                        <input type="number" step="0.01" min="0.01" id="modal_qty" required data-al-escribir="updateQtyCO2Preview" class="w-full p-2.5 border border-gray-300 rounded-lg text-sm font-bold outline-none focus:ring-2 focus:ring-indigo-500" placeholder="0.00">
-                        <p id="modal_qty_co2_text" class="text-xs font-semibold text-indigo-700 mt-1"></p>
-                    </div>
-                </div>
+                </section>
 
-                <div class="flex justify-end space-x-3 pt-4 border-t border-gray-100">
+                <section id="modal_sec_presentacion" aria-labelledby="modal_sec3_titulo" class="border border-gray-200 rounded-xl overflow-hidden">
+                    <h4 class="px-4 py-2.5 bg-gray-50 border-b border-gray-200 text-sm font-bold text-gray-800 flex items-center gap-2"><span class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs flex items-center justify-center shrink-0">3</span><span id="modal_sec3_titulo">Presentación y cantidad solicitada</span></h4>
+                    <div class="p-4 space-y-3">
+                        <div id="modal_envases_bloque" class="space-y-3">
+                            <p class="text-xs text-gray-600">Agrega un renglón por cada tipo y peso de envase. El total se calcula solo.</p>
+                            <div id="modal_envases" class="space-y-3"></div>
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <button type="button" id="modal_envase_agregar" data-accion="agregarEnvase" class="px-3 py-2 bg-white border border-indigo-300 text-indigo-700 rounded-lg text-xs font-bold hover:bg-indigo-50 disabled:opacity-50">+ Agregar envase</button>
+                                <p aria-live="polite" class="text-sm text-gray-700">Peso neto total: <b id="modal_envases_total">0.00</b> kg</p>
+                            </div>
+                            <datalist id="modal_pesos"><option value="0.8"></option><option value="6.8"></option><option value="11.35"></option><option value="13.6"></option><option value="22.7"></option></datalist>
+                        </div>
+                        <div class="sm:w-1/2">
+                            <label for="modal_qty" id="modal_qty_label" class="block text-xs font-bold text-gray-700 mb-1">Cantidad total (TM) <span class="text-red-500">*</span></label>
+                            <input type="number" step="0.00001" min="0" id="modal_qty" aria-required="true" aria-describedby="modal_qty_co2_text" data-al-escribir="updateQtyCO2Preview" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500 font-bold" placeholder="0.00">
+                            <p id="modal_qty_co2_text" aria-live="polite" class="text-xs font-semibold text-indigo-700 mt-1"></p>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="modal_sec_comercial" aria-labelledby="modal_sec4_titulo" class="border border-gray-200 rounded-xl overflow-hidden">
+                    <h4 class="px-4 py-2.5 bg-gray-50 border-b border-gray-200 text-sm font-bold text-gray-800 flex items-center gap-2"><span class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs flex items-center justify-center shrink-0">4</span><span id="modal_sec4_titulo">Datos comerciales y de transporte</span></h4>
+                    <div class="p-4 space-y-3">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label for="modal_pais_procedencia" class="block text-xs font-bold text-gray-700 mb-1">País de procedencia <span class="text-red-500">*</span></label>
+                                <input type="text" id="modal_pais_procedencia" maxlength="100" aria-required="true" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div>
+                                <label for="modal_proveedor" class="block text-xs font-bold text-gray-700 mb-1">Proveedor de los productos <span class="text-red-500">*</span></label>
+                                <input type="text" id="modal_proveedor" maxlength="150" aria-required="true" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label for="modal_proveedor_direccion" class="block text-xs font-bold text-gray-700 mb-1">Dirección del proveedor <span class="text-red-500">*</span></label>
+                                <input type="text" id="modal_proveedor_direccion" maxlength="300" aria-required="true" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div>
+                                <label for="modal_proveedor_correo" class="block text-xs font-bold text-gray-700 mb-1">Correo del proveedor <span class="text-red-500">*</span></label>
+                                <input type="email" id="modal_proveedor_correo" maxlength="150" placeholder="Ej. ventas@proveedor.com" aria-required="true" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div>
+                                <label for="modal_factura" class="block text-xs font-bold text-gray-700 mb-1">Número de factura o proforma <span class="text-red-500">*</span></label>
+                                <input type="text" id="modal_factura" maxlength="100" aria-required="true" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div>
+                                <label for="modal_medio" class="block text-xs font-bold text-gray-700 mb-1">Medio de transporte <span class="text-red-500">*</span></label>
+                                <select id="modal_medio" aria-required="true" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                                    <option value="">Selecciona</option>
+                                    <option value="maritimo">Marítimo</option>
+                                    <option value="terrestre">Terrestre</option>
+                                    <option value="aereo">Aéreo</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="modal_puerto" class="block text-xs font-bold text-gray-700 mb-1">Puerto de embarque <span class="text-red-500">*</span></label>
+                                <input type="text" id="modal_puerto" maxlength="150" aria-required="true" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="modal_sec_ingreso" aria-labelledby="modal_sec5_titulo" class="border border-gray-200 rounded-xl overflow-hidden">
+                    <h4 class="px-4 py-2.5 bg-gray-50 border-b border-gray-200 text-sm font-bold text-gray-800 flex items-center gap-2"><span class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs flex items-center justify-center shrink-0">5</span><span id="modal_sec5_titulo">Datos del ingreso al país</span></h4>
+                    <div class="p-4 space-y-3">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label for="modal_arrival_date" class="block text-xs font-bold text-gray-700 mb-1">Fecha prevista de llegada al país <span class="text-red-500">*</span></label>
+                                <input type="date" id="modal_arrival_date" aria-required="true" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div>
+                                <label for="modal_aduana_ingreso" class="block text-xs font-bold text-gray-700 mb-1">Aduana de ingreso <span class="text-red-500">*</span></label>
+                                <input type="text" id="modal_aduana_ingreso" maxlength="150" placeholder="Ej. Puerto Cortés" aria-required="true" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div>
+                                <label for="modal_aduana_aforo" class="block text-xs font-bold text-gray-700 mb-1">Aduana de aforo <span class="text-red-500">*</span></label>
+                                <input type="text" id="modal_aduana_aforo" maxlength="150" aria-required="true" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div>
+                                <label for="modal_almacen" class="block text-xs font-bold text-gray-700 mb-1">Almacén fiscal (opcional)</label>
+                                <input type="text" id="modal_almacen" maxlength="150" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div>
+                                <label for="modal_agencia" class="block text-xs font-bold text-gray-700 mb-1">Agencia aduanera registrada <span class="text-red-500">*</span></label>
+                                <input type="text" id="modal_agencia" maxlength="150" aria-required="true" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div>
+                                <label for="modal_transito" class="block text-xs font-bold text-gray-700 mb-1">¿Hay tránsito interno? <span class="text-red-500">*</span></label>
+                                <select id="modal_transito" aria-required="true" data-al-cambiar="cambiarTransitoInterno" aria-describedby="modal_transito_ayuda" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                                    <option value="">Selecciona</option>
+                                    <option value="no">No</option>
+                                    <option value="si">Sí</option>
+                                </select>
+                            </div>
+                        </div>
+                        <p id="modal_transito_ayuda" class="text-[11px] text-gray-500">Marca "Sí" si la mercancía transita entre la aduana de ingreso y la de aforo, y escribe el destino final.</p>
+                        <div id="modal_destino_wrap" class="hidden">
+                            <label for="modal_destino" class="block text-xs font-bold text-gray-700 mb-1">Destino final <span class="text-red-500">*</span></label>
+                            <input type="text" id="modal_destino" maxlength="200" aria-required="true" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                        </div>
+                    </div>
+                </section>
+
+                <section id="modal_sec_documentos" aria-labelledby="modal_sec6_titulo" class="border border-gray-200 rounded-xl overflow-hidden">
+                    <h4 class="px-4 py-2.5 bg-gray-50 border-b border-gray-200 text-sm font-bold text-gray-800 flex items-center gap-2"><span class="w-6 h-6 rounded-full bg-indigo-600 text-white text-xs flex items-center justify-center shrink-0">6</span><span id="modal_sec6_titulo">Documentos</span></h4>
+                    <div class="p-4 space-y-3">
+                        <ul class="list-disc pl-5 text-xs text-gray-700 space-y-1 bg-amber-50 border border-amber-200 rounded-lg py-3 pr-3">
+                            <li>Adjunta las fichas y la factura o proforma.</li>
+                            <li>El trámite puede tardar hasta 10 días hábiles.</li>
+                            <li>Los datos y documentos no se pueden cambiar después de enviarlos. Revísalos antes.</li>
+                        </ul>
+                        <p id="modal_docs_ayuda" class="text-[11px] text-gray-500">PDF, JPG o PNG. Máximo 5 MB por archivo y 10 documentos por solicitud. Puedes elegir varios archivos a la vez.</p>
+                        <p id="modal_docs_demo" class="hidden text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2">Demostración: los archivos no se guardan ni se envían; solo se registra su nombre, tipo y tamaño.</p>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div id="modal_doc_factura_wrap">
+                                <label for="modal_doc_factura" class="block text-xs font-bold text-gray-700 mb-1"><span id="modal_doc_factura_nombre">Factura o proforma</span> <span class="text-red-500">*</span></label>
+                                <input type="file" id="modal_doc_factura" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" aria-required="true" aria-describedby="modal_docs_ayuda" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-gray-50 outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div id="modal_doc_ficha_wrap">
+                                <label for="modal_doc_ficha" class="block text-xs font-bold text-gray-700 mb-1"><span id="modal_doc_ficha_nombre">Ficha de seguridad</span> <span class="text-red-500">*</span></label>
+                                <input type="file" id="modal_doc_ficha" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" aria-required="true" aria-describedby="modal_docs_ayuda" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-gray-50 outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div id="modal_doc_taller_wrap" class="hidden">
+                                <label for="modal_doc_taller" class="block text-xs font-bold text-gray-700 mb-1"><span id="modal_doc_taller_nombre">Constancia de taller</span> <span class="font-normal text-gray-500">(si aplica)</span></label>
+                                <input type="file" id="modal_doc_taller" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" aria-describedby="modal_docs_ayuda" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-gray-50 outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div id="modal_doc_contrato_wrap" class="hidden">
+                                <label for="modal_doc_contrato" class="block text-xs font-bold text-gray-700 mb-1"><span id="modal_doc_contrato_nombre">Contrato de servicios técnicos</span> <span class="font-normal text-gray-500">(si aplica)</span></label>
+                                <input type="file" id="modal_doc_contrato" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" aria-describedby="modal_docs_ayuda" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-gray-50 outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div id="modal_doc_poder_wrap">
+                                <label for="modal_doc_poder" class="block text-xs font-bold text-gray-700 mb-1"><span id="modal_doc_poder_nombre">Poder e identidad de la persona autorizada</span> <span class="font-normal text-gray-500">(si aplica)</span></label>
+                                <input type="file" id="modal_doc_poder" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" aria-describedby="modal_docs_ayuda" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-gray-50 outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                            <div id="modal_doc_otro_wrap">
+                                <label for="modal_doc_otro" class="block text-xs font-bold text-gray-700 mb-1"><span id="modal_doc_otro_nombre">Otro documento</span> <span class="font-normal text-gray-500">(si aplica)</span></label>
+                                <input type="file" id="modal_doc_otro" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" aria-describedby="modal_docs_ayuda" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-gray-50 outline-none focus:ring-2 focus:ring-indigo-500">
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <div class="flex flex-wrap justify-end gap-3 pt-4 border-t border-gray-100">
                     <button type="button" data-accion="closeModal" class="px-4 py-2 bg-white border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50">Cancelar</button>
-                    <button id="modal_submit" type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-bold shadow-sm">
-                        Registrar y Emitir Comprobante QR
-                    </button>
+                    <button id="modal_submit" type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-bold shadow-sm disabled:opacity-50">Enviar solicitud</button>
                 </div>
             </form>
         </div>
     </div>
 
+    <!-- Documentos de una solicitud (la empresa agrega los que falten mientras esté pendiente) -->
+    <div id="docs-modal" data-escape="cerrarDocumentos" role="dialog" aria-modal="true" aria-labelledby="docs-modal-title" class="fixed inset-0 bg-gray-900 bg-opacity-60 hidden z-[65] flex items-center justify-center p-2 sm:p-4 backdrop-blur-sm">
+        <div class="bg-white rounded-xl shadow-2xl max-w-xl w-full max-h-[92vh] flex flex-col overflow-hidden text-left">
+            <div class="px-5 py-3.5 border-b border-gray-100 flex justify-between items-center bg-gray-50 shrink-0">
+                <h3 class="text-base font-bold text-gray-900" id="docs-modal-title">Documentos de la solicitud</h3>
+                <button type="button" data-accion="cerrarDocumentos" aria-label="Cerrar" class="text-gray-400 hover:text-red-500">✕</button>
+            </div>
+            <div class="p-5 overflow-y-auto flex-1 space-y-4">
+                <div id="docs_lista"></div>
+                <form id="docs_form" data-al-enviar="subirDocumentos" novalidate class="space-y-3 border-t border-gray-100 pt-4">
+                    <p id="docs_demo" class="hidden text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2">Demostración: los archivos no se guardan ni se envían; solo se registra su nombre, tipo y tamaño.</p>
+                    <div>
+                        <label for="docs_tipo" class="block text-xs font-bold text-gray-700 mb-1">Tipo de documento</label>
+                        <select id="docs_tipo" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500"></select>
+                    </div>
+                    <div>
+                        <label for="docs_archivo" class="block text-xs font-bold text-gray-700 mb-1">Archivo</label>
+                        <input type="file" id="docs_archivo" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" aria-describedby="docs_ayuda" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-gray-50 outline-none focus:ring-2 focus:ring-indigo-500">
+                        <p id="docs_ayuda" class="text-[11px] text-gray-500 mt-1">PDF, JPG o PNG. Máximo 5 MB por archivo y 10 documentos por solicitud. No se pueden borrar después de enviarlos.</p>
+                    </div>
+                    <div class="flex justify-end"><button id="docs_subir" type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold disabled:opacity-50">Agregar documentos</button></div>
+                </form>
+            </div>
+        </div>
+    </div>
+
     <!-- Detalle de solicitud (bandeja de Solicitudes) -->
-    <div id="request-detail-modal" class="fixed inset-0 bg-gray-900 bg-opacity-60 hidden z-[65] flex items-center justify-center p-4 backdrop-blur-sm">
-        <div class="bg-white rounded-xl shadow-2xl max-w-xl w-full max-h-[88vh] flex flex-col overflow-hidden text-left">
+    <div id="request-detail-modal" data-escape="closeRequestDetail" role="dialog" aria-modal="true" aria-labelledby="request-detail-title" class="fixed inset-0 bg-gray-900 bg-opacity-60 hidden z-[65] flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-white rounded-xl shadow-2xl max-w-3xl w-full max-h-[92vh] flex flex-col overflow-hidden text-left">
             <div class="px-5 py-3.5 border-b border-gray-100 flex justify-between items-center bg-gray-50 shrink-0">
                 <h3 class="text-base font-bold text-gray-900" id="request-detail-title">Solicitud</h3>
-                <button type="button" data-accion="closeRequestDetail" class="text-gray-400 hover:text-red-500">✕</button>
+                <button type="button" data-accion="closeRequestDetail" aria-label="Cerrar" class="text-gray-400 hover:text-red-500">✕</button>
             </div>
             <div class="p-5 overflow-y-auto flex-1 space-y-4" id="request-detail-body"></div>
             <div class="px-5 py-3 border-t border-gray-100 flex justify-end space-x-2 shrink-0" id="request-detail-actions"></div>
@@ -570,8 +775,23 @@
                     </table>
                 </div>
 
+                <!-- Datos del formulario oficial (se llena con JS; nunca incluye a la persona autorizada) -->
+                <div id="rec_formulario" class="text-xs"></div>
+
                 <!-- Bloque Resolución (se llena con JS) -->
                 <div id="rec_resolution"></div>
+
+                <!-- Condiciones de la autorización -->
+                <div id="rec_condiciones" class="hidden text-[11px] text-gray-700 bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+                    <div class="text-xs font-bold text-slate-800 uppercase tracking-wider mb-1.5">Autorización sujeta a las siguientes condiciones</div>
+                    <ol class="list-decimal pl-5 space-y-1">
+                        <li>Se solicitará una autorización por cada importación a la Unidad Técnica de Ozono de Honduras (UTOH), antes de que la mercancía salga del puerto de origen.</li>
+                        <li>La mercancía que llegue sin autorización puede ser retenida en el puerto de entrada o devuelta al puerto de origen, a cargo del importador.</li>
+                        <li>El importador deberá notificar por escrito a la UTOH la fecha exacta de llegada del producto al puerto de desembarque, ya que todas las importaciones están sujetas a verificación.</li>
+                        <li>El importador deberá solicitar a la agencia aduanera que declare los productos en la póliza de importación según los códigos del sistema armonizado.</li>
+                        <li>Se deben cumplir todas las disposiciones del Reglamento General de Sustancias Agotadoras de la Capa de Ozono, incluida la ficha internacional de seguridad química y el etiquetado claro y legible de los envases de los artículos 17 y 18.</li>
+                    </ol>
+                </div>
 
                 <!-- Sello Digital y Firma de Auditoría con Doble Acuse -->
                 <div id="rec_seal_box" class="border-t border-dashed border-gray-300 pt-3 text-[11px] text-gray-500 space-y-2">
@@ -647,50 +867,52 @@
     <div id="printable-report"></div>
 
     <!-- Scripts de la aplicación (el orden importa: datos → núcleo → vistas → modales → inicio) -->
-    <script src="js/data/substances-catalog.js?v=20261218"></script>
-    <script src="js/data/pcg-honduras.js?v=20261218"></script>
-    <script src="js/data/demo-data.js?v=20261218"></script>
-    <script src="js/core/acciones.js?v=20261218"></script>
-    <script src="js/core/storage.js?v=20261218"></script>
-    <script src="js/core/migrate.js?v=20261218"></script>
-    <script src="js/core/state.js?v=20261218"></script>
-    <script src="js/core/helpers.js?v=20261218"></script>
-    <script src="js/core/qr.js?v=20261218"></script>
-    <script src="js/core/auth.js?v=20261218"></script>
-    <script src="js/core/permissions.js?v=20261218"></script>
-    <script src="js/core/signature.js?v=20261218"></script>
-    <script src="js/core/tco2.js?v=20261218"></script>
-    <script src="js/core/receipt-link.js?v=20261218"></script>
-    <script src="js/core/validators.js?v=20261218"></script>
-    <script src="js/core/reports.js?v=20261218"></script>
-    <script src="js/core/ui.js?v=20261218"></script>
-    <script src="js/datos/modo.js?v=20261218"></script>
-    <script src="js/datos/demo.js?v=20261218"></script>
-    <script src="js/datos/cliente.js?v=20261218"></script>
-    <script src="js/datos/traduccion.js?v=20261218"></script>
-    <script src="js/datos/api.js?v=20261218"></script>
-    <script src="js/services/db.js?v=20261218"></script>
-    <script src="js/services/requests.js?v=20261218"></script>
-    <script src="js/services/export-xlsx.js?v=20261218"></script>
-    <script src="js/views/quotas.js?v=20261218"></script>
-    <script src="js/views/module1.js?v=20261218"></script>
-    <script src="js/views/module2.js?v=20261218"></script>
-    <script src="js/views/module3.js?v=20261218"></script>
-    <script src="js/views/company-portal.js?v=20261218"></script>
-    <script src="js/views/companies.js?v=20261218"></script>
-    <script src="js/views/substances.js?v=20261218"></script>
-    <script src="js/views/years.js?v=20261218"></script>
-    <script src="js/views/audit.js?v=20261218"></script>
-    <script src="js/views/login.js?v=20261218"></script>
-    <script src="js/views/sesion.js?v=20261218"></script>
-    <script src="js/views/requests.js?v=20261218"></script>
-    <script src="js/views/history.js?v=20261218"></script>
-    <script src="js/views/tools.js?v=20261218"></script>
-    <script src="js/modals/import-modal.js?v=20261218"></script>
-    <script src="js/modals/edit-delete.js?v=20261218"></script>
-    <script src="js/modals/receipt.js?v=20261218"></script>
-    <script src="js/modals/confirmar-firma.js?v=20261218"></script>
-    <script src="js/modals/import-db.js?v=20261218"></script>
-    <script src="js/core/app.js?v=20261218"></script>
+    <script src="js/data/substances-catalog.js?v=20261220"></script>
+    <script src="js/data/pcg-honduras.js?v=20261220"></script>
+    <script src="js/data/demo-data.js?v=20261220"></script>
+    <script src="js/core/acciones.js?v=20261220"></script>
+    <script src="js/core/storage.js?v=20261220"></script>
+    <script src="js/core/migrate.js?v=20261220"></script>
+    <script src="js/core/state.js?v=20261220"></script>
+    <script src="js/core/helpers.js?v=20261220"></script>
+    <script src="js/core/qr.js?v=20261220"></script>
+    <script src="js/core/auth.js?v=20261220"></script>
+    <script src="js/core/permissions.js?v=20261220"></script>
+    <script src="js/core/signature.js?v=20261220"></script>
+    <script src="js/core/tco2.js?v=20261220"></script>
+    <script src="js/core/receipt-link.js?v=20261220"></script>
+    <script src="js/core/validators.js?v=20261220"></script>
+    <script src="js/core/formulario-importacion.js?v=20261220"></script>
+    <script src="js/core/reports.js?v=20261220"></script>
+    <script src="js/core/ui.js?v=20261220"></script>
+    <script src="js/datos/modo.js?v=20261220"></script>
+    <script src="js/datos/demo.js?v=20261220"></script>
+    <script src="js/datos/cliente.js?v=20261220"></script>
+    <script src="js/datos/traduccion.js?v=20261220"></script>
+    <script src="js/datos/api.js?v=20261220"></script>
+    <script src="js/services/db.js?v=20261220"></script>
+    <script src="js/services/requests.js?v=20261220"></script>
+    <script src="js/services/export-xlsx.js?v=20261220"></script>
+    <script src="js/views/quotas.js?v=20261220"></script>
+    <script src="js/views/module1.js?v=20261220"></script>
+    <script src="js/views/module2.js?v=20261220"></script>
+    <script src="js/views/module3.js?v=20261220"></script>
+    <script src="js/views/company-portal.js?v=20261220"></script>
+    <script src="js/views/companies.js?v=20261220"></script>
+    <script src="js/views/substances.js?v=20261220"></script>
+    <script src="js/views/years.js?v=20261220"></script>
+    <script src="js/views/audit.js?v=20261220"></script>
+    <script src="js/views/login.js?v=20261220"></script>
+    <script src="js/views/sesion.js?v=20261220"></script>
+    <script src="js/views/documentos.js?v=20261220"></script>
+    <script src="js/views/requests.js?v=20261220"></script>
+    <script src="js/views/history.js?v=20261220"></script>
+    <script src="js/views/tools.js?v=20261220"></script>
+    <script src="js/modals/import-modal.js?v=20261220"></script>
+    <script src="js/modals/edit-delete.js?v=20261220"></script>
+    <script src="js/modals/receipt.js?v=20261220"></script>
+    <script src="js/modals/confirmar-firma.js?v=20261220"></script>
+    <script src="js/modals/import-db.js?v=20261220"></script>
+    <script src="js/core/app.js?v=20261220"></script>
 </body>
 </html>

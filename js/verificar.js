@@ -57,7 +57,7 @@
     addField(isUnits ? 'Equipo / aparato' : 'Sustancia', rec.type);
     if (rec.description) addField('Descripción', rec.description);
     addField('Fracción arancelaria', rec.tariff || 'S/N');
-    addField(isUnits ? 'Cantidad (Unidades)' : 'Cantidad (TM)', isUnits ? fmtNum(rec.qty, 0) : fmtNum(rec.qty));
+    addField(isUnits ? 'Cantidad (Unidades)' : 'Cantidad (TM)', isUnits ? fmtNum(rec.qty, 0) : fmtTM(rec.qty));
     if (!isUnits) addField('Equivalente (TCO₂eq)', fmtCO2Num(rec.co2));
     addField('Fecha de orden', rec.orderDate);
     addField('Año fiscal', String(rec.fiscalYear));
@@ -138,7 +138,7 @@
             addField(unidades ? 'Equipo / aparato' : 'Sustancia', String(c.sustancia));
             if (c.descripcion) addField('Descripción', String(c.descripcion));
             addField('Fracción arancelaria', c.fraccion || 'S/N');
-            addField(unidades ? 'Cantidad (Unidades)' : 'Cantidad (TM)', unidades ? fmtNum(c.cantidad, 0) : fmtNum(c.cantidad));
+            addField(unidades ? 'Cantidad (Unidades)' : 'Cantidad (TM)', unidades ? fmtNum(c.cantidad, 0) : fmtTM(c.cantidad));
             if (!unidades && c.tco2 !== null) addField('Equivalente (TCO₂eq)', fmtCO2Num(c.tco2));
             addField('Fecha de orden', String(c.fechaOrden));
             addField('Año fiscal', String(c.anioFiscal));

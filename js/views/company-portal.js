@@ -101,10 +101,10 @@ function portalQuotasHtml(company, fy) {
                 ${quotas.map(q => {
                     const b = getQuotaBalance(q.company, q.substance, fy);
                     return `<tr><td class="py-2 pr-3 font-bold text-indigo-700">${escapeHtml(q.substance)}</td>
-                        <td class="py-2 px-3 text-right">${fmtNum(b.limitTM)}</td>
-                        <td class="py-2 px-3 text-right">${fmtNum(b.usedTM)}</td>
-                        <td class="py-2 px-3 text-right text-sky-700">${fmtNum(b.pendingTM)}</td>
-                        <td class="py-2 pl-3 text-right font-extrabold ${b.availTM < 0 ? 'text-red-600' : 'text-emerald-700'}">${fmtNum(b.availTM)}</td></tr>`;
+                        <td class="py-2 px-3 text-right">${fmtTM(b.limitTM)}</td>
+                        <td class="py-2 px-3 text-right">${fmtTM(b.usedTM)}</td>
+                        <td class="py-2 px-3 text-right text-sky-700">${fmtTM(b.pendingTM)}</td>
+                        <td class="py-2 pl-3 text-right font-extrabold ${b.availTM < 0 ? 'text-red-600' : 'text-emerald-700'}">${fmtTM(b.availTM)}</td></tr>`;
                 }).join('')}
                 </tbody></table></div>`}
         </div>`;
@@ -133,11 +133,12 @@ function portalRequestsHtml(company) {
                         <td class="p-3.5 font-mono text-xs font-bold text-indigo-700">${escapeHtml(imp.requestFolio || imp.trackingNumber || '')}</td>
                         <td class="p-3.5 text-xs font-semibold">${escapeHtml(moduleName(imp.module))}</td>
                         <td class="p-3.5 font-semibold">${escapeHtml(imp.type)}</td>
-                        <td class="p-3.5 text-right font-bold">${imp.module === '3' ? fmtNum(imp.qty, 0) : fmtNum(imp.qty)} <span class="text-xs font-normal text-gray-500">${imp.module === '3' ? 'Unid.' : 'TM'}</span></td>
+                        <td class="p-3.5 text-right font-bold">${imp.module === '3' ? fmtNum(imp.qty, 0) : fmtTM(imp.qty)} <span class="text-xs font-normal text-gray-500">${imp.module === '3' ? 'Unid.' : 'TM'}</span></td>
                         <td class="p-3.5">${statusBadge(st, imp)}</td>
                         <td class="p-3.5 text-xs">${escapeHtml(imp.orderDate)}</td>
-                        <td class="p-3.5 text-right whitespace-nowrap">
+                        <td class="p-3.5 text-right whitespace-nowrap space-x-1">
                             ${canReceipt ? `<button data-accion="openReceiptById" data-id="${escapeHtml(imp.id)}" data-modo="company" class="px-3 py-1 bg-indigo-600 text-white rounded text-xs font-bold hover:bg-indigo-700">Ver comprobante</button>` : ''}
+                            ${window.botonDocumentos(imp)}
                             ${st === 'pendiente' ? `<button data-accion="portalCancelImport" data-id="${escapeHtml(imp.id)}" class="px-3 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded text-xs font-bold">Cancelar</button>` : ''}
                         </td></tr>`;
                 }).join('')}

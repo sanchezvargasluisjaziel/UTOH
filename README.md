@@ -29,7 +29,7 @@ Las preguntas pendientes para el responsable del proyecto están en [DECISIONES.
 
 - **Doble clic** en `index.html`. Funciona, pero el QR de los comprobantes solo abre la página de verificación cuando el sistema está publicado en internet.
 - **Servidor local** (recomendado para probar): desde esta carpeta ejecutar `python -m http.server 8765` y abrir `http://localhost:8765/index.html`.
-- **GitHub Pages:** publicar la rama y abrir la dirección que da GitHub. Los archivos `.js` y `.css` llevan `?v=20261218` para evitar que el navegador use copias viejas; al cambiar código, cambiar ese número en `index.html` y `verificar.html` (la prueba `tests/24-version-recursos.test.js` exige el mismo valor en todas las etiquetas locales). Nunca fusionar la rama de integración a `dev`: `dev` es la que publica Pages.
+- **GitHub Pages:** publicar la rama y abrir la dirección que da GitHub. Los archivos `.js` y `.css` llevan `?v=20261220` para evitar que el navegador use copias viejas; al cambiar código, cambiar ese número en `index.html` y `verificar.html` (la prueba `tests/24-version-recursos.test.js` exige el mismo valor en todas las etiquetas locales). Nunca fusionar la rama de integración a `dev`: `dev` es la que publica Pages.
 
 ## Usuarios de demostración
 

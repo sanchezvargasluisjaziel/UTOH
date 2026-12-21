@@ -31,6 +31,46 @@ body {
     }
 }
 
+/* Comprobante impreso: con el formulario ocupa más de una hoja. Se saca de la ventana fija (que recorta en
+   la primera) y se deja en el flujo normal de la página. */
+@media print {
+    body:not(.printing-report):has(> #receipt-modal:not(.hidden)) {
+        display: block !important;
+        height: auto !important;
+        overflow: visible !important;
+        background: #fff !important;
+    }
+    body:not(.printing-report):has(> #receipt-modal:not(.hidden)) > *:not(#receipt-modal) {
+        display: none !important;
+    }
+    body:not(.printing-report) > #receipt-modal:not(.hidden) {
+        position: static !important;
+        display: block !important;
+        padding: 0 !important;
+        background: #fff !important;
+        backdrop-filter: none !important;
+    }
+    body:not(.printing-report) > #receipt-modal:not(.hidden) > div {
+        display: block !important;
+        max-width: none !important;
+        max-height: none !important;
+        overflow: visible !important;
+        box-shadow: none !important;
+    }
+    body:not(.printing-report) > #receipt-modal:not(.hidden) > div > *:not(#printable-receipt-area) {
+        display: none !important;
+    }
+    body:not(.printing-report) > #receipt-modal:not(.hidden) #printable-receipt-area {
+        position: static;
+        overflow: visible !important;
+    }
+    #printable-receipt-area .rec-seccion,
+    #printable-receipt-area li,
+    #printable-receipt-area tr {
+        break-inside: avoid;
+    }
+}
+
 /* Reportes impresos (módulos 1, 2, 3 y auditoría) */
 #printable-report {
     display: none;
