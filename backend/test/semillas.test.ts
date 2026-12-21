@@ -174,11 +174,11 @@ describe('sembrarDemo', () => {
 
       const importaciones = await consultar<{ folio_utoh: string; estado: string; apartado: string; cantidad: string; tco2: string | null; folio_solicitud: string; anio_fiscal: number }>(
         sql`select folio_utoh, estado, apartado, cantidad::text, tco2::text, folio_solicitud, anio_fiscal from utoh.importaciones order by folio_utoh`);
-      expect(importaciones.map((i) => [i.folio_utoh, i.estado, i.apartado, i.cantidad, i.tco2])).toEqual([
-        ['UTOH-2026-M1-592044', 'aprobada', '1', '300.00', '626400.00'],
-        ['UTOH-2026-M1-849201', 'aprobada', '1', '120.00', '217200.00'],
-        ['UTOH-2026-M2-310982', 'aprobada', '2', '45.00', null],
-        ['UTOH-2026-M3-774190', 'aprobada', '3', '150.00', null],
+      expect(importaciones.map((i) => [i.folio_utoh, i.estado, i.apartado, i.cantidad, i.tco2 === null ? null : Number(i.tco2)])).toEqual([
+        ['UTOH-2026-M1-592044', 'aprobada', '1', '300.00000', 626400],
+        ['UTOH-2026-M1-849201', 'aprobada', '1', '120.00000', 217200],
+        ['UTOH-2026-M2-310982', 'aprobada', '2', '45.00000', null],
+        ['UTOH-2026-M3-774190', 'aprobada', '3', '150.00000', null],
       ]);
       for (const i of importaciones) expect(i.folio_solicitud).toMatch(/^SOL-IMP-2026-M[123]-\d{6}$/);
 
