@@ -62,15 +62,15 @@ window.isValidISODate = function(str) {
     return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 };
 
-// Cantidad de una importación: toneladas con máximo 2 decimales (módulos 1 y 2) o unidades enteras (módulo 3).
+// Cantidad de una importación: toneladas con máximo 5 decimales (módulos 1 y 2) o unidades enteras (módulo 3).
 window.validateQty = function(qty, mod) {
     if (typeof qty !== 'number' || !isFinite(qty)) return 'Capture una cantidad numérica.';
     if (qty <= 0) return 'La cantidad debe ser mayor a cero.';
     if (qty > window.MAX_QTY) return `La cantidad no puede exceder ${fmtNum(window.MAX_QTY, 0)}.`;
     if (String(mod) === '3') {
         if (!Number.isInteger(qty)) return 'Los equipos se capturan en unidades enteras.';
-    } else if (Math.abs(qty * 100 - Math.round(qty * 100)) > 1e-6) {
-        return 'La cantidad admite máximo 2 decimales.';
+    } else if (Math.abs(Number(qty.toFixed(5)) - qty) > 1e-9) {
+        return 'La cantidad admite máximo 5 decimales.';
     }
     return null;
 };
@@ -107,10 +107,10 @@ window.validateImportData = function({ mod, company, substance, orderDate, arriv
         const availTM = checkPending ? bal.availTM : bal.remTM;
         const availCO2 = checkPending ? bal.availCO2 : bal.remCO2;
         if (qty > availTM + 1e-9) {
-            return `La cantidad (${fmtNum(qty)} TM) supera la cuota restante (${fmtNum(availTM)} TM) de ${substance} para ${company} en el AF ${fy}.`;
+            return `La cantidad (${fmtTM(qty)} TM) supera la cuota restante (${fmtTM(availTM)} TM) de ${substance} para ${company} en el AF ${fy}.`;
         }
         const co2 = calcCO2(qty, substance);
-        if (co2 !== null && availCO2 !== null && co2 > availCO2 + 1e-9) {
+        if (co2 !== null && availCO2 !== null && co2 > availCO2 + 1e-6) {
             return `El equivalente (${fmtCO2(co2)}) supera la cuota restante en TCO₂eq (${fmtCO2(availCO2)}).`;
         }
     }
@@ -172,10 +172,10 @@ window.validateQuotaData = function({ company, substance, year, limit, limitCO2 
     if (Math.abs(limit * 100 - Math.round(limit * 100)) > 1e-6) return 'La cuota admite máximo 2 decimales.';
     if (limitCO2 !== null && (typeof limitCO2 !== 'number' || !isFinite(limitCO2) || limitCO2 < 0)) return 'La cuota en TCO₂eq debe ser un número mayor o igual a cero.';
     const bal = getQuotaBalance(company, substance, year);
-    const committedTM = round2(bal.usedTM + bal.pendingTM);
-    if (limit < committedTM - 1e-9) return `La cuota (${fmtNum(limit)} TM) no puede ser menor a lo ya importado o solicitado (${fmtNum(committedTM)} TM).`;
+    const committedTM = roundTM(bal.usedTM + bal.pendingTM);
+    if (limit < committedTM - 1e-9) return `La cuota (${fmtTM(limit)} TM) no puede ser menor a lo ya importado o solicitado (${fmtTM(committedTM)} TM).`;
     if (limitCO2 !== null && bal.usedCO2 !== null) {
-        const committedCO2 = round2(bal.usedCO2 + (bal.pendingCO2 || 0));
+        const committedCO2 = Math.ceil(roundCO2(bal.usedCO2 + (bal.pendingCO2 || 0)) * 100 - 1e-6) / 100;
         if (limitCO2 < committedCO2 - 1e-9) return `La cuota en TCO₂eq no puede ser menor a lo ya importado o solicitado (${fmtCO2(committedCO2)}).`;
     }
     return null;

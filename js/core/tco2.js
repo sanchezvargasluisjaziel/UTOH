@@ -9,6 +9,21 @@ window.round2 = function(n) {
     return Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 };
 
+// TCO2eq para comparar y sumar: exacto (solo quita el ruido de punto flotante). Se redondea a 2 al mostrarlo.
+window.roundCO2 = function(n) {
+    return Number(Number(n).toFixed(8)) || 0;
+};
+
+// Toneladas: hasta 5 decimales (10 g), que es la precisión de los envases. Nada que sume TM redondea a 2.
+window.roundTM = function(n) {
+    return Number(Number(n).toFixed(5)) || 0;
+};
+
+// Toneladas con 2 a 5 decimales: 12.50, 0.0136
+window.fmtTM = function(n) {
+    return Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 5 });
+};
+
 window.fmtCO2 = function(n) {
     return (n === null || n === undefined || isNaN(n)) ? '—' : `${fmtNum(n)} TCO₂eq`;
 };
@@ -23,7 +38,7 @@ window.getGwp = function(substanceName) {
 
 window.calcCO2 = function(tm, substanceName) {
     const g = getGwp(substanceName);
-    return g === null ? null : round2(Number(tm || 0) * g);
+    return g === null ? null : roundCO2(Number(tm || 0) * g);
 };
 
 // TCO2eq de una importación: en modo API el servidor guarda el que se aplicó al aprobar (el factor pudo cambiar después).
@@ -46,7 +61,7 @@ window.getQuotaBalance = function(company, substance, fy, excludeImportId = null
     const imps = window.appState.imports.filter(i =>
         String(i.module) === '1' && i.company === company && i.type === substance &&
         Number(i.fiscalYear) === Number(fy) && i.id !== excludeImportId);
-    const sumQty = list => round2(list.reduce((a, i) => a + (parseFloat(i.qty) || 0), 0));
+    const sumQty = list => roundTM(list.reduce((a, i) => a + (parseFloat(i.qty) || 0), 0));
     // Aprobadas (o sin status, por compatibilidad) consumen cuota; las pendientes la comprometen.
     const aprobadas = imps.filter(i => i.status === undefined || i.status === 'aprobada');
     const pendientes = imps.filter(i => i.status === 'pendiente');
@@ -59,7 +74,7 @@ window.getQuotaBalance = function(company, substance, fy, excludeImportId = null
         // Sin ningún tco2 guardado (demo) el cálculo es el de siempre: cantidad total por el factor.
         if (!list.some(i => i.tco2 !== null && i.tco2 !== undefined)) return calcCO2(sumQty(list), substance);
         const co2s = list.map(i => calcImpCO2(i));
-        return co2s.some(v => v === null) ? null : round2(co2s.reduce((a, v) => a + v, 0));
+        return co2s.some(v => v === null) ? null : roundCO2(co2s.reduce((a, v) => a + v, 0));
     };
     let usedCO2 = sumCO2(aprobadas);
     let pendingCO2 = sumCO2(pendientes);
@@ -72,10 +87,10 @@ window.getQuotaBalance = function(company, substance, fy, excludeImportId = null
     const noCO2 = limitCO2 === null || usedCO2 === null;
     return {
         quota: q || null,
-        limitTM, usedTM, pendingTM, remTM: round2(limitTM - usedTM), availTM: round2(limitTM - usedTM - pendingTM),
+        limitTM, usedTM, pendingTM, remTM: roundTM(limitTM - usedTM), availTM: roundTM(limitTM - usedTM - pendingTM),
         limitCO2, usedCO2, pendingCO2,
-        remCO2: noCO2 ? null : round2(limitCO2 - usedCO2),
-        availCO2: (noCO2 || pendingCO2 === null) ? null : round2(limitCO2 - usedCO2 - pendingCO2)
+        remCO2: noCO2 ? null : roundCO2(limitCO2 - usedCO2),
+        availCO2: (noCO2 || pendingCO2 === null) ? null : roundCO2(limitCO2 - usedCO2 - pendingCO2)
     };
 };
 

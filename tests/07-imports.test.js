@@ -2,11 +2,12 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { loadApp, DEFAULT_FILES } = require('./harness');
+const { formularioDe } = require('./formulario-valido');
 
 const NOW = Date.parse('2026-12-01T12:00:00.000Z');
 const req = (over = {}) => ({
     module: '1', substance: 'R-134a', tariff: '2903.39', qty: 100,
-    orderDate: '2026-06-15', arrivalDate: '2026-06-30', ...over
+    orderDate: '2026-06-15', arrivalDate: '2026-06-30', form: formularioDe(over.module || '1', over.qty || 100), ...over
 });
 function setup() {
     const ctx = loadApp(DEFAULT_FILES, { now: NOW });
@@ -179,4 +180,28 @@ test('a rejected request stores no tco2', async () => {
     assert.strictEqual((await ctx.resolveImportRequest(imp.id, 'rechazada', 'No cumple')).ok, true);
     assert.strictEqual(imp.tco2, undefined);
     assert.strictEqual(imp.pcgAplicado, undefined);
+});
+
+// 0.1135 TM (diez cilindros de 11.35 kg) × 1430 = 162.305: redondear cada una dejaba fuera a la última por 0.01.
+test('tres solicitudes que suman justo la cuota se envían y se aprueban todas', async () => {
+    const ctx = setup();
+    ctx.appState.quotas.find(q => q.company === 'FrioMax S.A.' && q.substance === 'R-134a' && Number(q.year) === 2026).limit = 1;
+    const enKilos = qty => {
+        const form = formularioDe('1', 1);
+        return req({ qty, form: { ...form, envases: [{ tipo: 'cilindro', descripcion: null, cantidad: 1, pesoKg: Math.round(qty * 100000) / 100 }] } });
+    };
+    const ids = [];
+    for (const qty of [0.1135, 0.773, 0.1135]) {
+        const r = await ctx.submitImportRequest(enKilos(qty));
+        assert.strictEqual(r.ok, true, r.error);
+        ids.push(r.imp.id);
+    }
+    assert.match((await ctx.submitImportRequest(enKilos(0.00001))).error, /supera la cuota restante/);
+    ctx.setSession('u_jefe');
+    for (const id of [ids[0], ids[2], ids[1]]) {
+        const r = await ctx.resolveImportRequest(id, 'aprobada', 'Cumple');
+        assert.strictEqual(r.ok, true, r.error);
+    }
+    const b = bal(ctx);
+    assert.deepStrictEqual([b.usedTM, b.remTM, b.usedCO2, b.remCO2], [1, 0, 1430, 0]);
 });

@@ -86,14 +86,14 @@ function renderModule1(activeImports) {
                     <td class="p-3.5 font-bold text-gray-900">${escapeHtml(row.company)}</td>
                     <td class="p-3.5 font-semibold text-indigo-700">${escapeHtml(row.substance)}</td>
                     <td class="p-3.5 font-mono text-xs text-gray-600">${escapeHtml(tariff)}</td>
-                    <td class="p-3.5 text-right font-bold">${fmtNum(bal.limitTM)}</td>
+                    <td class="p-3.5 text-right font-bold">${fmtTM(bal.limitTM)}</td>
                     <td class="p-3.5 text-right font-bold">${fmtCO2Num(bal.limitCO2)}</td>
-                    <td class="p-3.5 text-right text-amber-700 font-bold">${fmtNum(bal.usedTM)}</td>
+                    <td class="p-3.5 text-right text-amber-700 font-bold">${fmtTM(bal.usedTM)}</td>
                     <td class="p-3.5 text-right text-amber-700 font-bold">${fmtCO2Num(bal.usedCO2)}</td>
-                    <td class="p-3.5 text-right text-sky-700 font-bold">${fmtNum(bal.pendingTM)}</td>
-                    <td class="p-3.5 text-right ${remClass}">${fmtNum(bal.remTM)}</td>
+                    <td class="p-3.5 text-right text-sky-700 font-bold">${fmtTM(bal.pendingTM)}</td>
+                    <td class="p-3.5 text-right ${remClass}">${fmtTM(bal.remTM)}</td>
                     <td class="p-3.5 text-right ${remCO2Class}">${fmtCO2Num(bal.remCO2)}</td>
-                    <td class="p-3.5 text-right ${bal.availTM < 0 ? 'text-red-600' : 'text-emerald-700'} font-bold">${fmtNum(bal.availTM)}</td>
+                    <td class="p-3.5 text-right ${bal.availTM < 0 ? 'text-red-600' : 'text-emerald-700'} font-bold">${fmtTM(bal.availTM)}</td>
                     <td class="p-3.5 text-right whitespace-nowrap">
                         ${window.can(window.currentUser(), 'editQuotas', '1') ? `<button data-accion="openEditQuotaModal" data-id="${escapeHtml(row.quotaId)}" class="px-2.5 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded font-bold text-xs mr-1.5">Editar Cuota</button>
                         <button data-accion="deactivateQuota" data-id="${escapeHtml(row.quotaId)}" class="px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded font-bold text-xs">Dar de baja</button>` : ''}
@@ -151,7 +151,7 @@ function renderModule1(activeImports) {
                     <td class="p-3.5 font-bold text-gray-900">${escapeHtml(imp.company)}</td>
                     <td class="p-3.5 font-semibold text-indigo-700">${escapeHtml(imp.type)}</td>
                     <td class="p-3.5 font-mono text-xs text-gray-600">${escapeHtml(imp.tariff)}</td>
-                    <td class="p-3.5 text-right font-bold text-gray-900">${fmtNum(imp.qty)}</td>
+                    <td class="p-3.5 text-right font-bold text-gray-900">${fmtTM(imp.qty)}</td>
                     <td class="p-3.5 text-right font-semibold text-gray-600">${fmtCO2Num(calcImpCO2(imp))}</td>
                     <td class="p-3.5">${statusBadge(importStatus(imp), imp)}</td>
                     <td class="p-3.5 text-right whitespace-nowrap">
