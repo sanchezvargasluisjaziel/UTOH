@@ -74,7 +74,7 @@ type DatosPropios = Pick<Sesion, 'usuarioId' | 'rol' | 'empresaId'>;
 
 async function credencialPropia(db: Kysely<BD>, s: DatosPropios): Promise<Credencial | null> {
   return conContexto(db, contextoDeSesion(s), async (trx) => {
-    const { rows } = await sql<{ hash_contrasena: string; activo: boolean }>`select hash_contrasena, activo from utoh.usuarios where id = ${s.usuarioId}::uuid`.execute(trx);
+    const { rows } = await sql<{ hash_contrasena: string; activo: boolean }>`select hash_contrasena, activo from utoh.credencial_propia()`.execute(trx);
     return rows[0] ? { hash: rows[0].hash_contrasena, activo: rows[0].activo } : null;
   });
 }
@@ -323,7 +323,8 @@ export function registrarRutasAuth(app: FastifyInstance): void {
       const t = trx as Transaction<BD>;
       const { contrasenaActual, contrasenaNueva } = req.body;
       const { rows } = await sql<{ usuario: string; hash_contrasena: string; requiere_mfa: boolean; activo: boolean }>`
-        select usuario::text as usuario, hash_contrasena, requiere_mfa, activo from utoh.usuarios where id = ${s.usuarioId}::uuid`.execute(t);
+        select u.usuario::text as usuario, c.hash_contrasena, u.requiere_mfa, c.activo
+          from utoh.usuarios u cross join utoh.credencial_propia() c where u.id = ${s.usuarioId}::uuid`.execute(t);
       const fila = rows[0];
       if (!fila) throw new ErrorNegocio(MENSAJE_SIN_SESION, 401);
 

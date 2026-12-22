@@ -74,7 +74,9 @@ async function crudo(valores: Record<string, string>, fn: (trx: Transaction<BD>)
 interface FilaRls { id: string; empresa_id?: string | null; apartado?: string | null }
 
 async function filas(trx: Transaction<BD>, tabla: TablaRls): Promise<FilaRls[]> {
-  const { rows } = await sql<FilaRls>`select * from ${sql.table(`utoh.${tabla}`)}`.execute(trx);
+  // utoh_app solo lee algunas columnas de usuarios (0022: sin hash_contrasena).
+  const columnas = tabla === 'usuarios' ? sql`id, empresa_id` : sql`*`;
+  const { rows } = await sql<FilaRls>`select ${columnas} from ${sql.table(`utoh.${tabla}`)}`.execute(trx);
   return rows;
 }
 

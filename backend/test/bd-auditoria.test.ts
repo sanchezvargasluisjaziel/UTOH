@@ -190,3 +190,49 @@ describe('TCO₂eq, PCG y límites finitos', () => {
     });
   });
 });
+
+describe('usuarios', () => {
+  const ctxJefe = (): Contexto => ({ rol: 'jefe', usuarioId: F.jefe, empresaId: null, apartado: null });
+
+  it('utoh_app no lee hash_contrasena ni con contexto jefe; credencial_propia da solo la propia', async () => {
+    await como(ctxJefe(), async (trx) => {
+      await falla(trx, '42501', sql`select hash_contrasena from utoh.usuarios`);
+      await falla(trx, '42501', sql`select * from utoh.usuarios`);
+      const { rows } = await sql<{ id: string; usuario: string }>`select id, usuario::text from utoh.usuarios where id = ${F.usrEmpresa}::uuid`.execute(trx);
+      expect(rows).toHaveLength(1);
+      const { rows: propia } = await sql<{ hash_contrasena: string; activo: boolean }>`select * from utoh.credencial_propia()`.execute(trx);
+      expect(propia).toEqual([{ hash_contrasena: 'h-original', activo: true }]);
+    });
+    // Sin contexto no hay credencial.
+    const { rows } = await sql`select * from utoh.credencial_propia()`.execute(dbComo('app'));
+    expect(rows).toEqual([]);
+  });
+
+  it('nadie se quita el cambio obligatorio de contraseña sin una contraseña nueva', async () => {
+    await como(ctxEmpresa(), async (trx) => {
+      await falla(trx, '42501', sql`update utoh.usuarios set debe_cambiar_contrasena = false where id = ${F.usrEmpresa}::uuid`);
+      await sql`update utoh.usuarios set hash_contrasena = 'h-nuevo', debe_cambiar_contrasena = false where id = ${F.usrEmpresa}::uuid`.execute(trx);
+    });
+  });
+});
+
+describe('permisos sobrantes', () => {
+  const ctxJefe = (): Contexto => ({ rol: 'jefe', usuarioId: F.jefe, empresaId: null, apartado: null });
+  const ctxAdmin2 = (): Contexto => ({ rol: 'admin2', usuarioId: F.admin2, empresaId: null, apartado: '2' });
+
+  it('utoh_app no cambia años fiscales, pero sí los agrega', async () => {
+    await como(ctxJefe(), async (trx) => {
+      await falla(trx, '42501', sql`update utoh.anios_fiscales set anio = 2000 where anio = 2099`);
+      await sql`insert into utoh.anios_fiscales (anio) values (2096) on conflict do nothing`.execute(trx);
+    });
+  });
+
+  it('un admin no asienta bajas de empresa; sí las de su apartado', async () => {
+    await como(ctxAdmin2(), async (trx) => {
+      await falla(trx, '42501', sql`insert into utoh.bajas (tipo_objeto, objeto_id, accion, motivo, usuario_id, empresa_id, apartado)
+        values ('empresa', ${F.empresa}::uuid, 'baja', 'falsa', ${F.admin2}::uuid, ${F.empresa}::uuid, '2')`);
+      await sql`insert into utoh.bajas (tipo_objeto, objeto_id, accion, motivo, usuario_id, empresa_id, apartado)
+        values ('asignacion', gen_random_uuid(), 'baja', 'fin', ${F.admin2}::uuid, ${F.empresa}::uuid, '2')`.execute(trx);
+    });
+  });
+});
