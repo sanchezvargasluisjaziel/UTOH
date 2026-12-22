@@ -2,8 +2,8 @@ import type { Redis } from 'ioredis';
 import type { Transaction } from 'kysely';
 import type { Cifrador } from '../cripto/cifrado.js';
 import type { BD } from '../db/tipos.js';
-import { ErrorNegocio } from '../http/errores.js';
-import { crearLimitador } from './intentos.js';
+import { demasiadas, ErrorNegocio } from '../http/errores.js';
+import { crearLimitador, evaluarReservado } from './intentos.js';
 import { verificarYMarcar } from './totp.js';
 
 export const MENSAJE_CODIGO = 'Código incorrecto.';
@@ -32,11 +32,10 @@ export async function exigirCodigoTotp(
   codigo: string,
 ): Promise<void> {
   const limitador = crearLimitador(deps.redis, () => reloj().getTime());
-  const clave = `cuenta:totp:${usuarioId}`;
-  if ((await limitador.bloqueadoPor(clave)) > 0) throw new ErrorNegocio(MENSAJE_BLOQUEO, 429);
-  if (!(await verificarYMarcar(trx, deps.cifrador, usuarioId, codigo, reloj()))) {
-    await limitador.registrarFallo(clave);
-    throw new ErrorNegocio(MENSAJE_CODIGO, 400);
-  }
-  await limitador.limpiar(clave);
+  const reglas = [{ clave: `cuenta:totp:${usuarioId}` }];
+  // La plaza se reserva antes de verificar: códigos simultáneos no prueban más de los que caben.
+  const espera = await limitador.reservar(reglas);
+  if (espera > 0) throw demasiadas(MENSAJE_BLOQUEO, espera);
+  const r = await evaluarReservado(limitador, reglas, () => verificarYMarcar(trx, deps.cifrador, usuarioId, codigo, reloj()), [reglas[0]!.clave]);
+  if (!r.ok) throw new ErrorNegocio(MENSAJE_CODIGO, 400);
 }
