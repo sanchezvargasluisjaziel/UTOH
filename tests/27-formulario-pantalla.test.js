@@ -144,6 +144,52 @@ test('teclado: Tab no sale de la ventana y Escape cierra la de documentos pero n
     assert.strictEqual($(document, 'docs-modal').classList.contains('hidden'), true);
 });
 
+test('documentos: "Quitar" aparece con archivos elegidos y vacía la selección y su error', async () => {
+    const { window, document } = demo('u_c1');
+    window.openModuleImportModal('1');
+    llenarModal(document, '1');
+    // Como en el navegador: vaciar value deja el campo sin archivos.
+    const campo = $(document, 'modal_doc_ficha');
+    let elegidos = [archivo('hola', 'x.pdf', 'application/pdf')];
+    Object.defineProperty(campo, 'files', { get: () => elegidos, configurable: true });
+    Object.defineProperty(campo, 'value', { get: () => (elegidos.length ? 'C:\\fakepath\\x.pdf' : ''), set: v => { if (v === '') elegidos = []; }, configurable: true });
+    const quitar = $(document, 'modal_doc_ficha_quitar');
+    campo.dispatchEvent(new window.Event('change', { bubbles: true }));
+    assert.strictEqual(quitar.classList.contains('hidden'), false);
+    assert.strictEqual($(document, 'modal_doc_poder_quitar').classList.contains('hidden'), true);
+    await enviar(window);
+    assert.strictEqual(mensaje(document), 'x.pdf: El archivo debe ser PDF, JPG o PNG.');
+    quitar.click();
+    assert.strictEqual(campo.files.length, 0);
+    assert.strictEqual(mensaje(document), null);
+    assert.strictEqual(campo.hasAttribute('aria-invalid'), false);
+    assert.strictEqual(quitar.classList.contains('hidden'), true);
+    assert.strictEqual(document.activeElement, campo);
+    // Al abrir de nuevo el formulario ningún "Quitar" queda a la vista.
+    elegidos = [pdf('ficha.pdf')];
+    campo.dispatchEvent(new window.Event('change', { bubbles: true }));
+    window.closeModal();
+    elegidos = [];
+    delete $(document, 'modal_doc_factura').files; // la puso llenarModal; reset() de jsdom no la quita
+    window.openModuleImportModal('1');
+    assert.ok(Array.from(document.querySelectorAll('[data-accion="quitarArchivosDoc"]')).every(b => b.classList.contains('hidden')));
+});
+
+test('verificador de folio: Enter verifica y Escape cierra', () => {
+    const { window, document } = demo('u_jefe');
+    window.openVerifyFolioModal();
+    const modal = $(document, 'verify-folio-modal');
+    assert.strictEqual(modal.classList.contains('hidden'), false);
+    assert.strictEqual(document.activeElement.id, 'verify_folio_input');
+    const folio = window.appState.imports.find(i => i.trackingNumber).trackingNumber;
+    $(document, 'verify_folio_input').value = folio.toLowerCase();
+    // Enter en un campo de texto envía su formulario
+    $(document, 'verify_folio_input').closest('form').requestSubmit();
+    assert.ok($(document, 'verify_folio_result').textContent.includes('FOLIO OFICIAL VÁLIDO'));
+    document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    assert.strictEqual(modal.classList.contains('hidden'), true);
+});
+
 // ---------- detalle y comprobante ----------
 
 test('detalle: secciones, persona autorizada, aviso de faltantes y texto escapado', () => {

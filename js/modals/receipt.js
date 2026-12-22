@@ -268,6 +268,7 @@ window.openVerifyFolioModal = function() {
     document.getElementById('verify_folio_input').value = '';
     document.getElementById('verify_folio_result').innerHTML = '';
     document.getElementById('verify-folio-modal').classList.remove('hidden');
+    document.getElementById('verify_folio_input').focus();
 };
 
 window.closeVerifyFolioModal = function() {
