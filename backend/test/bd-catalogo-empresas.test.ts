@@ -65,14 +65,18 @@ describe('funciones', () => {
 
   it('siguiente_numero da 1, 2, 3 para la misma clave y 1 para otra', async () => {
     await enTx(async (trx) => {
-      const { rows } = await sql<{ n: string }>`select utoh.siguiente_numero('k1') as n union all select utoh.siguiente_numero('k1') union all select utoh.siguiente_numero('k1') union all select utoh.siguiente_numero('k2')`.execute(trx);
+      // Solo acepta claves de folio (0020): se usan las de un año que ninguna otra prueba usa.
+      await sql`delete from utoh.consecutivos where clave in ('SOL-IMP-2093-M1', 'SOL-IMP-2093-M2')`.execute(trx);
+      const { rows } = await sql<{ n: string }>`select utoh.siguiente_numero('SOL-IMP-2093-M1') as n union all select utoh.siguiente_numero('SOL-IMP-2093-M1')
+        union all select utoh.siguiente_numero('SOL-IMP-2093-M1') union all select utoh.siguiente_numero('SOL-IMP-2093-M2')`.execute(trx);
       expect(rows.map((r) => r.n)).toEqual(['1', '2', '3', '1']);
     });
   });
 
   it('siguiente_numero no repite con 20 llamadas concurrentes', async () => {
     const db = dbComo('dueno');
-    const clave = `concurrente-${Date.now()}`;
+    const clave = 'SOL-IMP-2094-M3';
+    await sql`delete from utoh.consecutivos where clave = ${clave}`.execute(db);
     try {
       const resultados = await Promise.all(
         Array.from({ length: 20 }, () =>

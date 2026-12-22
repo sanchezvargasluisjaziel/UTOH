@@ -185,8 +185,10 @@ export async function montarEntorno(): Promise<Entorno> {
     const nombre = `Activa t10 ${hex(6)}`;
     await conContexto(dueno, SISTEMA, async (trx) => {
       await sql`insert into utoh.empresas (id, nombre, rtn, estado) values (${empresaId}::uuid, ${nombre}, ${rtnAleatorio()}, 'activa')`.execute(trx);
+      // Contexto sistema: la base no revisa el folio, pero se pide a siguiente_numero para que nunca
+      // choque con uno que emita la API ni con el de otra prueba.
       await sql`insert into utoh.solicitudes_registro (folio, empresa_id, apartado, estado, resuelta_en)
-        values (${`SOL-REG-2096-${String(randomInt(0, 1_000_000)).padStart(6, '0')}`}, ${empresaId}::uuid, ${aprobado}, 'pendiente', null)`.execute(trx);
+        values ('SOL-REG-2096-' || lpad(utoh.siguiente_numero('SOL-REG-2096')::text, 6, '0'), ${empresaId}::uuid, ${aprobado}, 'pendiente', null)`.execute(trx);
       await sql`update utoh.solicitudes_registro set estado = 'aprobada' where empresa_id = ${empresaId}::uuid`.execute(trx);
     });
     const u = await crearUsuario('empresa', empresaId);
@@ -214,10 +216,13 @@ export async function montarEntorno(): Promise<Entorno> {
     const n = (): string => String(randomInt(0, 1_000_000)).padStart(6, '0');
     const aprobada = d.estado === 'aprobada';
     return superDb.transaction().execute(async (trx) => {
+      // El folio de solicitud lo emite siguiente_numero, como en la API: así no choca con los que
+      // ella emita después en el mismo año.
+      const { rows: numero } = await sql<{ n: string }>`select utoh.siguiente_numero(${`SOL-IMP-${d.anio}-M1`})::text as n`.execute(trx);
       await sql`set local session_replication_role = replica`.execute(trx);
       const { rows } = await sql<{ id: string }>`insert into utoh.importaciones
         (folio_solicitud, folio_utoh, codigo_autorizacion, empresa_id, apartado, sustancia_id, fraccion, cantidad, fecha_orden, estado, resuelta_en)
-        values (${`SOL-IMP-${d.anio}-M1-${n()}`}, ${aprobada ? `UTOH-${d.anio}-M1-${n()}` : null}, ${aprobada ? `${hex(2)}-${hex(2)}-${hex(2)}-UTOH-${hex(2)}`.toUpperCase() : null},
+        values (${`SOL-IMP-${d.anio}-M1-${String(numero[0]?.n).padStart(6, '0')}`}, ${aprobada ? `UTOH-${d.anio}-M1-${n()}` : null}, ${aprobada ? `${hex(2)}-${hex(2)}-${hex(2)}-UTOH-${hex(2)}`.toUpperCase() : null},
           ${d.empresaId}::uuid, '1', ${d.sustanciaId}::uuid, '2903.39.10.00', ${d.cantidad}, ${`${d.anio}-06-15`}::date, ${d.estado}, ${aprobada ? sql`now()` : null})
         returning id`.execute(trx);
       return (rows[0] as { id: string }).id;

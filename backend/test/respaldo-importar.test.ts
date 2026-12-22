@@ -426,9 +426,11 @@ describe('migración 0012', () => {
     }).catch((x: unknown) => { if (x !== REVERTIR) throw x; });
     // utoh_app con contexto empresa (el jefe no solicita): creada_en de 2020 queda en now().
     await conContexto(env.dbApp, { rol: 'empresa', usuarioId: e.id, empresaId: e.empresaId, apartado: null }, async (trx) => {
+      // Fuera de sistema el folio debe ser el que acaba de emitir siguiente_numero (0020).
+      const { rows: numero } = await sql<{ n: string }>`select utoh.siguiente_numero('SOL-IMP-2095-M2')::text as n`.execute(trx);
       const { rows } = await sql<{ ok: boolean }>`insert into utoh.importaciones
         (folio_solicitud, empresa_id, apartado, sustancia_id, fraccion, cantidad, fecha_orden, creada_en, importada)
-        values (${`SOL-IMP-2095-M2-${seis()}`}, ${e.empresaId}::uuid, '2', ${sus.id}::uuid, '2903.39.10.00', 5, '2095-06-15', '2020-01-01', true)
+        values (${`SOL-IMP-2095-M2-${String(numero[0]?.n).padStart(6, '0')}`}, ${e.empresaId}::uuid, '2', ${sus.id}::uuid, '2903.39.10.00', 5, '2095-06-15', '2020-01-01', true)
         returning abs(extract(epoch from (creada_en - now()))) < 5 and not importada as ok`.execute(trx);
       expect(rows[0]?.ok).toBe(true);
       throw REVERTIR;

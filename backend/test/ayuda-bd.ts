@@ -62,6 +62,9 @@ export async function usuario(trx: Transaction<BD>, rol = 'jefe'): Promise<strin
   return rows[0]?.id as string;
 }
 
+// Folios inventados: solo sirven con el contexto sistema de enTx (la base no revisa el folio con
+// sistema, 0020) y en transacciones que se revierten. Con otro contexto, el folio debe pedirse a
+// siguiente_numero en la misma transacción.
 export function folioImp(apartado = '1', anio = 2026): string {
   return `SOL-IMP-${anio}-M${apartado}-${String(siguiente()).padStart(6, '0')}`;
 }

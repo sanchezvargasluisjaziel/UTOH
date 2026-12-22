@@ -8,7 +8,7 @@ import { cerrarTodas, dbComo, type RolPrueba } from './ayuda.js';
 
 afterAll(cerrarTodas);
 
-// Correcciones de la auditoría de la base (migración 0019). Los datos base se confirman con un
+// Correcciones de la auditoría de la base (migraciones 0019 a 0023). Los datos base se confirman con un
 // sufijo aleatorio para que la conexión de utoh_app los vea.
 const SUF = randomBytes(4).toString('hex');
 const SISTEMA: Contexto = { rol: 'sistema', usuarioId: null, empresaId: null, apartado: null };
@@ -95,6 +95,60 @@ describe('cadena: una sentencia no mueve la cabeza más que las filas que guarda
       await sql`insert into utoh.bitacora (tipo, accion) values ('general', 'a'), ('general', 'b'), ('general', 'c')`.execute(trx);
       await sql`insert into utoh.bitacora (tipo, accion) select 'general', 'vacía' where false`.execute(trx);
       expect((await sql`select * from utoh.verificar_cadena('bitacora')`.execute(trx)).rows).toEqual([]);
+    });
+  });
+});
+
+describe('folios: solo el que acaba de emitir siguiente_numero', () => {
+  it('la empresa no ocupa un folio futuro de registro', async () => {
+    const futuro = new Date().getUTCFullYear() + 1;
+    await como(ctxEmpresa(), async (trx) => {
+      await falla(trx, '23514', sql`insert into utoh.solicitudes_registro (folio, empresa_id, apartado)
+        values (${`SOL-REG-${futuro}-000001`}, ${F.empresa}::uuid, '3')`, undefined, 'no lo emitió siguiente_numero');
+    });
+  });
+
+  it('el folio recién emitido sí entra; uno anterior o posterior no', async () => {
+    // Un año que ninguna otra prueba confirma: como() revierte, así que los folios empiezan en 1.
+    const anio = 2091;
+    await como(ctxEmpresa(), async (trx) => {
+      await sql`select utoh.siguiente_numero(${`SOL-REG-${anio}`})`.execute(trx);
+      const { rows } = await sql<{ n: string }>`select utoh.siguiente_numero(${`SOL-REG-${anio}`})::text as n`.execute(trx);
+      const n = Number(rows[0]?.n);
+      expect(n).toBe(2);
+      const folio = (k: number): string => `SOL-REG-${anio}-${String(k).padStart(6, '0')}`;
+      await falla(trx, '23514', sql`insert into utoh.solicitudes_registro (folio, empresa_id, apartado) values (${folio(n + 1)}, ${F.empresa}::uuid, '3')`);
+      await falla(trx, '23514', sql`insert into utoh.solicitudes_registro (folio, empresa_id, apartado) values (${folio(n - 1)}, ${F.empresa}::uuid, '3')`);
+      await sql`insert into utoh.solicitudes_registro (folio, empresa_id, apartado) values (${folio(n)}, ${F.empresa}::uuid, '3')`.execute(trx);
+    });
+  });
+
+  it('la importación tampoco elige su folio', async () => {
+    await como(ctxEmpresa(), async (trx) => {
+      await falla(trx, '23514', sql`insert into utoh.importaciones (folio_solicitud, empresa_id, apartado, sustancia_id, fraccion, cantidad, fecha_orden)
+        values ('SOL-IMP-2097-M2-000001', ${F.empresa}::uuid, '2', ${F.sustancia2}::uuid, '2903.39.10.00', 1, '2097-06-01')`, undefined, 'no lo emitió siguiente_numero');
+      const { rows } = await sql<{ n: string }>`select utoh.siguiente_numero('SOL-IMP-2097-M2')::text as n`.execute(trx);
+      await sql`insert into utoh.importaciones (folio_solicitud, empresa_id, apartado, sustancia_id, fraccion, cantidad, fecha_orden)
+        values (${`SOL-IMP-2097-M2-${String(rows[0]?.n).padStart(6, '0')}`}, ${F.empresa}::uuid, '2', ${F.sustancia2}::uuid, '2903.39.10.00', 1, '2097-06-01')`.execute(trx);
+    });
+  });
+
+  it('siguiente_numero solo acepta claves de folio', async () => {
+    await como(ctxEmpresa(), async (trx) => {
+      for (const clave of ['k1', 'SOL-REG-26', 'SOL-IMP-2026-M4', 'SOL-REG-2026-x', '']) {
+        await falla(trx, '22023', sql`select utoh.siguiente_numero(${clave})`);
+      }
+      await falla(trx, '22023', sql`select utoh.siguiente_numero(null)`);
+    });
+  });
+
+  it('siguiente_numero no pasa de 999999', async () => {
+    await enTx(async (trx) => {
+      await sql`insert into utoh.consecutivos (clave, ultimo) values ('SOL-IMP-2098-M3', 999998)
+        on conflict (clave) do update set ultimo = 999998`.execute(trx);
+      const { rows } = await sql<{ n: string }>`select utoh.siguiente_numero('SOL-IMP-2098-M3')::text as n`.execute(trx);
+      expect(rows[0]?.n).toBe('999999');
+      await falla(trx, '23514', sql`select utoh.siguiente_numero('SOL-IMP-2098-M3')`, undefined, 'Se agotaron los folios');
     });
   });
 });
