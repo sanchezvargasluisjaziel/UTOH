@@ -28,3 +28,25 @@ e98ef25feb5f36677c9ccd465f958919935d2b89:js/data/demo-data.js:generic-api-key:37
 /arbol/js/data/demo-data.js:generic-api-key:49
 /arbol/js/data/demo-data.js:generic-api-key:50
 /arbol/js/data/demo-data.js:generic-api-key:51
+# Contrasena de prueba de los tests del frontend ('Clave1234567', revisado el 2026-12-22): se alargo
+# a 12 caracteres para cumplir la regla del servidor. No es un secreto real.
+0289d3ffc32f764501c18998b7b633b7e84dbc3d:tests/06-registration.test.js:generic-api-key:12
+0289d3ffc32f764501c18998b7b633b7e84dbc3d:tests/06-registration.test.js:generic-api-key:33
+0289d3ffc32f764501c18998b7b633b7e84dbc3d:tests/09-requests.test.js:generic-api-key:13
+0289d3ffc32f764501c18998b7b633b7e84dbc3d:tests/09-requests.test.js:generic-api-key:14
+0289d3ffc32f764501c18998b7b633b7e84dbc3d:tests/11-bajas.test.js:generic-api-key:134
+0289d3ffc32f764501c18998b7b633b7e84dbc3d:tests/13-export.test.js:generic-api-key:10
+0289d3ffc32f764501c18998b7b633b7e84dbc3d:tests/18-modo-y-datos.test.js:generic-api-key:137
+0289d3ffc32f764501c18998b7b633b7e84dbc3d:tests/18-modo-y-datos.test.js:generic-api-key:204
+0289d3ffc32f764501c18998b7b633b7e84dbc3d:tests/18-modo-y-datos.test.js:generic-api-key:208
+0289d3ffc32f764501c18998b7b633b7e84dbc3d:tests/21-sesion-api.test.js:generic-api-key:177
+/arbol/tests/06-registration.test.js:generic-api-key:12
+/arbol/tests/06-registration.test.js:generic-api-key:33
+/arbol/tests/09-requests.test.js:generic-api-key:13
+/arbol/tests/09-requests.test.js:generic-api-key:14
+/arbol/tests/11-bajas.test.js:generic-api-key:134
+/arbol/tests/13-export.test.js:generic-api-key:10
+/arbol/tests/18-modo-y-datos.test.js:generic-api-key:137
+/arbol/tests/18-modo-y-datos.test.js:generic-api-key:204
+/arbol/tests/18-modo-y-datos.test.js:generic-api-key:208
+/arbol/tests/21-sesion-api.test.js:generic-api-key:177
