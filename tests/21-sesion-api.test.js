@@ -381,6 +381,21 @@ test('un 403 de confirmación: código incorrecto deja el diálogo abierto con e
     assert.strictEqual(p.filter(x => x === `POST ${A}/importaciones/1/resolver`).length, 2, 'se reintenta una sola vez');
 });
 
+test('pedirCodigoConfirmacion: el mensaje de error de la API se muestra como texto, nunca como HTML', async () => {
+    const malo = '<img src=x onerror=alert(1)> Código incorrecto.';
+    const { window } = cargar({ [`POST ${A}/auth/confirmar`]: { estado: 400, cuerpo: { error: malo } } });
+    const { mensajes } = swalConCodigos(window, ['000000']);
+    const caja = { textContent: '' };
+    window.Swal.getValidationMessage = () => caja;
+    assert.strictEqual(await window.pedirCodigoConfirmacion(), null);
+    assert.deepStrictEqual(mensajes, ['']);
+    assert.strictEqual(caja.textContent, malo);
+    // Sin getValidationMessage el texto va escapado
+    const otro = swalConCodigos(window, ['000000']);
+    assert.strictEqual(await window.pedirCodigoConfirmacion(), null);
+    assert.deepStrictEqual(otro.mensajes, ['&lt;img src=x onerror=alert(1)&gt; Código incorrecto.']);
+});
+
 test('pedirCodigoConfirmacion: quien lo pide mientras está abierto recibe la misma respuesta', async () => {
     const { window } = cargar({ [`POST ${A}/auth/confirmar`]: { estado: 200, cuerpo: { confirmadoMfaHasta: 1 } } });
     const { llamadas } = swalConCodigos(window, ['123456']);

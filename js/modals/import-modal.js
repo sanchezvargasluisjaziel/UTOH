@@ -366,7 +366,7 @@ window.onOrderDateOrCompanyChange = function() {
             document.getElementById('modal_tariff').value = '';
             document.getElementById('mod1_quota_available_text').innerText = 'Asigne primero una cuota a esta empresa en Asignación de Cuota o en el Balance de cuotas.';
         } else {
-            sel1.innerHTML = quotas.map(q => `<option value="${escapeHtml(q.substance)}">${escapeHtml(q.substance)} (Cuota: ${q.limit} Ton)</option>`).join('');
+            sel1.innerHTML = quotas.map(q => `<option value="${escapeHtml(q.substance)}">${escapeHtml(q.substance)} (Cuota: ${escapeHtml(q.limit)} Ton)</option>`).join('');
             autoFillTariffAndDetails('1');
         }
     } else if (mod === '2') {
