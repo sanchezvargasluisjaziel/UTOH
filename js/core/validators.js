@@ -20,6 +20,8 @@ window.formatRTN = function(rtn) {
 
 // Estados que cuentan para la unicidad de nombre, RTN y correo (una empresa sin_registro puede volver a registrarse).
 // El registro de una empresa pide un solo apartado (el servidor aplica la misma regla y el mismo texto).
+// Misma regla que el servidor para la contraseña de la empresa al registrarse.
+window.MENSAJE_LARGO_CONTRASENA = 'La contraseña debe tener entre 12 y 128 caracteres.';
 window.MENSAJE_UN_APARTADO = 'Solo puedes solicitar un apartado al registrarte. Los demás los solicitas desde tu cuenta cuando se apruebe tu registro.';
 
 window.COMPANY_UNIQUE_STATUSES = ['pendiente', 'activa', 'baja'];

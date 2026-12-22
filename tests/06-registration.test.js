@@ -9,7 +9,7 @@ const NOW = Date.parse('2026-12-01T12:00:00.000Z');
 
 const data = (over = {}) => ({
     name: 'Frio Nuevo S.A.', rtn: '08011999123456', legalRep: 'Ana Perez', email: 'Ana@FrioNuevo.com',
-    phone: '9999-0000', address: 'Tegucigalpa', password: 'Clave1234', modules: ['1'], ...over
+    phone: '9999-0000', address: 'Tegucigalpa', password: 'Clave1234567', modules: ['1'], ...over
 });
 const asJefe = ctx => ctx.setSession('u_jefe');
 
@@ -30,8 +30,8 @@ test('register with one module creates 1 request with 5 day expiry; folios are c
     assert.strictEqual(u.active, false);
     assert.strictEqual(u.role, 'empresa');
     assert.strictEqual(u.username, 'frio.nuevo.sa');
-    assert.notStrictEqual(u.passwordHash, 'Clave1234');
-    assert.strictEqual(u.passwordHash, await ctx.hashPassword('Clave1234', u.salt));
+    assert.notStrictEqual(u.passwordHash, 'Clave1234567');
+    assert.strictEqual(u.passwordHash, await ctx.hashPassword('Clave1234567', u.salt));
 });
 
 test('register validations: duplicate RTN, short password, missing fields, baja', async () => {
@@ -40,6 +40,8 @@ test('register validations: duplicate RTN, short password, missing fields, baja'
     const dup = await ctx.submitRegistration(data({ rtn: active.rtn }));
     assert.strictEqual(dup.ok, false);
     assert.strictEqual(((await ctx.submitRegistration(data({ password: 'corta' })))).ok, false);
+    assert.strictEqual(((await ctx.submitRegistration(data({ password: 'Clave-12345' })))).error, 'La contraseña debe tener entre 12 y 128 caracteres.');
+    assert.strictEqual(((await ctx.submitRegistration(data({ password: 'x'.repeat(129) })))).ok, false);
     assert.strictEqual(((await ctx.submitRegistration(data({ email: 'sin-formato' })))).ok, false);
     assert.strictEqual(((await ctx.submitRegistration(data({ phone: '' })))).ok, false);
     assert.strictEqual(((await ctx.submitRegistration(data({ modules: [] })))).ok, false);
@@ -82,14 +84,14 @@ test('sin_registro company is reused keeping its id', async () => {
         assert.strictEqual(((await ctx.resolveRegistration(rq.id, 'rechazada', 'No cumple'))).ok, true);
     }
     assert.strictEqual(first.company.status, 'sin_registro');
-    const again = await ctx.submitRegistration(data({ name: 'Frio Nuevo SA', password: 'OtraClave99', modules: ['3'] }));
+    const again = await ctx.submitRegistration(data({ name: 'Frio Nuevo SA', password: 'OtraClave9999', modules: ['3'] }));
     assert.strictEqual(again.ok, true);
     assert.strictEqual(again.company.id, first.company.id);
     assert.strictEqual(again.company.status, 'pendiente');
     assert.strictEqual(ctx.appState.companies.filter(c => c.rtn === '0801-1999-123456').length, 1);
     const users = ctx.appState.users.filter(x => x.companyId === first.company.id);
     assert.strictEqual(users.length, 1);
-    assert.strictEqual(users[0].passwordHash, await ctx.hashPassword('OtraClave99', users[0].salt));
+    assert.strictEqual(users[0].passwordHash, await ctx.hashPassword('OtraClave9999', users[0].salt));
 });
 
 test('resolve requires reason, role and pending status', async () => {

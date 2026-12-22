@@ -93,11 +93,11 @@ function renderRegisterForm() {
             ${field('reg_name', 'Razón social', 'text', 'maxlength="120" autocomplete="organization"')}
             ${field('reg_rtn', 'RTN (14 dígitos)', 'text', 'maxlength="20" placeholder="0801-1999-123456"')}
             ${field('reg_legal_rep', 'Representante legal', 'text', 'maxlength="120"')}
-            ${field('reg_email', 'Correo (será tu usuario)', 'email', 'autocomplete="email"')}
+            ${field('reg_email', 'Correo (también sirve para iniciar sesión)', 'email', 'autocomplete="email"')}
             ${field('reg_phone', 'Teléfono', 'tel', 'maxlength="30"')}
             ${field('reg_address', 'Dirección', 'text', 'maxlength="200"')}
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                ${field('reg_password', 'Contraseña (mínimo 8)', 'password', 'autocomplete="new-password"')}
+                ${field('reg_password', 'Contraseña (12 a 128 caracteres)', 'password', 'autocomplete="new-password"')}
                 ${field('reg_password2', 'Confirmar contraseña', 'password', 'autocomplete="new-password"')}
             </div>
             <fieldset>
@@ -198,7 +198,7 @@ window.handleRegisterSubmit = async function(e) {
     }
     if (!window.formatRTN(data.rtn)) return warn('El RTN debe tener 14 dígitos (formato 0000-0000-000000).');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) return warn('Escribe un correo con formato válido.');
-    if (data.password.length < 8) return warn('La contraseña debe tener al menos 8 caracteres.');
+    if (data.password.length < 12 || data.password.length > 128) return warn(window.MENSAJE_LARGO_CONTRASENA);
     if (data.password !== confirmPw) return warn('La contraseña y su confirmación no coinciden.');
     if (data.modules.length === 0) return warn('Elige un apartado.');
     if (data.modules.length > 1) return warn(window.MENSAJE_UN_APARTADO);

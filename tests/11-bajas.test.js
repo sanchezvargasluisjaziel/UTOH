@@ -131,7 +131,7 @@ test('company baja: signed, user inactive, pending cancelled, login blocked; rea
 
 test('company baja cancels its own pending registration request', async () => {
     const ctx = setup();
-    await ctx.submitRegistration({ name: 'Nueva SA', rtn: '08011999123456', legalRep: 'Ana', email: 'n@x.com', phone: '1', address: 'TGU', password: 'Clave1234', modules: ['1'] });
+    await ctx.submitRegistration({ name: 'Nueva SA', rtn: '08011999123456', legalRep: 'Ana', email: 'n@x.com', phone: '1', address: 'TGU', password: 'Clave1234567', modules: ['1'] });
     ctx.setSession('u_jefe');
     const c = ctx.appState.companies.find(x => x.name === 'Nueva SA');
     const r = await ctx.deactivateEntity('company', c.id, 'A solicitud de la empresa');

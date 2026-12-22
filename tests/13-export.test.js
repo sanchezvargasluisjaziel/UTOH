@@ -7,7 +7,7 @@ const NOW = Date.parse('2026-12-01T12:00:00.000Z');
 const load = (opts = {}) => loadApp(DEFAULT_FILES, { now: NOW, ...opts });
 const user = (ctx, name) => ctx.appState.users.find(u => u.username === name);
 const ORDER = ['Empresas', 'Solicitudes de registro', 'Cuotas', 'Sujetas a cuota', 'Sin cuota', 'Equipos', 'Usuarios', 'Historial'];
-const NEW_CO = { name: 'Frio Nuevo S.A.', rtn: '08011999123456', legalRep: 'Ana', email: 'a@x.com', phone: '1', address: 'TGU', password: 'Clave1234', modules: ['1'] };
+const NEW_CO = { name: 'Frio Nuevo S.A.', rtn: '08011999123456', legalRep: 'Ana', email: 'a@x.com', phone: '1', address: 'TGU', password: 'Clave1234567', modules: ['1'] };
 
 test('sanitizeCell neutralizes formulas and keeps numbers', () => {
     const ctx = load();
