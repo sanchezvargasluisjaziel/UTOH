@@ -51,7 +51,7 @@ window.renderAll = function() {
 
     updateShellForUser(user);
     updateGlobalDropdowns();
-    updateFiscalYearControl();
+    updateFiscalYearControl(user);
     renderActiveTab();
     updateTopRegisterButton();
     window.savePersistedState();
@@ -140,9 +140,12 @@ window.doLogout = async function() {
 // el valor elegido se conserva para cuando se regrese a una de estas pantallas.
 const FISCAL_YEAR_TABS = ['quotas', 'mod1', 'mod2', 'mod3', 'portal'];
 
-function updateFiscalYearControl() {
+// El botón "+ Año" lleva a la pestaña de años: solo se muestra a quien tiene esa pestaña.
+function updateFiscalYearControl(user) {
     const ctrl = document.getElementById('fiscal-year-control');
     if (ctrl) ctrl.classList.toggle('hidden', !FISCAL_YEAR_TABS.includes(window.appState.activeTab));
+    const addYear = document.getElementById('fiscal-year-add');
+    if (addYear) addYear.classList.toggle('hidden', !window.visibleTabs(user).includes('years'));
 }
 
 function updateGlobalDropdowns() {
