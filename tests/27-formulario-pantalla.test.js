@@ -175,6 +175,23 @@ test('comprobante: secciones y condiciones, nunca la persona autorizada ni su DN
     assert.ok($(document, 'rec_formulario').textContent.includes('Solicitud anterior al formulario'));
 });
 
+test('comprobante: el acuse del administrador muestra quién resolvió, nunca un nombre fijo', () => {
+    const { window, document } = demo('u_jefe');
+    window.dibujarQr = () => {};
+    const imp = window.appState.imports.find(i => i.id === 'imp1');
+    imp.resolution = { ...(imp.resolution || {}), decision: 'aprobada', by: 'jefe.utoh', at: '2026-11-15T10:30:00.000Z' };
+    window.openReceiptById('imp1');
+    assert.strictEqual($(document, 'rec_user').textContent, 'jefe.utoh');
+    delete imp.resolution.by;
+    window.openReceiptById('imp1');
+    assert.strictEqual($(document, 'rec_user').textContent, 'Sin registro de quién resolvió');
+    imp.status = 'anulada';
+    imp.anulacion = { decision: 'anulada', by: 'jefe.anula', at: '2026-11-20T10:00:00.000Z' };
+    window.openReceiptById('imp1');
+    assert.strictEqual($(document, 'rec_user').textContent, 'jefe.anula');
+    assert.ok(!$(document, 'printable-receipt-area').textContent.includes('Admin 1 (Sistema)'));
+});
+
 // ---------- modo conectado ----------
 
 const IMP = '22222222-2222-4222-8222-222222222222';

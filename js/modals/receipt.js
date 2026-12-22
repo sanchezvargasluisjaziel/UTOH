@@ -65,7 +65,9 @@ window.openReceiptById = function(impId, mode = 'both') {
     document.getElementById('rec_qty_co2').innerText = fmtCO2Num(calcImpCO2(imp));
     document.getElementById('rec_order_date').innerText = `${imp.orderDate} (AF ${imp.fiscalYear})`;
     document.getElementById('rec_arrival_date').innerText = imp.arrivalDate || 'Pendiente';
-    document.getElementById('rec_user').innerText = imp.registeredBy || 'Admin 1 (Sistema)';
+    // Acuse del administrador: quien resolvió la solicitud (en la anulada, quien la anuló)
+    const resolvio = (annulled && imp.anulacion && imp.anulacion.by) || (imp.resolution && imp.resolution.by) || '';
+    document.getElementById('rec_user').textContent = resolvio || 'Sin registro de quién resolvió';
     document.getElementById('rec_company_recipient').innerText = imp.company;
     document.getElementById('rec_auth_hash').innerText = imp.authCode || (rejected ? '---' : generateAuthHash());
 
