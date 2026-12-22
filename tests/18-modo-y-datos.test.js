@@ -33,6 +33,17 @@ test('detectarModo: 404 con HTML (Pages) es demo', async () => {
     assert.strictEqual(await ctx.detectarModo(f), 'demo');
 });
 
+test('detectarModo: 404 con JSON (la API viva sin la ruta) es sin-conexion, no demo', async () => {
+    const ctx = loadApp();
+    const f = crearFetchFalso({ [CONFIG]: { estado: 404, cuerpo: { error: 'No encontrado.' } } });
+    assert.strictEqual(await ctx.detectarModo(f), 'sin-conexion');
+    const g = crearFetchFalso({ [CONFIG]: { estado: 404, cuerpo: '{"error":"x"}', encabezados: { 'content-type': 'application/problem+json' } } });
+    assert.strictEqual(await ctx.detectarModo(g), 'sin-conexion');
+    // 404 sin tipo de contenido (servidor de archivos mínimo) sigue siendo la demostración
+    const h = async () => new Response(null, { status: 404 });
+    assert.strictEqual(await ctx.detectarModo(h), 'demo');
+});
+
 test('detectarModo: 200 con text/html es demo', async () => {
     const ctx = loadApp();
     const f = crearFetchFalso({ [CONFIG]: { estado: 200, cuerpo: '<html>hola</html>' } });
@@ -118,7 +129,7 @@ test('elegirDatos("api") sin datosApi no lanza (el arranque avisa)', () => {
 // ---------- demo: solo se llama a fetch para detectar el modo ----------
 
 test('en demo solo se llama a fetch para detectar el modo', async () => {
-    const f = crearFetchFalso({});
+    const f = crearFetchFalso({ [CONFIG]: { estado: 404, cuerpo: '<html>404</html>' } });
     const ctx = loadApp(undefined, { now: NOW, fetch: f });
     assert.strictEqual(await ctx.detectarModo(), 'demo');
     await ctx.submitRegistration({
