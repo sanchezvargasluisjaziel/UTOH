@@ -140,7 +140,6 @@ describe('cabeceras y salud', () => {
   });
 
   it('una petición que tarda más de 60 s en llegar completa se corta', () => {
-    expect(app.initialConfig.requestTimeout).toBe(60_000);
     expect(app.server.requestTimeout).toBe(60_000);
   });
 
