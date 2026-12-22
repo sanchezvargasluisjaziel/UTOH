@@ -25,7 +25,7 @@ import { vigilarRechazos } from './eventos.js';
 import { ErrorNegocio, mapearErrorPg, MENSAJE_DATOS_INVALIDOS, MENSAJE_INTERNO, REINTENTAR_POR_OMISION_S } from './errores.js';
 import { construirOpenApi } from './openapi.js';
 import { crearRevisionOrigen } from './origen.js';
-import { obtenerRutas, ruta } from './ruta.js';
+import { obtenerRutas, PREFIJO_API, ruta } from './ruta.js';
 
 export interface DepsServidor {
   config: ConfigApi;
@@ -47,6 +47,13 @@ declare module 'fastify' {
 }
 
 const LIMITE_CUERPO = 100 * 1024;
+/**
+ * Tiempo máximo para recibir una petición completa. 60 s deja subir un adjunto de 5 MB con unos
+ * 0.7 Mbps de subida (una conexión móvil lenta) y corta a quien manda el cuerpo gota a gota.
+ */
+const TIEMPO_PETICION_MS = 60_000;
+/** Funciones del navegador que la aplicación no usa: se niegan en todas las respuestas. */
+const PERMISSIONS_POLICY = 'geolocation=(), microphone=(), camera=(), payment=()';
 
 const CAMPOS_REDACTADOS = ['contrasena', 'contrasenaActual', 'contrasenaNueva', 'codigoTotp', 'cookie', 'set-cookie', 'authorization', 'token', 'temporal'];
 
@@ -74,12 +81,41 @@ function peticionParaRegistro(req: FastifyRequest): Record<string, unknown> {
   };
 }
 
+// De un error de Postgres solo se registra lo que identifica la falla, nunca detail (lleva los valores
+// de la fila, por ejemplo un RTN o un correo), where ni la consulta interna.
+const CAMPOS_ERROR = ['code', 'constraint', 'routine', 'table', 'column', 'schema', 'severity', 'statusCode'] as const;
+
+interface ErrorSerializado {
+  [campo: string]: unknown;
+  type: string;
+  message: string;
+  stack: string;
+}
+
+/** Serializador de err para el registro: tipo, mensaje, traza y los campos de CAMPOS_ERROR; también de su causa. */
+export function serializarError(error: Error, profundidad = 0): ErrorSerializado {
+  const salida: ErrorSerializado = {
+    type: error.constructor.name,
+    message: typeof error.message === 'string' ? error.message : String(error.message),
+    stack: typeof error.stack === 'string' ? error.stack : '',
+  };
+  for (const campo of CAMPOS_ERROR) {
+    const valor = Object.getOwnPropertyDescriptor(error, campo)?.value as unknown;
+    if (valor !== undefined) Object.defineProperty(salida, campo, { value: valor, enumerable: true });
+  }
+  const causa = error.cause;
+  if (causa !== undefined && profundidad < 3) {
+    salida.cause = typeof causa === 'object' && causa !== null ? serializarError(causa as Error, profundidad + 1) : causa;
+  }
+  return salida;
+}
+
 function opcionesLog(deps: DepsServidor) {
   const silencioso = deps.flujoLog === undefined && deps.config.entorno === 'pruebas';
   return {
     level: silencioso ? 'silent' : 'info',
     redact: { paths: rutasRedaccion(), censor: '[redactado]' },
-    serializers: { req: peticionParaRegistro },
+    serializers: { req: peticionParaRegistro, err: serializarError },
     ...(deps.flujoLog ? { stream: deps.flujoLog } : {}),
   };
 }
@@ -94,6 +130,7 @@ function respuestaDeErrorFastify(estado: number): { estado: number; mensaje: str
 export async function crearServidor(deps: DepsServidor): Promise<FastifyInstance> {
   const app = Fastify({
     bodyLimit: LIMITE_CUERPO,
+    requestTimeout: TIEMPO_PETICION_MS,
     genReqId: () => randomUUID(),
     requestIdHeader: false,
     // Lista de direcciones de proxy, nunca true (ver ConfigApi.confiarProxy).
@@ -126,6 +163,10 @@ export async function crearServidor(deps: DepsServidor): Promise<FastifyInstance
 
   app.addHook('onSend', (req, reply, _carga, hecho) => {
     reply.header('x-request-id', req.id);
+    reply.header('permissions-policy', PERMISSIONS_POLICY);
+    // Ninguna respuesta de la API se guarda en caché (datos de empresas, sesión); las rutas que ya
+    // fijan su propio Cache-Control (descargas, Excel) lo conservan.
+    if (req.url.startsWith(`${PREFIJO_API}/`) && !reply.hasHeader('cache-control')) reply.header('cache-control', 'no-store');
     hecho();
   });
 
