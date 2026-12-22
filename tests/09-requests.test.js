@@ -84,19 +84,40 @@ test('loginNotices: jefe pending count and empresa resolutions since last login'
 
 const resolved = (id, n) => ({ id, folio: 'F' + n, companyId: 'c', status: 'aprobada', resolution: { decision: 'aprobada', at: new Date(Date.UTC(2026, 10, n)).toISOString() } });
 
-test('loginNotices caps at 3 plus a summary and skips migrated resolutions', async () => {
+test('loginNotices caps at 3 (most recent first) plus a summary and skips migrated resolutions', async () => {
     const ctx = loadApp(DEFAULT_FILES, { now: NOW });
     const emp = { id: 'ux', role: 'empresa', companyId: 'cx' };
     ctx.appState.registrationRequests = [1, 2, 3, 4, 5].map(n => ({ ...resolved('r' + n, n), companyId: 'cx' }));
     ctx.appState.imports = [];
     const n = ctx.loginNotices(emp, null);
     assert.strictEqual(n.length, 4);
-    assert.deepStrictEqual(Array.from(n.slice(0, 3), x => x.msg), ['Solicitud de registro aprobada · F1', 'Solicitud de registro aprobada · F2', 'Solicitud de registro aprobada · F3']);
+    assert.deepStrictEqual(Array.from(n.slice(0, 3), x => x.msg), ['Solicitud de registro aprobada · F5', 'Solicitud de registro aprobada · F4', 'Solicitud de registro aprobada · F3']);
     assert.strictEqual(n[3].msg, 'y 2 más');
     // migradas: ni aviso
     ctx.appState.registrationRequests = [{ ...resolved('m1', 1), companyId: 'cx', migrated: true, resolution: { by: 'sistema', at: '2026-11-01T00:00:00.000Z', signature: null } }];
     ctx.appState.imports = [{ id: 'mi', requestFolio: 'I1', companyId: 'cx', status: 'aprobada', migrated: true, resolution: { by: 'sistema', at: '2026-11-01T00:00:00.000Z', signature: null } }];
     assert.strictEqual(ctx.loginNotices(emp, null).length, 0);
+});
+
+test('loginNotices en el sistema conectado: sin acceso anterior solo los últimos 7 días, y al volver a entrar solo lo nuevo', () => {
+    const ctx = loadApp(DEFAULT_FILES, { now: NOW });
+    ctx.elegirDatos('api');
+    const emp = { id: 'ux', role: 'empresa', companyId: 'cx' };
+    const at = iso => ({ decision: 'aprobada', at: iso, short: 'FD-X', migrated: false });
+    ctx.appState.registrationRequests = [];
+    ctx.appState.imports = ['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04', '2026-11-28', '2026-11-29', '2026-11-30']
+        .map((d, n) => ({ id: 'i' + n, requestFolio: 'SOL-' + d, companyId: 'cx', status: 'aprobada', resolution: at(d + 'T10:00:00.000Z') }));
+    ctx.previousLoginAt = undefined;
+    const primera = ctx.notifyOnLogin(emp);
+    assert.deepStrictEqual(Array.from(primera, x => x.msg), ['Solicitud de importación aprobada · SOL-2026-11-30', 'Solicitud de importación aprobada · SOL-2026-11-29', 'Solicitud de importación aprobada · SOL-2026-11-28']);
+    // al entrar otra vez en la misma pestaña no se repiten
+    assert.strictEqual(ctx.notifyOnLogin(emp).length, 0);
+    ctx.appState.imports.push({ id: 'nueva', requestFolio: 'SOL-NUEVA', companyId: 'cx', status: 'rechazada', resolution: { ...at('2026-12-01T11:00:00.000Z'), decision: 'rechazada' } });
+    const tercera = ctx.notifyOnLogin(emp);
+    assert.deepStrictEqual(Array.from(tercera, x => x.msg), ['Solicitud de importación rechazada · SOL-NUEVA']);
+    // la demostración conserva todo el historial cuando no hay acceso anterior
+    ctx.elegirDatos('demo');
+    assert.strictEqual(ctx.loginNotices(emp, null).length, 4);
 });
 
 test('inbox filter is reset on login and demo switch', async () => {
