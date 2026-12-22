@@ -300,8 +300,9 @@ export async function solicitarImportacion(
     }
     equipo = validarEquipo(c, gas);
   }
-  const fraccion = (c.fraccion ?? '').trim() === '' ? sustancia.fraccion : (c.fraccion as string).trim();
-  if (!/^\d{4}\.\d{2}\.\d{2}\.\d{2}$/.test(fraccion)) throw invalido('La fracción arancelaria debe tener el formato 0000.00.00.00.');
+  // La fracción es la de la sustancia del catálogo en los tres apartados (el formulario la muestra
+  // como automática y de solo lectura): lo que mande el cliente no se guarda.
+  const fraccion = sustancia.fraccion;
   const revision = validarFormulario(c.formulario, c.apartado, comunes.cantidad);
   if (!revision.ok) throw invalido(revision.error);
   const { persona, publico } = revision.formulario;

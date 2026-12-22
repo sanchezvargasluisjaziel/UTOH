@@ -30,7 +30,7 @@ const formularioSolicitud = z.strictObject({
 export const cuerpoSolicitud = z.strictObject({
   apartado: z.enum(['1', '2', '3']),
   sustanciaId: z.uuid(),
-  // Si falta se toma la fracción de la sustancia.
+  // Se acepta por compatibilidad con el frontend, pero se ignora: la fracción es la de la sustancia.
   fraccion: texto(40).nullish(),
   cantidad: numero,
   fechaOrden: texto(40),

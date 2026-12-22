@@ -166,15 +166,15 @@ describe('POST /importaciones: permisos y forma', () => {
     expect(await filasDe(e.emp.empresaId)).toHaveLength(0);
   });
 
-  it('una fracción mal escrita da 400; sin fracción se toma la de la sustancia', async () => {
+  it('la fracción la decide el servidor con la de la sustancia del catálogo: la del cliente no se guarda', async () => {
     const e = await preparar('2');
-    const mala = await env.post('/importaciones', cuerpo2(e.sus.id, { fraccion: '2903' }), e.token);
-    expect(mala.statusCode).toBe(400);
-    expect(mala.json()).toEqual({ error: 'La fracción arancelaria debe tener el formato 0000.00.00.00.' });
-    const ok = await env.post('/importaciones', cuerpo2(e.sus.id), e.token);
-    expect(ok.json<{ fraccion: string }>().fraccion).toBe('2903.39.10.00');
-    const propia = await env.post('/importaciones', cuerpo2(e.sus.id, { fraccion: '2903.39.20.00' }), e.token);
-    expect(propia.json<{ fraccion: string }>().fraccion).toBe('2903.39.20.00');
+    for (const fraccion of [undefined, null, '', '9999.99.99.99', '2903.39.20.00', '2903']) {
+      const r = await env.post('/importaciones', cuerpo2(e.sus.id, fraccion === undefined ? {} : { fraccion }), e.token);
+      expect(r.statusCode, String(fraccion)).toBe(201);
+      expect(r.json<{ fraccion: string }>().fraccion).toBe('2903.39.10.00');
+    }
+    const guardadas = await env.consulta<{ fraccion: string }>(sql`select distinct fraccion from utoh.importaciones where empresa_id = ${e.emp.empresaId}::uuid`);
+    expect(guardadas).toEqual([{ fraccion: '2903.39.10.00' }]);
   });
 });
 
