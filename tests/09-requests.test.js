@@ -109,3 +109,17 @@ test('inbox filter is reset on login and demo switch', async () => {
     assert.strictEqual(ctx.appState.inboxFilter, undefined);
     assert.strictEqual(ctx.listInboxItems(ctx.appState.users.find(u => u.username === 'admin.cuota'), { module: '3' }).length, 0);
 });
+
+test('resolutionBlock muestra la firma corta aunque la resolución no traiga la firma completa (modo API)', () => {
+    const ctx = loadApp(DEFAULT_FILES, { now: NOW });
+    const api = ctx.resolutionBlock({ decision: 'aprobada', reason: 'Cumple', by: 'jefe', at: '2026-12-01T12:00:00.000Z', short: 'FD-AB12-CD34-EF56-7890', migrated: false });
+    assert.match(api, /Firma FD-AB12-CD34-EF56-7890/);
+    assert.doesNotMatch(api, /sin firma/);
+    const demo = ctx.resolutionBlock({ decision: 'rechazada', reason: 'x', by: 'jefe', at: '2026-12-01T12:00:00.000Z', signature: 'abc', short: 'FD-0000-1111-2222-3333' });
+    assert.match(demo, /Firma FD-0000-1111-2222-3333/);
+    const migrada = ctx.resolutionBlock({ decision: 'aprobada', reason: 'x', by: 'sistema', at: '2026-01-01T00:00:00.000Z', short: 'FD-X', migrated: true });
+    assert.match(migrada, /Registro migrado de la versión anterior \(sin firma\)/);
+    const sinFirma = ctx.resolutionBlock({ decision: 'aprobada', reason: 'x', by: 'sistema', at: '2026-01-01T00:00:00.000Z' });
+    assert.match(sinFirma, /sin firma/);
+    assert.doesNotMatch(sinFirma, /Firma undefined/);
+});

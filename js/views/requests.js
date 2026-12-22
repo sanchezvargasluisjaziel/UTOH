@@ -222,7 +222,7 @@ function resolutionBlock(res) {
         <div class="font-bold ${ok ? 'text-emerald-800' : 'text-red-800'} mb-1">Resolución: ${ok ? 'Aprobada' : 'Rechazada'}</div>
         <div class="text-xs text-gray-700">Motivo: ${escapeHtml(res.reason)}</div>
         <div class="text-xs text-gray-700">Por ${escapeHtml(res.by)} · ${escapeHtml(reqDate(res.at))}</div>
-        ${res.migrated || !res.signature
+        ${res.migrated || !(res.signature || res.short)
             ? '<div class="text-xs text-gray-700">Registro migrado de la versión anterior (sin firma)</div>'
             : `<div class="text-xs font-mono text-gray-700">Firma ${escapeHtml(res.short)}</div>`}</div>`;
 }
