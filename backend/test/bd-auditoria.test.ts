@@ -3,7 +3,7 @@ import { sql, type Transaction } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { conContexto, type Contexto } from '../src/db/contexto.js';
 import type { BD } from '../src/db/tipos.js';
-import { enTx, falla } from './ayuda-bd.js';
+import { enTx, falla, importacion, sustancia } from './ayuda-bd.js';
 import { cerrarTodas, dbComo, type RolPrueba } from './ayuda.js';
 
 afterAll(cerrarTodas);
@@ -149,6 +149,44 @@ describe('folios: solo el que acaba de emitir siguiente_numero', () => {
       const { rows } = await sql<{ n: string }>`select utoh.siguiente_numero('SOL-IMP-2098-M3')::text as n`.execute(trx);
       expect(rows[0]?.n).toBe('999999');
       await falla(trx, '23514', sql`select utoh.siguiente_numero('SOL-IMP-2098-M3')`, undefined, 'Se agotaron los folios');
+    });
+  });
+});
+
+describe('TCO₂eq, PCG y límites finitos', () => {
+  it('una aprobación con tco2 NaN, Infinity o negativo se rechaza', async () => {
+    await enTx(async (trx) => {
+      const emp = F.empresa;
+      const s = await sustancia(trx, '1', `Aud-PCG-${SUF}-${randomInt(0, 1e6)}`, 1430);
+      for (const tco2 of ['NaN', 'Infinity', '-1']) {
+        const id = await importacion(trx, { empresaId: emp, sustanciaId: s, cantidad: 1 });
+        await falla(trx, '23514', sql`update utoh.importaciones set estado = 'aprobada', resuelta_en = now(),
+          folio_utoh = ${`UTOH-A-${randomInt(0, 1e9)}`}, codigo_autorizacion = ${`COD-A-${randomInt(0, 1e9)}`},
+          pcg_aplicado = 1430, tco2 = ${tco2}::numeric where id = ${id}::uuid`);
+      }
+    });
+  });
+
+  it('tco2 debe ser cantidad × PCG aplicado, salvo en filas importadas', async () => {
+    await enTx(async (trx) => {
+      const s = await sustancia(trx, '1', `Aud-Coh-${SUF}-${randomInt(0, 1e6)}`, 1430);
+      const id = await importacion(trx, { empresaId: F.empresa, sustanciaId: s, cantidad: 2 });
+      const aprobar = (tco2: string) => sql`update utoh.importaciones set estado = 'aprobada', resuelta_en = now(),
+        folio_utoh = ${`UTOH-C-${randomInt(0, 1e9)}`}, codigo_autorizacion = ${`COD-C-${randomInt(0, 1e9)}`},
+        pcg_aplicado = 1430, tco2 = ${tco2}::numeric where id = ${id}::uuid`;
+      await falla(trx, '23514', aprobar('1'), 'importaciones_tco2_coherente');
+      await aprobar('2860').execute(trx);
+    });
+  });
+
+  it('PCG de sustancia y límite TCO₂eq de cuota no aceptan NaN ni Infinity', async () => {
+    await enTx(async (trx) => {
+      await falla(trx, '23514', sql`insert into utoh.sustancias (apartado, nombre, fraccion, pcg) values ('1', ${`Aud-Inf-${SUF}`}, '2903.39.10.00', 'Infinity')`);
+      await falla(trx, '23514', sql`insert into utoh.sustancias (apartado, nombre, fraccion, pcg) values ('1', ${`Aud-NaN-${SUF}`}, '2903.39.10.00', 'NaN')`);
+      const s = await sustancia(trx, '1', `Aud-Cuota-${SUF}`, 1430);
+      await sql`insert into utoh.anios_fiscales (anio) values (2097) on conflict do nothing`.execute(trx);
+      await falla(trx, '23514', sql`insert into utoh.cuotas (empresa_id, sustancia_id, anio, limite_tm, limite_tco2)
+        values (${F.empresa}::uuid, ${s}::uuid, 2097, 1, 'NaN')`, 'cuotas_limite_tco2_finito');
     });
   });
 });
