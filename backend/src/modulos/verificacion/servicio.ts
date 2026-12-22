@@ -2,8 +2,8 @@ import type { Redis } from 'ioredis';
 import { sql, type Kysely } from 'kysely';
 import type { BD } from '../../db/tipos.js';
 import { contenidoFirmado } from '../../firma/contrato.js';
-import { ErrorNegocio } from '../../http/errores.js';
-import { SCRIPT_CONTAR } from '../registro/servicio.js';
+import { contar } from '../../http/contador.js';
+import { demasiadas, ErrorNegocio } from '../../http/errores.js';
 import type { RespuestaVerificacion } from './esquemas.js';
 
 export const MENSAJE_NO_ENCONTRADO = 'No se encontró el comprobante.';
@@ -13,8 +13,8 @@ const VENTANA_VERIFICACION_S = 60;
 
 /** Cuenta una consulta de esa IP (su HMAC); 429 desde la 31 en un minuto. Cuenta también las que no encuentran nada. */
 export async function contarVerificacionPorIp(redis: Redis, ipHmac: string): Promise<void> {
-  const n = Number(await redis.eval(SCRIPT_CONTAR, 1, `utoh:verificar_ip:${ipHmac}`, VENTANA_VERIFICACION_S));
-  if (n > MAX_VERIFICACIONES_POR_IP) throw new ErrorNegocio(MENSAJE_LIMITE_VERIFICACION, 429);
+  const { n, restanteS } = await contar(redis, `utoh:verificar_ip:${ipHmac}`, VENTANA_VERIFICACION_S);
+  if (n > MAX_VERIFICACIONES_POR_IP) throw demasiadas(MENSAJE_LIMITE_VERIFICACION, restanteS);
 }
 
 interface FilaVerificacion {

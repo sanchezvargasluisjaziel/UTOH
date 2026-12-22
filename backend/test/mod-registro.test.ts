@@ -352,6 +352,9 @@ describe('POST /registro: alta', () => {
     const sexto = await post('/registro', d, undefined, mia);
     expect(sexto.statusCode).toBe(429);
     expect(sexto.json()).toEqual({ error: 'Demasiados registros desde esta conexión. Intenta más tarde.' });
+    const espera = Number(sexto.headers['retry-after']);
+    expect(espera).toBeGreaterThan(3500);
+    expect(espera).toBeLessThanOrEqual(3600);
     expect(await consulta(sql`select 1 from utoh.empresas where correo = ${d.correo}`)).toHaveLength(0);
     // Otra IP no se ve afectada.
     expect((await post('/registro', datos())).statusCode).toBe(201);

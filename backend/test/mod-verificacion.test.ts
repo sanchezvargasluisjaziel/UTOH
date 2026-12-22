@@ -164,6 +164,11 @@ describe('encabezados y proxy', () => {
     const limite = await verificar('FD-0000-0000-0000-0000', ip);
     expect(limite.statusCode).toBe(429);
     expect(limite.headers['cache-control']).toBe('no-store');
+    // Retry-After: lo que le falta a la ventana de un minuto; CORS deja que el frontend lo lea.
+    const espera = Number(limite.headers['retry-after']);
+    expect(espera).toBeGreaterThan(0);
+    expect(espera).toBeLessThanOrEqual(60);
+    expect(String(limite.headers['access-control-expose-headers']).toLowerCase()).toContain('retry-after');
   });
 
   const conXff = (app: typeof env.app, xff: string) => app.inject({

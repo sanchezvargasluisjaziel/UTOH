@@ -21,7 +21,7 @@ import { registrarRutasImportaciones } from '../modulos/importaciones/rutas.js';
 import { registrarRutasRegistro } from '../modulos/registro/rutas.js';
 import { registrarRutasVerificacion } from '../modulos/verificacion/rutas.js';
 import { registrarFrontend } from './frontend.js';
-import { ErrorNegocio, mapearErrorPg, MENSAJE_DATOS_INVALIDOS, MENSAJE_INTERNO } from './errores.js';
+import { ErrorNegocio, mapearErrorPg, MENSAJE_DATOS_INVALIDOS, MENSAJE_INTERNO, REINTENTAR_POR_OMISION_S } from './errores.js';
 import { construirOpenApi } from './openapi.js';
 import { crearRevisionOrigen } from './origen.js';
 import { obtenerRutas, ruta } from './ruta.js';
@@ -108,6 +108,8 @@ export async function crearServidor(deps: DepsServidor): Promise<FastifyInstance
   app.setErrorHandler((errorOriginal, req, reply) => {
     const error = mapearErrorPg(errorOriginal);
     if (error instanceof ErrorNegocio) {
+      // Todo 429 dice cuándo reintentar.
+      if (error.estado === 429) reply.header('retry-after', String(error.reintentarEnS ?? REINTENTAR_POR_OMISION_S));
       return reply.status(error.estado).send(error.codigo === undefined ? { error: error.message } : { error: error.message, codigo: error.codigo });
     }
     const estado = (error as { statusCode?: unknown }).statusCode;
@@ -134,6 +136,8 @@ export async function crearServidor(deps: DepsServidor): Promise<FastifyInstance
     origin: deps.config.origenesPermitidos,
     credentials: true,
     methods: ['GET', 'POST', 'PATCH'],
+    // El frontend puede leer cuánto esperar tras un 429.
+    exposedHeaders: ['Retry-After'],
   });
   await app.register(cookie);
   app.addHook('onRequest', crearRevisionOrigen(deps.config.origenesPermitidos));

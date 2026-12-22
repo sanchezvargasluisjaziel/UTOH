@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { leerSesion, type Sesion } from '../../auth/sesiones.js';
 import type { BD } from '../../db/tipos.js';
 import { NOMBRE_COOKIE_SESION } from '../../http/cookie.js';
-import { ErrorNegocio } from '../../http/errores.js';
+import { demasiadas, ErrorNegocio } from '../../http/errores.js';
 import { MENSAJE_SESION_INCOMPLETA, MENSAJE_SIN_PERMISO, MENSAJE_SIN_SESION, ruta, type ApartadoRuta } from '../../http/ruta.js';
 import { can } from '../../politicas/can.js';
 import {
@@ -43,6 +43,7 @@ import {
 
 const MAX_SUBIDAS_POR_EMPRESA = 4;
 const MAX_SUBIDAS = 12;
+const ESPERA_SUBIDA_S = 5;
 const MENSAJE_MUCHAS_SUBIDAS = 'Hay demasiados documentos subiéndose a la vez. Intenta de nuevo en un momento.';
 
 export function registrarRutasImportaciones(app: FastifyInstance): void {
@@ -204,7 +205,8 @@ function registrarSubida(app: FastifyInstance): void {
     if (sesion.rol !== 'empresa') throw new ErrorNegocio(MENSAJE_SIN_PERMISO, 403);
     const quien = sesion.empresaId ?? sesion.usuarioId;
     const suyas = enCurso.get(quien) ?? 0;
-    if (suyas >= MAX_SUBIDAS_POR_EMPRESA || total >= MAX_SUBIDAS) throw new ErrorNegocio(MENSAJE_MUCHAS_SUBIDAS, 429);
+    // Las plazas se liberan al terminar otra subida: se sugiere reintentar pronto.
+    if (suyas >= MAX_SUBIDAS_POR_EMPRESA || total >= MAX_SUBIDAS) throw demasiadas(MENSAJE_MUCHAS_SUBIDAS, ESPERA_SUBIDA_S);
     enCurso.set(quien, suyas + 1);
     total += 1;
     // 'close' llega siempre una vez, también si el cliente corta la conexión.

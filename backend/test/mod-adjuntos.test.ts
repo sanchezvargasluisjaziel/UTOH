@@ -223,6 +223,7 @@ describe('tope de 10 documentos', () => {
     const e = await pendiente();
     const r = await conImportacionRetenida(e.id, () => Promise.all([1, 2, 3, 4, 5, 6].map(() => env.subir(e.id, {}, e.token))));
     expect(r.map((x) => x.statusCode).sort()).toEqual([201, 201, 201, 201, 429, 429]);
+    for (const x of r.filter((y) => y.statusCode === 429)) expect(x.headers['retry-after']).toBe('5');
     await subir(e);
     expect(await cuantos(e.id)).toBe(5);
   });
