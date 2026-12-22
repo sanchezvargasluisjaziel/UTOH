@@ -290,7 +290,7 @@ window.verifyTrackingFolio = function() {
                 <div class="font-bold text-emerald-900">✓ FOLIO OFICIAL VÁLIDO (${escapeHtml(found.trackingNumber)})</div>
                 <div><b>Empresa:</b> ${escapeHtml(found.company)}</div>
                 <div><b>Sustancia/Equipo:</b> ${escapeHtml(found.type)} (${escapeHtml(found.tariff)})</div>
-                <div><b>Cantidad:</b> ${found.module === '3' ? fmtNum(found.qty, 0) : fmtTM(found.qty)} ${found.module === '3' ? 'Unidades' : 'Ton'} | <b>AF:</b> ${found.fiscalYear}</div>
+                <div><b>Cantidad:</b> ${found.module === '3' ? fmtNum(found.qty, 0) : fmtTM(found.qty)} ${found.module === '3' ? 'Unidades' : 'Ton'} | <b>AF:</b> ${escapeHtml(found.fiscalYear)}</div>
                 <button data-accion="abrirComprobanteDesdeVerificacion" data-id="${escapeHtml(found.id)}" class="mt-2 w-full py-1.5 bg-emerald-600 text-white rounded font-bold">Abrir Comprobante Completo</button>
             </div>
         `;

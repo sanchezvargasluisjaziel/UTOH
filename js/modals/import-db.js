@@ -78,6 +78,17 @@ window.isV2BackupPayload = function(data) {
         ['users', 'registrationRequests', 'counters', 'signatureChain'].some(k => data[k] !== undefined);
 };
 
+// Años fiscales de un respaldo: cada uno con "year" entero entre 2000 y 2100 (los mismos límites de validateYear).
+// Devuelve mensaje o null.
+window.validateBackupFiscalYears = function(list) {
+    for (const [i, y] of list.entries()) {
+        if (!y || typeof y !== 'object' || !Number.isInteger(y.year) || y.year < 2000 || y.year > 2100) {
+            return `fiscalYears[${i}]: "year" debe ser un año de 4 dígitos entre 2000 y 2100.`;
+        }
+    }
+    return null;
+};
+
 // Valida un respaldo v2: arreglos y objetos como en PERSISTED_KEYS y los mismos límites. Devuelve mensaje o null.
 window.validateV2Backup = function(data) {
     for (const k of window.PERSISTED_KEYS) {
@@ -90,7 +101,7 @@ window.validateV2Backup = function(data) {
             if (data[k].some(x => !x || typeof x !== 'object' || Array.isArray(x))) return `"${k}" contiene un registro que no es un objeto.`;
         }
     }
-    return null;
+    return window.validateBackupFiscalYears(data.fiscalYears);
 };
 
 // Usuarios del respaldo: id, usuario y rol válidos; al menos un ing y un jefe activos.
@@ -140,6 +151,11 @@ window.buildStateFromBackup = function(data) {
     }
     const error = window.validateDatabasePayload(data);
     if (error) return { error };
+    if (data.fiscalYears !== undefined) {
+        if (!Array.isArray(data.fiscalYears)) return { error: '"fiscalYears" debe ser una lista.' };
+        const errorAnios = window.validateBackupFiscalYears(data.fiscalYears);
+        if (errorAnios) return { error: errorAnios };
+    }
     const cur = window.appState;
     const copy = v => JSON.parse(JSON.stringify(v));
     const v1 = {
