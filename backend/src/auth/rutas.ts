@@ -4,6 +4,7 @@ import type { BD } from '../db/tipos.js';
 import { conContexto } from '../db/contexto.js';
 import { borrarCookieSesion, fijarCookieSesion } from '../http/cookie.js';
 import { demasiadas, ErrorNegocio } from '../http/errores.js';
+import { registrarEventoSeguridad } from '../http/eventos.js';
 import { hmacIp, ipParaLimite } from '../http/ip.js';
 import { contextoDeSesion, MENSAJE_SIN_SESION, ruta } from '../http/ruta.js';
 import { exigirCodigoTotp, MENSAJE_BLOQUEO, VENTANA_CONFIRMACION_MS } from './confirmacion.js';
@@ -52,6 +53,8 @@ export const normalizarUsuario = (usuario: string): string => usuario.normalize(
  * conexión que reparte fallos entre muchas cuentas se bloquea a los 20, y una cuenta que acumula
  * 100 fallos en una hora (desde muchas conexiones) se bloquea para todos de 15 min a 1 h.
  */
+const ALCANCE_BLOQUEO = new Map([['cuenta_ip', 'cuenta_y_conexion'], ['ip', 'conexion'], ['cuenta', 'cuenta']]);
+
 function reglasEntrada(cuenta: string, ipLimite: string): Regla[] {
   return [
     { clave: `cuenta_ip:${cuenta}:${ipLimite}` },
@@ -233,6 +236,13 @@ export function registrarRutasAuth(app: FastifyInstance): void {
           },
           'Intento de entrada fallido',
         );
+        if (!resultado.ok && resultado.bloqueos.length > 0) {
+          // Solo se nombra la cuenta si existe (lo tecleado puede ser una contraseña).
+          await registrarEventoSeguridad({ db, redis, log: req.log }, 'bloqueo_entrada', {
+            alcance: resultado.bloqueos.map((c) => ALCANCE_BLOQUEO.get(c.split(':')[0] ?? '') ?? 'otro'),
+            ...(fila ? { usuario: normalizado } : {}),
+          }, req.id, ipHmac);
+        }
         throw new ErrorNegocio(MENSAJE_LOGIN, 401);
       }
 

@@ -612,6 +612,72 @@ describe('otras reglas de /auth', () => {
   });
 });
 
+describe('eventos de seguridad en la bitácora', () => {
+  const hmacDe = (texto: string): string => createHmac('sha256', config.hmacIpSecreto).update(texto).digest('hex');
+  async function eventos(ipHmac: string) {
+    const { rows } = await sql<{ tipo: string; accion: string; usuario_id: string | null; detalle: Record<string, unknown> | null; id_peticion: string }>`
+      select tipo, accion, usuario_id, detalle, id_peticion from utoh.bitacora where tipo = 'seguridad' and ip_hmac = ${ipHmac} order by n`.execute(dueno);
+    return rows;
+  }
+
+  beforeAll(async () => {
+    // El tope por hora es global: lo que dejaron corridas anteriores no debe llenarlo.
+    await redis.del('utoh:eventos_seguridad');
+  });
+
+  it('el fallo que bloquea la entrada deja un evento con su id de petición; los siguientes no', async () => {
+    const u = await crearUsuario();
+    const origen = ip();
+    const r = [];
+    for (let i = 0; i < 5; i++) r.push(await entrar(u.usuario, `mala-${i}-mala`, origen));
+    expect((await entrar(u.usuario, PASS, origen)).statusCode).toBe(429);
+    const filas = await eventos(hmacDe(origen));
+    expect(filas).toEqual([{
+      tipo: 'seguridad', accion: 'Se bloqueó temporalmente la entrada por intentos fallidos', usuario_id: null,
+      detalle: { alcance: ['cuenta_y_conexion'], usuario: u.usuario }, id_peticion: r[4]!.headers['x-request-id'],
+    }]);
+  });
+
+  it('el bloqueo de una cuenta que no existe no guarda lo tecleado', async () => {
+    const origen = ip();
+    const nombre = `nadie-${randomUUID()}`;
+    for (let i = 0; i < 5; i++) await entrar(nombre, 'x'.repeat(12), origen);
+    const [fila] = await eventos(hmacDe(origen));
+    expect(fila?.detalle).toEqual({ alcance: ['cuenta_y_conexion'] });
+    expect(JSON.stringify(fila)).not.toContain(nombre);
+  });
+
+  it('20 respuestas 401/403 de una conexión en 10 minutos dejan un solo evento', async () => {
+    const origen = ip();
+    const sinSesion = () => app.inject({ method: 'GET', url: '/api/v1/importaciones', headers: { origin: ORIGEN }, remoteAddress: origen });
+    const r = [];
+    for (let i = 0; i < 25; i++) r.push(await sinSesion());
+    expect(r.every((x) => x.statusCode === 401)).toBe(true);
+    // El conteo corre en onResponse, después de enviar la respuesta: se espera a que termine.
+    await vi.waitFor(async () => expect(await eventos(hmacDe(origen))).toHaveLength(1), { timeout: 3000 });
+    await vi.waitFor(async () => expect(Number(await redis.get(`utoh:rechazos_ip:${hmacDe(origen)}`))).toBe(25));
+    const filas = await eventos(hmacDe(origen));
+    expect(filas).toHaveLength(1);
+    expect(filas[0]).toMatchObject({
+      accion: 'Se rechazaron accesos repetidos sin sesión o sin permiso', usuario_id: null, id_peticion: r[19]!.headers['x-request-id'],
+      detalle: { rechazos: 20, ventanaS: 600, ultimo: { metodo: 'GET', ruta: '/api/v1/importaciones', estado: 401 } },
+    });
+  });
+
+  it('GET /auth/yo sin sesión y los 401 de la entrada no cuentan como rechazos', async () => {
+    const origen = ip();
+    for (let i = 0; i < 25; i++) {
+      expect((await app.inject({ method: 'GET', url: '/api/v1/auth/yo', headers: { origin: ORIGEN }, remoteAddress: origen })).statusCode).toBe(401);
+    }
+    for (let i = 0; i < 25; i++) expect((await entrar(`nadie-${randomUUID()}`, 'x'.repeat(12), origen)).statusCode).toBe(i < 20 ? 401 : 429);
+    // Una petición que sí cuenta, al final, marca cuándo terminaron los conteos anteriores.
+    await app.inject({ method: 'GET', url: '/api/v1/importaciones', headers: { origin: ORIGEN }, remoteAddress: origen });
+    await vi.waitFor(async () => expect(await redis.get(`utoh:rechazos_ip:${hmacDe(origen)}`)).toBe('1'));
+    expect(await redis.exists(`utoh:rechazos_ip:${hmacDe(origen)}`)).toBe(1);
+    expect((await eventos(hmacDe(origen))).map((e) => e.accion)).not.toContain('Se rechazaron accesos repetidos sin sesión o sin permiso');
+  });
+});
+
 describe('redacción del registro', () => {
   it('pino redacta contraseña, código TOTP y cookie aunque se registren', async () => {
     log = '';

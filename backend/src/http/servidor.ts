@@ -21,6 +21,7 @@ import { registrarRutasImportaciones } from '../modulos/importaciones/rutas.js';
 import { registrarRutasRegistro } from '../modulos/registro/rutas.js';
 import { registrarRutasVerificacion } from '../modulos/verificacion/rutas.js';
 import { registrarFrontend } from './frontend.js';
+import { vigilarRechazos } from './eventos.js';
 import { ErrorNegocio, mapearErrorPg, MENSAJE_DATOS_INVALIDOS, MENSAJE_INTERNO, REINTENTAR_POR_OMISION_S } from './errores.js';
 import { construirOpenApi } from './openapi.js';
 import { crearRevisionOrigen } from './origen.js';
@@ -141,6 +142,7 @@ export async function crearServidor(deps: DepsServidor): Promise<FastifyInstance
   });
   await app.register(cookie);
   app.addHook('onRequest', crearRevisionOrigen(deps.config.origenesPermitidos));
+  vigilarRechazos(app);
 
   ruta(app, {
     metodo: 'GET',

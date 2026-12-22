@@ -236,3 +236,19 @@ describe('permisos sobrantes', () => {
     });
   });
 });
+
+describe('eventos de seguridad', () => {
+  it('registrar_evento_seguridad agrega una fila de seguridad sin usuario y solo acepta eventos conocidos', async () => {
+    await como({ rol: 'empresa', usuarioId: null, empresaId: null, apartado: null }, async (trx) => {
+      await sql`select utoh.registrar_evento_seguridad('bloqueo_entrada', '{"alcance":"cuenta"}'::jsonb, 'peticion-1', 'ip')`.execute(trx);
+      await falla(trx, '22023', sql`select utoh.registrar_evento_seguridad('otro', null, null, null)`);
+      await falla(trx, '22023', sql`select utoh.registrar_evento_seguridad('bloqueo_entrada', '[1]'::jsonb, null, null)`);
+    });
+    await enTx(async (trx) => {
+      await sql`select utoh.registrar_evento_seguridad('accesos_rechazados', null, 'p', 'ip')`.execute(trx);
+      const { rows } = await sql<{ tipo: string; usuario_id: string | null; usuario_etiqueta: string }>`select tipo, usuario_id, usuario_etiqueta
+        from utoh.bitacora order by n desc limit 1`.execute(trx);
+      expect(rows[0]).toEqual({ tipo: 'seguridad', usuario_id: null, usuario_etiqueta: 'Sistema' });
+    });
+  });
+});
