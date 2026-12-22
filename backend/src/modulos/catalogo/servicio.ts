@@ -72,6 +72,8 @@ interface DatosSustancia {
   refrigerante: string;
 }
 
+const MAX_PCG = 100_000;
+
 /** Los mensajes de validateSubstanceData, en su orden. excluirId deja fuera a la propia fila. */
 async function validarSustancia(trx: Transaction<BD>, d: DatosSustancia, excluirId: string | null): Promise<void> {
   if (d.nombre.length < 2) throw invalido('El nombre es obligatorio (mínimo 2 caracteres).');
@@ -84,6 +86,10 @@ async function validarSustancia(trx: Transaction<BD>, d: DatosSustancia, excluir
   if (d.apartado !== '3' && d.pcg !== null && (typeof d.pcg !== 'number' || !Number.isFinite(d.pcg) || d.pcg <= 0)) {
     throw invalido('El factor TCO₂eq debe ser un número mayor a cero.');
   }
+  // Los PCG reales no pasan de unos 25 000; el tope evita que cantidad × PCG desborde float8 en los saldos.
+  if (d.apartado !== '3' && typeof d.pcg === 'number' && d.pcg > MAX_PCG) {
+    throw invalido(`El factor TCO₂eq no puede ser mayor a ${MAX_PCG.toLocaleString('en-US')}.`);
+  }
   if (d.refrigerante.length > 100) throw invalido('El refrigerante no puede exceder 100 caracteres.');
 }
 
@@ -91,7 +97,17 @@ const aNumeroONulo = (v: number | string | null | undefined): number | string | 
 
 // ─── Alta (handleAddSubstance, views/substances.js:92-115) ──────────────────────────────────
 
-export async function crearSustancia(trx: Transaction<BD>, actor: ActorBitacora, c: CuerpoSustancia, idPeticion: string): Promise<RespuestaSustancia> {
+/**
+ * confirmaPcg: quien captura puede confirmar el PCG (el jefe, decisión 2.9). Si no, el valor que
+ * captura queda por confirmar hasta que el jefe use "Confirmar PCG" con su código.
+ */
+export async function crearSustancia(
+  trx: Transaction<BD>,
+  actor: ActorBitacora,
+  c: CuerpoSustancia,
+  confirmaPcg: boolean,
+  idPeticion: string,
+): Promise<RespuestaSustancia> {
   const datos: DatosSustancia = {
     nombre: c.nombre.trim(),
     fraccion: c.fraccion.trim(),
@@ -103,7 +119,7 @@ export async function crearSustancia(trx: Transaction<BD>, actor: ActorBitacora,
   // El equipo (apartado 3) no lleva factor, como en el frontend.
   const pcg = datos.apartado === '3' ? null : (datos.pcg as number | null);
   const { rows } = await sql<{ id: string }>`insert into utoh.sustancias (apartado, fraccion, nombre, pcg, pcg_confirmado, refrigerante)
-    values (${datos.apartado}, ${datos.fraccion}, ${datos.nombre}, ${pcg}, ${pcg !== null}, ${datos.refrigerante === '' ? null : datos.refrigerante})
+    values (${datos.apartado}, ${datos.fraccion}, ${datos.nombre}, ${pcg}, ${confirmaPcg && pcg !== null}, ${datos.refrigerante === '' ? null : datos.refrigerante})
     returning id`.execute(trx);
   const id = (rows[0] as { id: string }).id;
   await bitacora(trx, actor, 'edicion', null, datos.apartado,
@@ -132,6 +148,7 @@ export async function cambiarSustancia(
   id: string,
   c: CuerpoCambioSustancia,
   puedeEditar: (apartado: Apartado) => boolean,
+  confirmaPcg: boolean,
   idPeticion: string,
 ): Promise<RespuestaSustancia> {
   const { rows: filas } = await sql<FilaBloqueada>`select apartado, nombre, fraccion, pcg::float8 as pcg, refrigerante from utoh.sustancias
@@ -162,13 +179,16 @@ export async function cambiarSustancia(
     }
   }
   const pcg = datos.apartado === '3' ? null : (datos.pcg as number | null);
-  // Capturar a mano un factor distinto confirma el PCG y quita la marca de pendiente.
+  // Si el jefe captura a mano un factor distinto, lo confirma y quita la marca de pendiente (2.9).
+  // Si lo cambia otro, el valor nuevo queda por confirmar: nadie más que el jefe lo confirma, ni
+  // editándolo dos veces hasta volver al valor de antes.
   const cambioPcg = pcg !== actual.pcg;
-  const confirma = cambioPcg && pcg !== null;
+  const confirmado = !cambioPcg ? sql`pcg_confirmado` : confirmaPcg && pcg !== null;
+  const nota = cambioPcg && confirmaPcg && pcg !== null ? null : sql`pcg_nota`;
   const refrigerante = datos.refrigerante === '' ? null : datos.refrigerante;
   await sql`update utoh.sustancias set apartado = ${datos.apartado}, fraccion = ${datos.fraccion}, nombre = ${datos.nombre},
     pcg = ${pcg}, refrigerante = ${refrigerante},
-    pcg_confirmado = ${confirma ? true : sql`pcg_confirmado`}, pcg_nota = ${confirma ? null : sql`pcg_nota`}
+    pcg_confirmado = ${confirmado}, pcg_nota = ${nota}
     where id = ${id}::uuid`.execute(trx);
   await bitacora(trx, actor, 'edicion', null, datos.apartado,
     `Editó sustancia/equipo ${datos.nombre} (${datos.fraccion}) en "${etiquetaApartado(datos.apartado)}"`,

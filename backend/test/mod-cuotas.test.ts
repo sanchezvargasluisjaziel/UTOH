@@ -84,6 +84,9 @@ describe('POST /cuotas: mensajes de validateQuotaData', () => {
     ['cuota con tres decimales', () => base({ limiteTm: 1.234 }), 'La cuota admite máximo 2 decimales.'],
     ['cuota en TCO2 negativa', () => base({ limiteTco2: -1 }), 'La cuota en TCO₂eq debe ser un número mayor o igual a cero.'],
     ['cuota en TCO2 con texto', () => base({ limiteTco2: 'x' }), 'La cuota en TCO₂eq debe ser un número mayor o igual a cero.'],
+    // La columna es numeric(14,2): por encima del tope la base desbordaría (antes, un 500).
+    ['cuota en TCO2 por encima del máximo', () => base({ limiteTco2: 1e13 }), 'La cuota en TCO₂eq no puede exceder 9,999,999,999.99.'],
+    ['cuota en TCO2 apenas por encima del máximo', () => base({ limiteTco2: 10_000_000_000 }), 'La cuota en TCO₂eq no puede exceder 9,999,999,999.99.'],
   ];
   it.each(casos)('%s', async (_n, armar, mensaje) => {
     const r = await env.post('/cuotas', armar(), admin1);

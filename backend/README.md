@@ -81,7 +81,7 @@ Todas bajo `/api/v1`. "Cap." es lo que revisa la ruta antes de entrar al servici
 | `GET /cuotas`, `GET /asignaciones`, `GET /sustancias`, `GET /anios`, `GET /empresas` | sesión (la seguridad por fila filtra) | |
 | `POST /cuotas`, `PATCH /cuotas/:id`, `POST /asignaciones` | `editQuotas` | |
 | `POST /sustancias`, `PATCH /sustancias/:id` | `editCatalog` | |
-| `POST /sustancias/:id/confirmar-pcg` (confirma el PCG que ya tiene, sin cambiarlo) | `decide` (jefe) | sí |
+| `POST /sustancias/:id/confirmar-pcg` (confirma el PCG que ya tiene, sin cambiarlo; un PCG que captura otro que no sea el jefe queda por confirmar) | `decide` (jefe) | sí |
 | `POST /anios` | `editYears` | |
 | `PATCH /empresas/:id` | `editCompanies` | |
 | `POST /bajas`, `POST /reactivaciones` | sesión; el servicio revisa según el tipo | solo para empresas |
