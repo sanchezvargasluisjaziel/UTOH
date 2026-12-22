@@ -353,6 +353,18 @@ describe('POST /herramientas/cadenas/verificar', () => {
     expect((await env.post('/herramientas/cadenas/verificar', {})).statusCode).toBe(401);
   });
 
+  it('la verificación corre con un tiempo límite de 2 min solo en su transacción; lo demás sigue con 10 s', async () => {
+    const app = dbComo('app');
+    const ctxIng = { rol: 'ing', usuarioId: (await env.crearUsuario('ing')).id, empresaId: null, apartado: null } as const;
+    const dentro = await conContexto(app, ctxIng, async (trx) => {
+      await verificarCadenas(trx);
+      return (await sql<{ statement_timeout: string }>`show statement_timeout`.execute(trx)).rows[0]?.statement_timeout;
+    });
+    expect(dentro).toBe('2min');
+    const despues = await conContexto(app, ctxIng, async (trx) => (await sql<{ statement_timeout: string }>`show statement_timeout`.execute(trx)).rows[0]?.statement_timeout);
+    expect(despues).toBe('10s');
+  });
+
   it('informa la posición de una fila de bitácora alterada (la alteración se revierte con la transacción)', async () => {
     const revertir = new Error('revertir');
     const superDb = dbComo('super');

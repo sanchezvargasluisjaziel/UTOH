@@ -24,8 +24,13 @@ export interface InformeCadenas {
   tablas: { tabla: (typeof TABLAS)[number]; problemas: { n: number | null; id: string | null; problema: 'cabeza' | 'hash_anterior' | 'contenido' }[] }[];
 }
 
-/** Verifica las tres cadenas con la función de la base (verificar_cadena exige jefe, ing o sistema). */
+/**
+ * Verifica las tres cadenas con la función de la base (verificar_cadena exige jefe, ing o sistema).
+ * Recorre todas las filas, así que con los años puede pasar de los 10 s del pool: solo en esta
+ * transacción el límite sube a 2 min.
+ */
 export async function verificarCadenas(trx: Transaction<BD>): Promise<InformeCadenas> {
+  await sql`set local statement_timeout = '120s'`.execute(trx);
   const tablas: InformeCadenas['tablas'] = [];
   for (const tabla of TABLAS) {
     const { rows } = await sql<{ n: string | null; id: string | null; problema: 'cabeza' | 'hash_anterior' | 'contenido' }>`
