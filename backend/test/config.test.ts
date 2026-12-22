@@ -45,11 +45,17 @@ describe('cargarConfigApi', () => {
     expect(faltantesDe({})).toHaveLength(7);
   });
 
-  it('CONFIANZA_PROXY es opcional, apagado por omisión y solo acepta si o no', () => {
+  it('CONFIANZA_PROXY es opcional y apagado por omisión; confía en direcciones de proxy, nunca en todas', () => {
     expect(cargarConfigApi(desarrollo).confiarProxy).toBe(false);
     expect(cargarConfigApi({ ...desarrollo, CONFIANZA_PROXY: 'no' }).confiarProxy).toBe(false);
-    expect(cargarConfigApi({ ...desarrollo, CONFIANZA_PROXY: 'si' }).confiarProxy).toBe(true);
-    expect(faltantesDe({ ...desarrollo, CONFIANZA_PROXY: 'quizá' })).toEqual(['CONFIANZA_PROXY']);
+    // Con true, Fastify tomaría la IP más a la izquierda de X-Forwarded-For, que escribe el cliente.
+    expect(cargarConfigApi({ ...desarrollo, CONFIANZA_PROXY: 'si' }).confiarProxy).toEqual(['loopback', 'uniquelocal']);
+    expect(cargarConfigApi({ ...desarrollo, CONFIANZA_PROXY: '10.0.0.0/8, 192.168.1.10,fd00::/8' }).confiarProxy)
+      .toEqual(['10.0.0.0/8', '192.168.1.10', 'fd00::/8']);
+    // Fastify no confía en un número de saltos (no puede validar al proxy inmediato): no se acepta.
+    for (const malo of ['quizá', 'true', '1', '2', '10.0.0.0/33', 'fd00::/129', '10.0.0.0/', 'localhost', '10.0.0.1,,10.0.0.2', '0.0.0.0/0', '::/0', '']) {
+      expect(faltantesDe({ ...desarrollo, CONFIANZA_PROXY: malo }), malo).toEqual(['CONFIANZA_PROXY']);
+    }
   });
 
   it('rechaza ENTORNO desconocido', () => {

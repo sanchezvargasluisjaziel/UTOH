@@ -133,7 +133,7 @@ npm run iniciar
 
 y abrir `http://localhost:3000`. El origen debe estar en `ORIGENES_PERMITIDOS`. Nunca uses `docker compose down -v`: borra los volúmenes con los datos. Los archivos del frontend salen con esta CSP: `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. Las respuestas de `/api/v1/**` conservan `default-src 'none'; frame-ancestors 'none'`.
 
-`CONFIANZA_PROXY` (`si` o `no`, por defecto `no`): ponla en `si` solo detrás de un proxy inverso de confianza; con `no`, los límites por IP usan la IP del socket. Con `si` y sin proxy, cualquiera podría falsear `X-Forwarded-For`.
+`CONFIANZA_PROXY` (por defecto `no`): dice a través de qué proxies inversos se lee la IP de `X-Forwarded-For`. Con `no`, los límites por IP usan la IP del socket. Con `si`, se confía en un proxy en el mismo equipo o en la red privada (`127.0.0.0/8`, `::1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`). También acepta una lista de IP o CIDR separadas por coma (por ejemplo `10.0.3.0/24`), que es lo más estricto. La API toma la última dirección que agregó un proxy de confianza, nunca la que escribió el cliente al principio del encabezado. No acepta un número de saltos: Fastify no puede validar con él al proxy inmediato.
 
 ### Rutas agregadas en esta etapa (integración del frontend)
 
@@ -184,7 +184,7 @@ Solo este comando (contexto `sistema`) puede escribir filas históricas: desde l
 
 ## Pendiente para el despliegue (Etapa 4)
 
-- [ ] Detrás del balanceador o proxy inverso, poner `CONFIANZA_PROXY=si`. Si se queda en `no`, todas las peticiones llegan con la IP del balanceador y los límites por IP (por ejemplo, el de `/verificar`) se comparten entre todos los usuarios: unos pocos agotan el límite de los demás.
+- [ ] Detrás del balanceador o proxy inverso, poner `CONFIANZA_PROXY` con la IP o el CIDR del balanceador (o `si` si está en el mismo equipo o en la red privada). Si se queda en `no`, todas las peticiones llegan con la IP del balanceador y los límites por IP (por ejemplo, el de `/verificar`) se comparten entre todos los usuarios: unos pocos agotan el límite de los demás.
 - [ ] Si la API no responde, el frontend muestra "No se pudo conectar con el servidor…" con un botón **Reintentar** en lugar de la demostración; revisar que el balanceador no conteste `404` en `/api/v1/config/cliente` cuando la API está caída (un 404 se toma como sitio estático y abre la demostración). Mejor un 502 o 503. Por la misma razón, el balanceador o la CDN deben mandar todo `/api/*` a la API y nunca reescribirlo a `index.html` (un respaldo de aplicación de una sola página contestaría `200` con HTML y el sitio también caería en la demostración).
 
 ## Pruebas de extremo a extremo

@@ -170,6 +170,13 @@ describe('encabezados y proxy', () => {
     method: 'GET', url: '/api/v1/verificar/FD-0000-0000-0000-0000', headers: { origin: ORIGEN, 'x-forwarded-for': xff }, remoteAddress: '10.9.8.7',
   });
   const xffNueva = (): string => `${ipNueva()}`;
+  // Una IP que no es de una red privada ni de loopback (ahí estaría el proxy de confianza).
+  const ipPublica = (): string => {
+    for (;;) {
+      const ip = ipNueva();
+      if (!/^(127\.|10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.)/.test(ip)) return ip;
+    }
+  };
 
   it('sin CONFIANZA_PROXY se ignora X-Forwarded-For: todos comparten el límite de la conexión', async () => {
     expect(env.config.confiarProxy).toBe(false);
@@ -181,13 +188,25 @@ describe('encabezados y proxy', () => {
   });
 
   it('con CONFIANZA_PROXY el límite es por la IP de X-Forwarded-For', async () => {
-    const app = await crearServidor({ config: { ...env.config, confiarProxy: true }, db: dbComo('app'), redis: env.redis, cifrador: env.cifrador, firmador: env.firmador });
+    const app = await crearServidor({ config: { ...env.config, confiarProxy: ['uniquelocal'] }, db: dbComo('app'), redis: env.redis, cifrador: env.cifrador, firmador: env.firmador });
     try {
-      const visitante = xffNueva();
+      const visitante = ipPublica();
       for (let i = 0; i < 30; i += 1) expect((await conXff(app, visitante)).statusCode).toBe(404);
       expect((await conXff(app, visitante)).statusCode).toBe(429);
       // Otro visitante detrás del mismo proxy no se ve afectado.
       expect((await conXff(app, xffNueva())).statusCode).toBe(404);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it('con CONFIANZA_PROXY un cliente no falsea su IP anteponiendo entradas a X-Forwarded-For', async () => {
+    // El proxy agrega la IP real al final de lo que mandó el cliente: solo esa cuenta.
+    const app = await crearServidor({ config: { ...env.config, confiarProxy: ['uniquelocal'] }, db: dbComo('app'), redis: env.redis, cifrador: env.cifrador, firmador: env.firmador });
+    try {
+      const real = ipPublica();
+      for (let i = 0; i < 30; i += 1) expect((await conXff(app, `${xffNueva()}, ${real}`)).statusCode).toBe(404);
+      expect((await conXff(app, `${xffNueva()}, ${real}`)).statusCode).toBe(429);
     } finally {
       await app.close();
     }

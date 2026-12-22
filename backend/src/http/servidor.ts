@@ -95,6 +95,7 @@ export async function crearServidor(deps: DepsServidor): Promise<FastifyInstance
     bodyLimit: LIMITE_CUERPO,
     genReqId: () => randomUUID(),
     requestIdHeader: false,
+    // Lista de direcciones de proxy, nunca true (ver ConfigApi.confiarProxy).
     trustProxy: deps.config.confiarProxy,
     logger: opcionesLog(deps),
   });
