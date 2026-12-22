@@ -1,9 +1,9 @@
-import { createHmac } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Transaction } from 'kysely';
 import { cerrarSesionesConReintento, type Sesion } from '../../auth/sesiones.js';
 import type { BD } from '../../db/tipos.js';
 import { ErrorNegocio } from '../../http/errores.js';
+import { hmacIp, ipParaLimite } from '../../http/ip.js';
 import { MENSAJE_SIN_PERMISO, ruta } from '../../http/ruta.js';
 import { can } from '../../politicas/can.js';
 import {
@@ -30,7 +30,7 @@ import {
 
 export function registrarRutasRegistro(app: FastifyInstance): void {
   const { db, redis, cifrador, firmador, config } = app.deps;
-  const hmac = (texto: string): string => createHmac('sha256', config.hmacIpSecreto).update(texto).digest('hex');
+  const hmac = (texto: string): string => hmacIp(config.hmacIpSecreto, texto);
   const actor = (s: Sesion): { usuarioId: string; empresaId: string | null } => ({ usuarioId: s.usuarioId, empresaId: s.empresaId });
 
   ruta(app, {
@@ -43,8 +43,9 @@ export function registrarRutasRegistro(app: FastifyInstance): void {
       const datos = validarRegistro(req.body);
       const ipHmac = hmac(req.ip);
       // Cuenta todo intento que llega a la base (con éxito o no): los mensajes de repetido
-      // confirman si un RTN o un nombre ya existen y no deben poder probarse sin límite.
-      await contarRegistroPorIp(redis, ipHmac);
+      // confirman si un RTN o un nombre ya existen y no deben poder probarse sin límite. Una IPv6
+      // cuenta por su /64.
+      await contarRegistroPorIp(redis, hmac(ipParaLimite(req.ip)));
       const resultado = await registrarEmpresa({ db, cifrador }, datos, req.id, ipHmac);
       reply.code(201);
       return resultado;

@@ -1,10 +1,10 @@
-import { createHmac } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import type { BD } from '../db/tipos.js';
 import { conContexto } from '../db/contexto.js';
 import { borrarCookieSesion, fijarCookieSesion } from '../http/cookie.js';
 import { ErrorNegocio } from '../http/errores.js';
+import { hmacIp, ipParaLimite } from '../http/ip.js';
 import { contextoDeSesion, MENSAJE_SIN_SESION, ruta } from '../http/ruta.js';
 import { exigirCodigoTotp, MENSAJE_BLOQUEO, VENTANA_CONFIRMACION_MS } from './confirmacion.js';
 import { HASH_FICTICIO, hashContrasena, validarContrasenaNueva, verificarContrasena } from './contrasenas.js';
@@ -113,7 +113,7 @@ export function registrarRutasAuth(app: FastifyInstance): void {
   const relojDate = (): Date => (app.deps.reloj ? app.deps.reloj() : new Date());
   const relojMs = (): number => relojDate().getTime();
   const limitador: Limitador = crearLimitador(redis, relojMs);
-  const hmac = (texto: string): string => createHmac('sha256', config.hmacIpSecreto).update(texto).digest('hex');
+  const hmac = (texto: string): string => hmacIp(config.hmacIpSecreto, texto);
 
   /**
    * Comprobar después de escribir: tras crear o rotar una sesión se relee la credencial. Si ya no
@@ -186,7 +186,8 @@ export function registrarRutasAuth(app: FastifyInstance): void {
       const { usuario, contrasena } = req.body;
       const ipHmac = hmac(req.ip);
       const claveCuenta = `cuenta:${usuario.toLowerCase()}`;
-      const claveIp = `ip:${ipHmac}`;
+      // El límite por IP agrupa una IPv6 por su /64; la bitácora y el registro llevan la IP completa.
+      const claveIp = `ip:${hmac(ipParaLimite(req.ip))}`;
 
       const espera = Math.max(await limitador.bloqueadoPor(claveCuenta), await limitador.bloqueadoPor(claveIp));
       if (espera > 0) {

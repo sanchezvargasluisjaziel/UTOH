@@ -358,6 +358,14 @@ describe('POST /registro: alta', () => {
     const llave = `utoh:registro_ip:${createHmac('sha256', config.hmacIpSecreto).update(mia).digest('hex')}`;
     expect(await redis.ttl(llave)).toBeGreaterThan(0);
   });
+
+  it('las direcciones IPv6 de un mismo /64 comparten el límite', async () => {
+    const red = `2001:db8:${randomInt(1, 0xffff).toString(16)}:${randomInt(1, 0xffff).toString(16)}`;
+    for (let i = 1; i <= 5; i += 1) expect((await post('/registro', datos(), undefined, `${red}::${i}`)).statusCode).toBe(201);
+    expect((await post('/registro', datos(), undefined, `${red}:0:0:0:6`)).statusCode).toBe(429);
+    // Otro /64 no se ve afectado.
+    expect((await post('/registro', datos(), undefined, `2001:db8:${randomInt(1, 0xffff).toString(16)}:1::1`)).statusCode).toBe(201);
+  });
 });
 
 describe('GET /registro/solicitudes', () => {
