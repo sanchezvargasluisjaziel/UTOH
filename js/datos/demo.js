@@ -176,7 +176,7 @@
         if (!REG_EMAIL_RE.test(email)) return { ok: false, error: 'Escribe un correo con formato válido.' };
         if (!phone) return { ok: false, error: 'El teléfono es obligatorio.' };
         if (!address) return { ok: false, error: 'La dirección es obligatoria.' };
-        if (password.length < 8) return { ok: false, error: 'La contraseña debe tener al menos 8 caracteres.' };
+        if (password.length < 12 || password.length > 128) return { ok: false, error: window.MENSAJE_LARGO_CONTRASENA };
         if (pedidos.length > 1) return { ok: false, error: window.MENSAJE_UN_APARTADO };
         if (modules.length === 0) return { ok: false, error: 'Elige un apartado.' };
 

@@ -110,6 +110,8 @@ interface FilaSaldoCuota {
 }
 
 /** Los mensajes de validateQuotaData sobre el límite, en su orden, con lo ya aprobado y pendiente. */
+const MAX_LIMITE_TCO2 = 9_999_999_999.99;
+
 async function validarLimites(trx: Transaction<BD>, d: DatosLimites): Promise<Limites> {
   const tm = aNumero(d.limiteTm);
   if (!Number.isFinite(tm)) throw invalido('Capture una cuota numérica en toneladas.');
@@ -120,6 +122,8 @@ async function validarLimites(trx: Transaction<BD>, d: DatosLimites): Promise<Li
   if (d.limiteTco2 !== null && d.limiteTco2 !== undefined) {
     tco2 = aNumero(d.limiteTco2);
     if (!Number.isFinite(tco2) || tco2 < 0) throw invalido('La cuota en TCO₂eq debe ser un número mayor o igual a cero.');
+    // La columna es numeric(14,2): más arriba la base desbordaría.
+    if (tco2 > MAX_LIMITE_TCO2) throw invalido(`La cuota en TCO₂eq no puede exceder ${MAX_LIMITE_TCO2.toLocaleString('en-US', { minimumFractionDigits: 2 })}.`);
   }
   const { rows } = await sql<FilaSaldoCuota>`select usado_tm::float8 as usado_tm, pendiente_tm::float8 as pendiente_tm,
     usado_tco2::float8 as usado_tco2, pendiente_tco2::float8 as pendiente_tco2

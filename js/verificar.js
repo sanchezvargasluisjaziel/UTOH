@@ -1,9 +1,12 @@
 /* Pantalla pública de verificación de un comprobante (verificar.html).
    Con ?c=<código corto> consulta la API y comprueba la firma en el navegador (js/core/verificacion.js).
-   Con ?d=<datos> (QR de la demo) lee el QR y lo compara con los registros locales. */
+   Con ?d=<datos> (QR de la demo) lee el QR y lo compara con los registros locales. Esos datos no llevan firma:
+   solo se aceptan si la página es la demostración (detectarModo de js/datos/modo.js); en el sistema
+   conectado o sin conexión con la API se rechazan como "QR no válido". */
 (function renderVerification() {
     const CODIGO_CORTO = /^FD(-[0-9A-F]{4}){4}$/;
     const MENSAJE_NO_CONSULTADO = 'No se pudo consultar el comprobante.';
+    const MENSAJE_QR_NO_VALIDO = 'El código escaneado está incompleto o no corresponde a un comprobante del sistema UTOH.';
 
     const STYLES = {
         ok:    'bg-emerald-50 border-emerald-200 text-emerald-900',
@@ -43,63 +46,81 @@
         window.verificacionLista = verificarConApi(consulta.get('c'));
         return;
     }
-    const param = consulta.get('d');
-    const rec = decodeReceiptPayload(param);
-    if (!rec) {
-        setStatus('error', 'QR no válido', 'El código escaneado está incompleto o no corresponde a un comprobante del sistema UTOH.');
-        return;
+    window.verificacionLista = verificarDatosDemo(consulta.get('d'));
+
+    async function verificarDatosDemo(param) {
+        const rec = decodeReceiptPayload(param);
+        if (!rec) {
+            setStatus('error', 'QR no válido', MENSAJE_QR_NO_VALIDO);
+            return;
+        }
+        setStatus('info', 'Consultando…', 'Se está revisando el código escaneado.');
+        let modo;
+        try {
+            modo = typeof window.detectarModo === 'function' ? await window.detectarModo() : 'sin-conexion';
+        } catch (err) {
+            modo = 'sin-conexion';
+        }
+        if (modo !== 'demo') {
+            setStatus('error', 'QR no válido', 'Este código no lleva la firma del sistema UTOH. Los comprobantes del sistema se verifican con su código de firma.');
+            return;
+        }
+        mostrarDatosDemo(rec);
     }
 
-    const isUnits = rec.module === '3';
-    document.getElementById('folio').textContent = rec.folio;
-    addField('Empresa importadora', rec.company);
-    addField('Apartado', moduleName(rec.module));
-    addField(isUnits ? 'Equipo / aparato' : 'Sustancia', rec.type);
-    if (rec.description) addField('Descripción', rec.description);
-    addField('Fracción arancelaria', rec.tariff || 'S/N');
-    addField(isUnits ? 'Cantidad (Unidades)' : 'Cantidad (TM)', isUnits ? fmtNum(rec.qty, 0) : fmtTM(rec.qty));
-    if (!isUnits) addField('Equivalente (TCO₂eq)', fmtCO2Num(rec.co2));
-    addField('Fecha de orden', rec.orderDate);
-    addField('Año fiscal', String(rec.fiscalYear));
-    if (rec.status) addField('Estado al emitir', stLabel(rec.status));
-    if (rec.fd) addField('Firma digital', rec.fd);
-    document.getElementById('details').classList.remove('hidden');
-    document.getElementById('status-notice').classList.remove('hidden');
+    function mostrarDatosDemo(rec) {
+        const isUnits = rec.module === '3';
+        document.getElementById('folio').textContent = rec.folio;
+        addField('Empresa importadora', rec.company);
+        addField('Apartado', moduleName(rec.module));
+        addField(isUnits ? 'Equipo / aparato' : 'Sustancia', rec.type);
+        if (rec.description) addField('Descripción', rec.description);
+        addField('Fracción arancelaria', rec.tariff || 'S/N');
+        addField(isUnits ? 'Cantidad (Unidades)' : 'Cantidad (TM)', isUnits ? fmtNum(rec.qty, 0) : fmtTM(rec.qty));
+        if (!isUnits) addField('Equivalente (TCO₂eq)', fmtCO2Num(rec.co2));
+        addField('Fecha de orden', rec.orderDate);
+        addField('Año fiscal', String(rec.fiscalYear));
+        if (rec.status) addField('Estado al emitir', stLabel(rec.status));
+        if (rec.fd) addField('Firma digital', rec.fd);
+        document.getElementById('details').classList.remove('hidden');
+        document.getElementById('status-notice').classList.remove('hidden');
 
-    // Si este navegador tiene los registros del sistema (mismo sitio), se comparan con el QR.
-    // Solo lectura: nunca se escribe en localStorage.
-    let local = null;
-    try {
-        const raw = window.localStorage.getItem('utoh_state_v2');
-        const saved = raw ? JSON.parse(raw) : null;
-        if (saved && Array.isArray(saved.imports)) local = saved.imports.find(i => i && i.trackingNumber === rec.folio) || null;
-    } catch (err) {
-        local = null;
-    }
-    if (!local) {
-        setStatus('info', 'Datos del comprobante',
-            'Estos son los datos con los que se emitió el comprobante. Todavía no es una validación oficial.');
-    } else {
-        const same = local.company === rec.company && local.type === rec.type &&
-            String(local.module) === rec.module && Number(local.qty) === rec.qty &&
-            local.orderDate === rec.orderDate && Number(local.fiscalYear) === rec.fiscalYear;
-        const currentStatus = local.status || 'aprobada';
-        const emitted = rec.status || 'aprobada';
-        const changed = currentStatus !== emitted;
-        if (changed) {
-            const warn = document.getElementById('status-warning');
-            warn.textContent = 'El estado actual en este navegador es: ' + stLabel(currentStatus);
-            warn.classList.remove('hidden');
-            setStatus(currentStatus === 'aprobada' ? 'info' : 'error', 'El estado cambió después de emitirse',
-                'Estado al emitir: ' + stLabel(emitted) + '. Estado actual en este navegador: ' + stLabel(currentStatus) + '.');
-        } else if (same) {
-            setStatus('ok', '✓ Coincide con los registros de este equipo',
-                'El folio existe en los registros guardados en este navegador y sus datos son iguales a los del QR.');
+        // Si este navegador tiene los registros del sistema (mismo sitio), se comparan con el QR.
+        // Solo lectura: nunca se escribe en localStorage.
+        let local = null;
+        try {
+            const raw = window.localStorage.getItem('utoh_state_v2');
+            const saved = raw ? JSON.parse(raw) : null;
+            if (saved && Array.isArray(saved.imports)) local = saved.imports.find(i => i && i.trackingNumber === rec.folio) || null;
+        } catch (err) {
+            local = null;
+        }
+        if (!local) {
+            setStatus('info', 'Datos del comprobante',
+                'Estos son los datos con los que se emitió el comprobante. Todavía no es una validación oficial.');
         } else {
-            setStatus('error', '✕ No coincide con los registros de este equipo',
-                'El folio existe aquí, pero sus datos son distintos a los del QR. El comprobante pudo haberse modificado después de emitirse o el QR fue alterado.');
+            const same = local.company === rec.company && local.type === rec.type &&
+                String(local.module) === rec.module && Number(local.qty) === rec.qty &&
+                local.orderDate === rec.orderDate && Number(local.fiscalYear) === rec.fiscalYear;
+            const currentStatus = local.status || 'aprobada';
+            const emitted = rec.status || 'aprobada';
+            const changed = currentStatus !== emitted;
+            if (changed) {
+                const warn = document.getElementById('status-warning');
+                warn.textContent = 'El estado actual en este navegador es: ' + stLabel(currentStatus);
+                warn.classList.remove('hidden');
+                setStatus(currentStatus === 'aprobada' ? 'info' : 'error', 'El estado cambió después de emitirse',
+                    'Estado al emitir: ' + stLabel(emitted) + '. Estado actual en este navegador: ' + stLabel(currentStatus) + '.');
+            } else if (same) {
+                setStatus('ok', '✓ Coincide con los registros de este equipo',
+                    'El folio existe en los registros guardados en este navegador y sus datos son iguales a los del QR.');
+            } else {
+                setStatus('error', '✕ No coincide con los registros de este equipo',
+                    'El folio existe aquí, pero sus datos son distintos a los del QR. El comprobante pudo haberse modificado después de emitirse o el QR fue alterado.');
+            }
         }
     }
+
     async function leerJson(res) {
         try { return await res.json(); } catch (err) { return null; }
     }
@@ -150,7 +171,7 @@
 
     async function verificarConApi(codigo) {
         if (!CODIGO_CORTO.test(String(codigo))) {
-            setStatus('error', 'QR no válido', 'El código escaneado está incompleto o no corresponde a un comprobante del sistema UTOH.');
+            setStatus('error', 'QR no válido', MENSAJE_QR_NO_VALIDO);
             return;
         }
         setStatus('info', 'Consultando…', 'Se está comprobando la firma de este comprobante.');

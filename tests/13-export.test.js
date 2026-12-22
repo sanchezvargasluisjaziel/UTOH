@@ -7,7 +7,7 @@ const NOW = Date.parse('2026-12-01T12:00:00.000Z');
 const load = (opts = {}) => loadApp(DEFAULT_FILES, { now: NOW, ...opts });
 const user = (ctx, name) => ctx.appState.users.find(u => u.username === name);
 const ORDER = ['Empresas', 'Solicitudes de registro', 'Cuotas', 'Sujetas a cuota', 'Sin cuota', 'Equipos', 'Usuarios', 'Historial'];
-const NEW_CO = { name: 'Frio Nuevo S.A.', rtn: '08011999123456', legalRep: 'Ana', email: 'a@x.com', phone: '1', address: 'TGU', password: 'Clave1234', modules: ['1'] };
+const NEW_CO = { name: 'Frio Nuevo S.A.', rtn: '08011999123456', legalRep: 'Ana', email: 'a@x.com', phone: '1', address: 'TGU', password: 'Clave1234567', modules: ['1'] };
 
 test('sanitizeCell neutralizes formulas and keeps numbers', () => {
     const ctx = load();
@@ -268,4 +268,26 @@ test('applyBackupState replaces state, keeps before-restore copy, logs out missi
     assert.equal(copy.companies.length, oldCount);
     assert.equal(ctx.currentUser(), null);
     assert.equal(JSON.parse(ctx.localStorage.getItem('utoh_state_v2')).companies.length, 1);
+});
+
+test('respaldo: un año fiscal que no es un entero de 4 dígitos se rechaza y el año siempre se pinta escapado', () => {
+    const ctx = loadApp([...DEFAULT_FILES, 'js/views/years.js', 'js/core/reports.js']);
+    ctx.setSession('u_ing_sistemas');
+    const v2 = JSON.parse(JSON.stringify(ctx.appState));
+    const xss = '<img src=x onerror=alert(1)>';
+    for (const year of [xss, '2026', 2026.5, 1999, 2101, null]) {
+        const r = ctx.buildStateFromBackup({ ...v2, fiscalYears: [{ id: 'x', year }] });
+        assert.match(String(r.error), /fiscalYears\[0\]/, String(year));
+    }
+    assert.equal(ctx.buildStateFromBackup({ ...v2, fiscalYears: [{ id: 'x', year: 2030 }] }).version, 2);
+    // respaldo v1 con fiscalYears
+    const v1 = { companies: JSON.parse(JSON.stringify(ctx.DEMO_COMPANIES)), quotas: [], imports: [] };
+    assert.match(String(ctx.buildStateFromBackup({ ...v1, fiscalYears: [{ id: 'x', year: xss }] }).error), /fiscalYears\[0\]/);
+    assert.equal(ctx.buildStateFromBackup({ ...v1, fiscalYears: [{ id: 'x', year: 2026 }] }).version, 1);
+    // localStorage alterado: el texto se escapa al pintarse
+    ctx.appState.fiscalYears = [{ id: 'x', year: xss }];
+    for (const html of [ctx.renderYears(), ctx.renderReportToolbar('mod1')]) {
+        assert.ok(!html.includes('<img'), html);
+        assert.ok(html.includes('&lt;img src=x onerror=alert(1)&gt;'));
+    }
 });

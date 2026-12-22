@@ -88,16 +88,30 @@ window.quotaImpact = function(imp) {
     };
 };
 
-// Avisos para la empresa al entrar: resoluciones posteriores a `since` (ISO). [{ msg, icon }]
+// En el sistema conectado el servidor no informa el acceso anterior: sin `since` solo cuentan las resoluciones
+// de los últimos días, para no repetir en cada entrada los avisos de todo el historial.
+const AVISOS_VENTANA_API_MS = 7 * 24 * 3600000;
+
+// Avisos para la empresa al entrar: resoluciones posteriores a `since` (ISO), de la más reciente a la más antigua,
+// con un tope de 3 y un resumen del resto. [{ msg, icon }]
 window.loginNotices = function(user, since) {
     if (!user) return [];
-    const state = window.appState;
     if (user.role === 'jefe') {
         const n = window.pendingRequestsCount(user);
         return n > 0 ? [{ msg: n === 1 ? 'Tienes 1 solicitud pendiente' : `Tienes ${n} solicitudes pendientes`, icon: 'info' }] : [];
     }
     if (user.role !== 'empresa') return [];
-    const sinceMs = since ? Date.parse(since) : 0;
+    const found = companyResolutionNotices(user, since);
+    const notices = found.slice(0, 3).map(({ msg, icon }) => ({ msg, icon }));
+    if (found.length > 3) notices.push({ msg: `y ${found.length - 3} más`, icon: 'info' });
+    return notices;
+};
+
+// Resoluciones de la empresa posteriores a `since` (o a la ventana del sistema conectado), más recientes primero.
+function companyResolutionNotices(user, since) {
+    const state = window.appState;
+    let sinceMs = since ? Date.parse(since) : 0;
+    if (!since && window.esModoApi && window.esModoApi()) sinceMs = Date.now() - AVISOS_VENTANA_API_MS;
     const found = [];
     const add = (what, folio, r) => {
         if (!r || r.migrated || !r.resolution || r.resolution.migrated || !(Date.parse(r.resolution.at) > (sinceMs || 0))) return;
@@ -106,16 +120,23 @@ window.loginNotices = function(user, since) {
     };
     (state.registrationRequests || []).filter(r => r.companyId === user.companyId).forEach(r => add('Solicitud de registro', r.folio, r));
     (state.imports || []).filter(i => i.companyId === user.companyId).forEach(i => add('Solicitud de importación', i.requestFolio, i));
-    found.sort((a, b) => a.at - b.at);
-    const notices = found.slice(0, 3).map(({ msg, icon }) => ({ msg, icon }));
-    if (found.length > 3) notices.push({ msg: `y ${found.length - 3} más`, icon: 'info' });
-    return notices;
-};
+    found.sort((a, b) => b.at - a.at);
+    return found;
+}
 
 // Muestra los avisos al entrar. Los toasts de SweetAlert se reemplazan entre sí, así que se escalonan.
 window.notifyOnLogin = function(user) {
     const since = user && window.previousLoginAt ? window.previousLoginAt[user.id] : null;
     const notices = window.loginNotices(user, since);
+    // En el sistema conectado se recuerda (solo en memoria de esta pestaña) la resolución más reciente ya
+    // avisada, para que al volver a entrar sin recargar solo aparezcan las nuevas.
+    if (user && user.role === 'empresa' && window.esModoApi && window.esModoApi()) {
+        const masReciente = companyResolutionNotices(user, since)[0];
+        if (masReciente) {
+            window.previousLoginAt = window.previousLoginAt || {};
+            window.previousLoginAt[user.id] = new Date(masReciente.at).toISOString();
+        }
+    }
     notices.forEach((n, i) => {
         if (i === 0 || typeof window.setTimeout !== 'function') window.showToast(n.msg, n.icon);
         else window.setTimeout(() => window.showToast(n.msg, n.icon), i * 3300);
@@ -222,7 +243,7 @@ function resolutionBlock(res) {
         <div class="font-bold ${ok ? 'text-emerald-800' : 'text-red-800'} mb-1">Resolución: ${ok ? 'Aprobada' : 'Rechazada'}</div>
         <div class="text-xs text-gray-700">Motivo: ${escapeHtml(res.reason)}</div>
         <div class="text-xs text-gray-700">Por ${escapeHtml(res.by)} · ${escapeHtml(reqDate(res.at))}</div>
-        ${res.migrated || !res.signature
+        ${res.migrated || !(res.signature || res.short)
             ? '<div class="text-xs text-gray-700">Registro migrado de la versión anterior (sin firma)</div>'
             : `<div class="text-xs font-mono text-gray-700">Firma ${escapeHtml(res.short)}</div>`}</div>`;
 }

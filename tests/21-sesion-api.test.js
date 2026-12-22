@@ -152,6 +152,34 @@ test('el registro muestra los 3 apartados como opción única y envía solo el e
     assert.deepStrictEqual(Array.from(envio.cuerpo.apartados), ['3']);
 });
 
+test('el registro exige una contraseña de 12 a 128 caracteres, como el servidor, y no promete el correo como usuario', async () => {
+    const { window, document, fetch } = cargar({
+        [`POST ${A}/registro`]: { estado: 201, cuerpo: { folios: ['REG-1'], usuario: 'frio.nuevo', mensaje: 'Listo.' } }
+    });
+    window.renderAuthScreen('register');
+    const pantalla = document.getElementById('auth-screen');
+    const etiquetas = pantalla.textContent;
+    assert.ok(etiquetas.includes('Contraseña (12 a 128 caracteres)'));
+    assert.ok(etiquetas.includes('Correo (también sirve para iniciar sesión)'));
+    assert.ok(!etiquetas.includes('será tu usuario') && !etiquetas.includes('mínimo 8'));
+    const llenar = (id, v) => { document.getElementById(id).value = v; };
+    llenar('reg_name', 'Frio Nuevo S.A.'); llenar('reg_rtn', '0801-1999-123456'); llenar('reg_legal_rep', 'Ana');
+    llenar('reg_email', 'ana@frionuevo.hn'); llenar('reg_phone', '9999-0000'); llenar('reg_address', 'Tegucigalpa');
+    pantalla.querySelector('input[name="reg_module"][value="1"]').checked = true;
+    for (const clave of ['Clave-12345', 'x'.repeat(129)]) {
+        window.__swalCalls.length = 0;
+        llenar('reg_password', clave); llenar('reg_password2', clave);
+        enviar(window, 'form');
+        await esperar();
+        assert.strictEqual(fetch.llamadas.length, 0, clave.length + ' caracteres');
+        assert.strictEqual(window.__swalCalls[0].args[0].text, 'La contraseña debe tener entre 12 y 128 caracteres.');
+    }
+    llenar('reg_password', 'Clave-123456'); llenar('reg_password2', 'Clave-123456');
+    enviar(window, 'form');
+    await esperar();
+    assert.ok(fetch.llamadas.some(l => l.metodo === 'POST' && l.url === `${A}/registro`));
+});
+
 test('cada estado lleva a su pantalla', async () => {
     const { window, document } = cargar({
         [`POST ${A}/auth/totp/inscribir`]: { estado: 200, cuerpo: { secreto: SECRETO, uri: URI } }
@@ -379,6 +407,21 @@ test('un 403 de confirmación: código incorrecto deja el diálogo abierto con e
     const p = pedidos(fetch);
     assert.strictEqual(p.filter(x => x === `POST ${A}/auth/confirmar`).length, 2);
     assert.strictEqual(p.filter(x => x === `POST ${A}/importaciones/1/resolver`).length, 2, 'se reintenta una sola vez');
+});
+
+test('pedirCodigoConfirmacion: el mensaje de error de la API se muestra como texto, nunca como HTML', async () => {
+    const malo = '<img src=x onerror=alert(1)> Código incorrecto.';
+    const { window } = cargar({ [`POST ${A}/auth/confirmar`]: { estado: 400, cuerpo: { error: malo } } });
+    const { mensajes } = swalConCodigos(window, ['000000']);
+    const caja = { textContent: '' };
+    window.Swal.getValidationMessage = () => caja;
+    assert.strictEqual(await window.pedirCodigoConfirmacion(), null);
+    assert.deepStrictEqual(mensajes, ['']);
+    assert.strictEqual(caja.textContent, malo);
+    // Sin getValidationMessage el texto va escapado
+    const otro = swalConCodigos(window, ['000000']);
+    assert.strictEqual(await window.pedirCodigoConfirmacion(), null);
+    assert.deepStrictEqual(otro.mensajes, ['&lt;img src=x onerror=alert(1)&gt; Código incorrecto.']);
 });
 
 test('pedirCodigoConfirmacion: quien lo pide mientras está abierto recibe la misma respuesta', async () => {

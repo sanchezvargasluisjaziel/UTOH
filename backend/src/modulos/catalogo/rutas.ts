@@ -43,7 +43,9 @@ export function registrarRutasCatalogo(app: FastifyInstance): void {
     cuerpo: cuerpoSustancia,
     respuesta: respuestaSustancia,
     manejar: async (req, trx, reply) => {
-      const s = await crearSustancia(trx as Transaction<BD>, actor(req.sesion as Sesion), req.body, req.id);
+      const sesion = req.sesion as Sesion;
+      // Solo quien confirma el PCG con "Confirmar PCG" (el jefe) lo deja confirmado al capturarlo.
+      const s = await crearSustancia(trx as Transaction<BD>, actor(sesion), req.body, can({ rol: sesion.rol }, 'decide'), req.id);
       reply.code(201);
       return s;
     },
@@ -66,7 +68,7 @@ export function registrarRutasCatalogo(app: FastifyInstance): void {
     manejar: (req, trx) => {
       const s = req.sesion as Sesion;
       const puede = (apartado: ApartadoRuta): boolean => can({ rol: s.rol }, 'editCatalog', apartado);
-      return cambiarSustancia(trx as Transaction<BD>, actor(s), req.params.id, req.body, puede, req.id);
+      return cambiarSustancia(trx as Transaction<BD>, actor(s), req.params.id, req.body, puede, can({ rol: s.rol }, 'decide'), req.id);
     },
   });
 

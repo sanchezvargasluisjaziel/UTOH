@@ -3,14 +3,24 @@ export class ErrorNegocio extends Error {
   readonly estado: number;
   /** Código estable para el cliente (por ejemplo 'confirmar_firma'); sale en la respuesta junto a error. */
   readonly codigo: string | undefined;
+  /** En un 429, los segundos que se piden esperar en Retry-After (por omisión 60). */
+  readonly reintentarEnS: number | undefined;
 
-  constructor(mensaje: string, estado = 400, codigo?: string) {
+  constructor(mensaje: string, estado = 400, codigo?: string, reintentarEnS?: number) {
     super(mensaje);
     this.name = 'ErrorNegocio';
     this.estado = estado;
     this.codigo = codigo;
+    this.reintentarEnS = reintentarEnS;
   }
 }
+
+/** Un 429 con su Retry-After (segundos, al menos 1). */
+export function demasiadas(mensaje: string, reintentarEnS: number): ErrorNegocio {
+  return new ErrorNegocio(mensaje, 429, undefined, Math.max(1, Math.ceil(reintentarEnS)));
+}
+
+export const REINTENTAR_POR_OMISION_S = 60;
 
 export const MENSAJE_INTERNO = 'Ocurrió un error. Intenta de nuevo.';
 export const MENSAJE_DATOS_INVALIDOS = 'Datos inválidos.';

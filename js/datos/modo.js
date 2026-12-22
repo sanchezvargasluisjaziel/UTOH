@@ -3,9 +3,10 @@
 
 // Pregunta a la API si está sirviendo esta página. Tres resultados:
 //   'api'          la respuesta es 2xx con JSON { modo: 'api' };
-//   'demo'         la página se abrió desde el disco (file:), el servidor contestó 404 o un 2xx que no es
-//                  la configuración de la API (GitHub Pages, un servidor de archivos estáticos);
+//   'demo'         la página se abrió desde el disco (file:), el servidor contestó un 404 que no es JSON o un
+//                  2xx que no es la configuración de la API (GitHub Pages, un servidor de archivos estáticos);
 //   'sin-conexion' cualquier otra cosa en http(s): error de red, más de 3 segundos de espera, 5xx, 429, etc.
+//                  También un 404 con JSON: lo contesta la API viva (le falta la ruta), no un sitio estático.
 //                  El sistema real no debe convertirse en la demostración porque la API tardó o falló.
 window.detectarModo = async function(fetchFn = window.fetch) {
     const protocolo = window.location && window.location.protocol;
@@ -27,10 +28,11 @@ window.detectarModo = async function(fetchFn = window.fetch) {
             return 'sin-conexion';
         }
         if (!res) return 'sin-conexion';
-        if (res.status === 404) return 'demo';
-        if (!res.ok) return 'sin-conexion';
         const tipo = String((res.headers && res.headers.get('content-type')) || '').toLowerCase();
-        if (!tipo.includes('application/json')) return 'demo';
+        const esJson = tipo.includes('json');
+        if (res.status === 404) return esJson ? 'sin-conexion' : 'demo';
+        if (!res.ok) return 'sin-conexion';
+        if (!esJson) return 'demo';
         try {
             const cuerpo = await res.json();
             return cuerpo && cuerpo.modo === 'api' ? 'api' : 'demo';

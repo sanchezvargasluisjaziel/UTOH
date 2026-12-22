@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { z } from 'zod';
 
 export type Entorno = 'desarrollo' | 'pruebas' | 'produccion';
@@ -14,8 +15,12 @@ export interface ConfigApi {
   llaveFirmaArchivo: string;
   hmacIpSecreto: Buffer;
   origenesPermitidos: string[];
-  /** La API corre detrás de un proxy inverso de confianza: req.ip sale de X-Forwarded-For. Apagado salvo CONFIANZA_PROXY=si. */
-  confiarProxy: boolean;
+  /**
+   * Direcciones (IP, CIDR o los nombres loopback y uniquelocal) de los proxies inversos de confianza:
+   * req.ip sale de X-Forwarded-For solo a través de ellos. false sin CONFIANZA_PROXY o con no. Nunca
+   * es true: con true, Fastify tomaría la entrada más a la izquierda, que la escribe el cliente.
+   */
+  confiarProxy: false | string[];
 }
 
 /** Configuración del migrador y de las semillas del catálogo: solo el dueño. */
@@ -75,6 +80,26 @@ function decodificarHmac(valor: string): Buffer | null {
   return null;
 }
 
+// Con si se confía en un proxy en el mismo equipo o en la red privada (nginx, un balanceador interno).
+const PROXY_POR_OMISION = ['loopback', 'uniquelocal'];
+
+/** Una IP o un CIDR con prefijo válido y que no abarque todas las direcciones (/0). */
+function direccionProxyValida(valor: string): boolean {
+  const [ip = '', prefijo, ...resto] = valor.split('/');
+  const version = isIP(ip);
+  if (version === 0 || resto.length > 0) return false;
+  if (prefijo === undefined) return true;
+  if (!/^\d{1,3}$/.test(prefijo)) return false;
+  const n = Number(prefijo);
+  return n >= 1 && n <= (version === 4 ? 32 : 128);
+}
+
+function confianzaProxy(valor: string | undefined): false | string[] {
+  if (valor === undefined || valor === 'no') return false;
+  if (valor === 'si') return [...PROXY_POR_OMISION];
+  return valor.split(',').map((d) => d.trim());
+}
+
 function origenValido(valor: string): boolean {
   const url = parsearUrl(valor);
   return url !== null && url.origin === valor;
@@ -118,7 +143,8 @@ function validadores(esProduccion: boolean) {
     LLAVE_FIRMA_ARCHIVO: texto,
     HMAC_IP_SECRETO: texto.refine((v) => decodificarHmac(v) !== null),
     ORIGENES_PERMITIDOS: origenes,
-    CONFIANZA_PROXY: z.enum(['si', 'no']).optional(),
+    // no, si (proxy en loopback o en la red privada) o una lista de IP o CIDR separadas por coma.
+    CONFIANZA_PROXY: texto.refine((v) => v === 'si' || v === 'no' || v.split(',').every((d) => direccionProxyValida(d.trim()))).optional(),
   };
 }
 
@@ -157,7 +183,7 @@ export function cargarConfigApi(env: Record<string, string | undefined>): Config
     llaveFirmaArchivo: v.LLAVE_FIRMA_ARCHIVO,
     hmacIpSecreto: decodificarHmac(v.HMAC_IP_SECRETO) as Buffer,
     origenesPermitidos: v.ORIGENES_PERMITIDOS.split(',').map((o) => o.trim()),
-    confiarProxy: v.CONFIANZA_PROXY === 'si',
+    confiarProxy: confianzaProxy(v.CONFIANZA_PROXY),
   };
 }
 

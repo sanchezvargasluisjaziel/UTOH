@@ -29,8 +29,8 @@ function renderYears() {
                 <tbody class="divide-y text-sm">
                     ${years.map(y => `
                         <tr>
-                            <td class="p-3.5 font-extrabold text-indigo-700">AF ${y.year}</td>
-                            <td class="p-3.5 text-xs text-gray-600">2 de Enero ${y.year} — 31 de Diciembre ${y.year}</td>
+                            <td class="p-3.5 font-extrabold text-indigo-700">AF ${escapeHtml(y.year)}</td>
+                            <td class="p-3.5 text-xs text-gray-600">2 de Enero ${escapeHtml(y.year)} — 31 de Diciembre ${escapeHtml(y.year)}</td>
                             <td class="p-3.5 text-right">
                                 ${canYears && !window.esModoApi() ? `<button data-accion="openEditYearModal" data-id="${escapeHtml(y.id)}" class="text-indigo-600 hover:underline text-xs font-bold">Editar</button>` : ''}
                             </td>

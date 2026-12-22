@@ -64,6 +64,26 @@ beforeAll(async () => {
       });
       ruta(a, {
         metodo: 'GET',
+        url: '/prueba/error-pg',
+        capacidad: 'publica',
+        respuesta: z.object({}),
+        manejar: () => Promise.reject(Object.assign(new Error('el valor duplicado viola la restricción «prueba_unica»'), {
+          code: '23505', constraint: 'prueba_unica', table: 'empresas', schema: 'utoh', severity: 'ERROR',
+          detail: 'Ya existe la llave (rtn)=(0801-1990-777777).', where: 'función PL/pgSQL secreta-xyz', internalQuery: 'select consulta-interna-xyz',
+        })),
+      });
+      ruta(a, {
+        metodo: 'GET',
+        url: '/prueba/cache',
+        capacidad: 'publica',
+        respuesta: z.object({}),
+        manejar: (_req, _trx, reply) => {
+          reply.header('cache-control', 'private, max-age=0');
+          return Promise.resolve({});
+        },
+      });
+      ruta(a, {
+        metodo: 'GET',
         url: '/prueba/negocio',
         capacidad: 'publica',
         respuesta: z.object({}),
@@ -101,6 +121,26 @@ describe('cabeceras y salud', () => {
     expect(String(r.headers['strict-transport-security'])).toContain('includeSubDomains');
     expect(r.headers['x-content-type-options']).toBe('nosniff');
     expect(r.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('toda respuesta niega geolocalización, micrófono, cámara y pagos', async () => {
+    for (const url of ['/api/v1/salud', '/api/v1/nada', '/', '/no-existe.html']) {
+      const r = await app.inject({ method: 'GET', url });
+      expect(r.headers['permissions-policy'], url).toBe('geolocation=(), microphone=(), camera=(), payment=()');
+    }
+  });
+
+  it('las respuestas de /api/v1 salen con Cache-Control: no-store salvo que la ruta fije el suyo', async () => {
+    for (const url of ['/api/v1/salud', '/api/v1/nada', '/api/v1/auth/yo', '/api/v1/prueba/negocio']) {
+      expect((await app.inject({ method: 'GET', url })).headers['cache-control'], url).toBe('no-store');
+    }
+    expect((await app.inject({ method: 'GET', url: '/api/v1/prueba/cache' })).headers['cache-control']).toBe('private, max-age=0');
+    // Los archivos del frontend no son de la API.
+    expect((await app.inject({ method: 'GET', url: '/' })).headers['cache-control']).not.toBe('no-store');
+  });
+
+  it('una petición que tarda más de 60 s en llegar completa se corta', () => {
+    expect(app.server.requestTimeout).toBe(60_000);
   });
 
   it('no confía en el x-request-id del cliente', async () => {
@@ -176,6 +216,17 @@ describe('errores y respuestas', () => {
     expect(r.body).not.toContain('stack');
     expect(registro).toContain('detalle-interno-xyz');
     expect(registro).toContain('"stack"');
+  });
+
+  it('de un error de Postgres el registro guarda código y restricción, pero no detail, where ni la consulta interna', async () => {
+    registro = '';
+    const r = await app.inject({ method: 'GET', url: '/api/v1/prueba/error-pg' });
+    expect(r.statusCode).toBe(500);
+    expect(registro).toContain('"code":"23505"');
+    expect(registro).toContain('"constraint":"prueba_unica"');
+    expect(registro).toContain('"table":"empresas"');
+    expect(registro).toContain('"stack"');
+    for (const oculto of ['0801-1990-777777', 'secreta-xyz', 'consulta-interna-xyz', '"detail"', '"where"']) expect(registro).not.toContain(oculto);
   });
 
   it('ErrorNegocio conserva su mensaje y estado', async () => {

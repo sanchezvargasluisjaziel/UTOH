@@ -33,6 +33,17 @@ test('detectarModo: 404 con HTML (Pages) es demo', async () => {
     assert.strictEqual(await ctx.detectarModo(f), 'demo');
 });
 
+test('detectarModo: 404 con JSON (la API viva sin la ruta) es sin-conexion, no demo', async () => {
+    const ctx = loadApp();
+    const f = crearFetchFalso({ [CONFIG]: { estado: 404, cuerpo: { error: 'No encontrado.' } } });
+    assert.strictEqual(await ctx.detectarModo(f), 'sin-conexion');
+    const g = crearFetchFalso({ [CONFIG]: { estado: 404, cuerpo: '{"error":"x"}', encabezados: { 'content-type': 'application/problem+json' } } });
+    assert.strictEqual(await ctx.detectarModo(g), 'sin-conexion');
+    // 404 sin tipo de contenido (servidor de archivos mínimo) sigue siendo la demostración
+    const h = async () => new Response(null, { status: 404 });
+    assert.strictEqual(await ctx.detectarModo(h), 'demo');
+});
+
 test('detectarModo: 200 con text/html es demo', async () => {
     const ctx = loadApp();
     const f = crearFetchFalso({ [CONFIG]: { estado: 200, cuerpo: '<html>hola</html>' } });
@@ -118,12 +129,12 @@ test('elegirDatos("api") sin datosApi no lanza (el arranque avisa)', () => {
 // ---------- demo: solo se llama a fetch para detectar el modo ----------
 
 test('en demo solo se llama a fetch para detectar el modo', async () => {
-    const f = crearFetchFalso({});
+    const f = crearFetchFalso({ [CONFIG]: { estado: 404, cuerpo: '<html>404</html>' } });
     const ctx = loadApp(undefined, { now: NOW, fetch: f });
     assert.strictEqual(await ctx.detectarModo(), 'demo');
     await ctx.submitRegistration({
         name: 'Frio Nuevo S.A.', rtn: '08011999123456', legalRep: 'Ana Perez', email: 'ana@frionuevo.com',
-        phone: '9999-0000', address: 'Tegucigalpa', password: 'Clave1234', modules: ['1']
+        phone: '9999-0000', address: 'Tegucigalpa', password: 'Clave1234567', modules: ['1']
     });
     const entrada = await ctx.login('friomax.sa', 'Demo2026!');
     assert.strictEqual(entrada.ok, true);
@@ -179,6 +190,8 @@ test('datosDemo expone todas las operaciones y cada una devuelve una promesa', (
 // Desde que la demo guarda tCO2 y pcgAplicado al aprobar (decisión 2.8 A) la huella cambió de nuevo: se
 // comprobó que, al quitar esos dos campos de la única importación aprobada, el estado da la huella anterior
 // (5e80e101…), así que la diferencia es solo lo que se guarda ahora al aprobar.
+// Desde que la contraseña del registro pide de 12 a 128 caracteres la secuencia usa 'Clave1234567'; las dos
+// huellas se recalcularon con el código anterior a ese cambio y la misma contraseña, y dan lo mismo.
 async function secuencia(ctx) {
     vm.runInContext(`(() => { let s = 12345; Math.random = () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; })()`, ctx);
     let n = 0;
@@ -188,11 +201,11 @@ async function secuencia(ctx) {
     };
     const reg = await ctx.submitRegistration({
         name: 'Frio Nuevo S.A.', rtn: '08011999123456', legalRep: 'Ana Perez', email: 'ana@frionuevo.com',
-        phone: '9999-0000', address: 'Tegucigalpa', password: 'Clave1234', modules: ['1']
+        phone: '9999-0000', address: 'Tegucigalpa', password: 'Clave1234567', modules: ['1']
     });
     const rechazada = await ctx.submitRegistration({
         name: 'Equipos Sur S.A.', rtn: '08011999654321', legalRep: 'Luis Rivera', email: 'luis@equipossur.com',
-        phone: '9999-1111', address: 'San Pedro Sula', password: 'Clave1234', modules: ['2']
+        phone: '9999-1111', address: 'San Pedro Sula', password: 'Clave1234567', modules: ['2']
     });
     ctx.setSession('u_jefe');
     await ctx.resolveRegistration(reg.requests[0].id, 'aprobada', 'Cumple');
@@ -225,8 +238,8 @@ test('datosDemo conserva la lógica: el estado final coincide con el calculado a
     // estado sigue dando la huella anterior.
     const sinFormulario = JSON.parse(JSON.stringify(ctx.appState));
     sinFormulario.imports.forEach(i => { delete i.form; delete i.adjuntos; });
-    assert.strictEqual(huella(sinFormulario), '803f1bc7d009d18c490b5faf77f0b3e0a78fc635bd185e10d73b49a7a22b640f');
-    assert.strictEqual(hash, 'a8ea1beb8dac6bbaa118aa76077059cce8bfa35c32925cec6ddb8cbb272ac441');
+    assert.strictEqual(huella(sinFormulario), '38f1669ae7d355228e9ffe39db83fae0b5ca6e07d291cfbcf7467db9e13be233');
+    assert.strictEqual(hash, 'fdb347ccc2f2824a4afa4c24abc8bb6d810e3a9615f10389dc77e490917569d5');
 });
 
 // ---------- operaciones extraídas de las vistas ----------

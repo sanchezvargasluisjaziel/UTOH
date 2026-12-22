@@ -1,10 +1,11 @@
-import { createHmac } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import type { BD } from '../db/tipos.js';
 import { conContexto } from '../db/contexto.js';
 import { borrarCookieSesion, fijarCookieSesion } from '../http/cookie.js';
-import { ErrorNegocio } from '../http/errores.js';
+import { demasiadas, ErrorNegocio } from '../http/errores.js';
+import { registrarEventoSeguridad } from '../http/eventos.js';
+import { hmacIp, ipParaLimite } from '../http/ip.js';
 import { contextoDeSesion, MENSAJE_SIN_SESION, ruta } from '../http/ruta.js';
 import { exigirCodigoTotp, MENSAJE_BLOQUEO, VENTANA_CONFIRMACION_MS } from './confirmacion.js';
 import { HASH_FICTICIO, hashContrasena, validarContrasenaNueva, verificarContrasena } from './contrasenas.js';
@@ -20,7 +21,7 @@ import {
   respuestaYo,
   type RespuestaSesion,
 } from './esquemas.js';
-import { crearLimitador, type Limitador } from './intentos.js';
+import { crearLimitador, evaluarReservado, type Limitador, type Regla } from './intentos.js';
 import {
   avanzarSesion,
   cerrarOtrasSesionesDeUsuario,
@@ -42,6 +43,25 @@ const MENSAJE_SIN_INSCRIPCION = 'Primero inscribe el segundo factor.';
 const MENSAJE_CONTRASENA_IGUAL = 'La contraseña nueva debe ser distinta de la actual.';
 
 export { huellaCredencial };
+
+/** Forma del usuario tecleado para las claves del límite: NFKC y minúsculas. */
+export const normalizarUsuario = (usuario: string): string => usuario.normalize('NFKC').toLowerCase();
+
+/**
+ * Reglas del límite de /auth/entrar. La principal es por cuenta y conexión (IPv6 por su /64): quien
+ * prueba contraseñas solo se bloquea a sí mismo, no al dueño de la cuenta en otra red. Además, una
+ * conexión que reparte fallos entre muchas cuentas se bloquea a los 20, y una cuenta que acumula
+ * 100 fallos en una hora (desde muchas conexiones) se bloquea para todos de 15 min a 1 h.
+ */
+const ALCANCE_BLOQUEO = new Map([['cuenta_ip', 'cuenta_y_conexion'], ['ip', 'conexion'], ['cuenta', 'cuenta']]);
+
+function reglasEntrada(cuenta: string, ipLimite: string): Regla[] {
+  return [
+    { clave: `cuenta_ip:${cuenta}:${ipLimite}` },
+    { clave: `ip:${ipLimite}`, max: 20 },
+    { clave: `cuenta:${cuenta}`, max: 100, ventanaMs: 3600_000, baseS: 900, topeS: 3600 },
+  ];
+}
 
 interface Credencial {
   hash: string;
@@ -74,7 +94,7 @@ type DatosPropios = Pick<Sesion, 'usuarioId' | 'rol' | 'empresaId'>;
 
 async function credencialPropia(db: Kysely<BD>, s: DatosPropios): Promise<Credencial | null> {
   return conContexto(db, contextoDeSesion(s), async (trx) => {
-    const { rows } = await sql<{ hash_contrasena: string; activo: boolean }>`select hash_contrasena, activo from utoh.usuarios where id = ${s.usuarioId}::uuid`.execute(trx);
+    const { rows } = await sql<{ hash_contrasena: string; activo: boolean }>`select hash_contrasena, activo from utoh.credencial_propia()`.execute(trx);
     return rows[0] ? { hash: rows[0].hash_contrasena, activo: rows[0].activo } : null;
   });
 }
@@ -113,7 +133,7 @@ export function registrarRutasAuth(app: FastifyInstance): void {
   const relojDate = (): Date => (app.deps.reloj ? app.deps.reloj() : new Date());
   const relojMs = (): number => relojDate().getTime();
   const limitador: Limitador = crearLimitador(redis, relojMs);
-  const hmac = (texto: string): string => createHmac('sha256', config.hmacIpSecreto).update(texto).digest('hex');
+  const hmac = (texto: string): string => hmacIp(config.hmacIpSecreto, texto);
 
   /**
    * Comprobar después de escribir: tras crear o rotar una sesión se relee la credencial. Si ya no
@@ -185,20 +205,26 @@ export function registrarRutasAuth(app: FastifyInstance): void {
     manejar: async (req, _trx, reply) => {
       const { usuario, contrasena } = req.body;
       const ipHmac = hmac(req.ip);
-      const claveCuenta = `cuenta:${usuario.toLowerCase()}`;
-      const claveIp = `ip:${ipHmac}`;
-
-      const espera = Math.max(await limitador.bloqueadoPor(claveCuenta), await limitador.bloqueadoPor(claveIp));
-      if (espera > 0) {
-        req.log.warn({ evento: 'login_bloqueado', ipHmac, usuarioHmac: hmac(usuario.toLowerCase()) }, 'Entrada bloqueada por intentos');
-        throw new ErrorNegocio(MENSAJE_BLOQUEO, 429);
-      }
-
+      const normalizado = normalizarUsuario(usuario);
       const fila = await filaLogin(db, usuario);
-      // Sin usuario se compara contra un hash ficticio para que tarde lo mismo.
-      const correcta = await verificarContrasena(fila?.hash_contrasena ?? (await HASH_FICTICIO), contrasena);
-      if (!fila || !correcta || !fila.activo) {
-        await Promise.all([limitador.registrarFallo(claveCuenta), limitador.registrarFallo(claveIp)]);
+      // Una cuenta que existe se cuenta por su id; una que no, por el HMAC del nombre normalizado,
+      // para que cambiar mayúsculas o la forma Unicode no dé un contador nuevo. El límite por IP
+      // agrupa una IPv6 por su /64; la bitácora y el registro llevan la IP completa.
+      const reglas = reglasEntrada(fila ? `id:${fila.id}` : `nombre:${hmac(normalizado)}`, hmac(ipParaLimite(req.ip)));
+
+      // La plaza se reserva antes de Argon2: N peticiones simultáneas no evalúan más contraseñas
+      // que los fallos que caben antes del bloqueo.
+      const espera = await limitador.reservar(reglas);
+      if (espera > 0) {
+        req.log.warn({ evento: 'login_bloqueado', ipHmac, usuarioHmac: hmac(normalizado) }, 'Entrada bloqueada por intentos');
+        throw demasiadas(MENSAJE_BLOQUEO, espera);
+      }
+      const resultado = await evaluarReservado(limitador, reglas, async () => {
+        // Sin usuario se compara contra un hash ficticio para que tarde lo mismo.
+        const correcta = await verificarContrasena(fila?.hash_contrasena ?? (await HASH_FICTICIO), contrasena);
+        return correcta && fila !== null && fila.activo;
+      }, [reglas[0]!.clave]);
+      if (!resultado.ok || !fila) {
         // Lo que se teclea como usuario puede ser una contraseña mal puesta: solo se registra el
         // nombre si la cuenta existe; si no, su HMAC.
         req.log.warn(
@@ -206,13 +232,19 @@ export function registrarRutasAuth(app: FastifyInstance): void {
             evento: 'login_fallido',
             motivo: !fila ? 'desconocido' : !fila.activo ? 'inactivo' : 'contrasena',
             ipHmac,
-            ...(fila ? { usuario: usuario.toLowerCase() } : { usuarioHmac: hmac(usuario.toLowerCase()) }),
+            ...(fila ? { usuario: normalizado } : { usuarioHmac: hmac(normalizado) }),
           },
           'Intento de entrada fallido',
         );
+        if (!resultado.ok && resultado.bloqueos.length > 0) {
+          // Solo se nombra la cuenta si existe (lo tecleado puede ser una contraseña).
+          await registrarEventoSeguridad({ db, redis, log: req.log }, 'bloqueo_entrada', {
+            alcance: resultado.bloqueos.map((c) => ALCANCE_BLOQUEO.get(c.split(':')[0] ?? '') ?? 'otro'),
+            ...(fila ? { usuario: normalizado } : {}),
+          }, req.id, ipHmac);
+        }
         throw new ErrorNegocio(MENSAJE_LOGIN, 401);
       }
-      await limitador.limpiar(claveCuenta);
 
       const estado: EstadoSesion = fila.debe_cambiar_contrasena
         ? 'cambiar_contrasena'
@@ -323,17 +355,17 @@ export function registrarRutasAuth(app: FastifyInstance): void {
       const t = trx as Transaction<BD>;
       const { contrasenaActual, contrasenaNueva } = req.body;
       const { rows } = await sql<{ usuario: string; hash_contrasena: string; requiere_mfa: boolean; activo: boolean }>`
-        select usuario::text as usuario, hash_contrasena, requiere_mfa, activo from utoh.usuarios where id = ${s.usuarioId}::uuid`.execute(t);
+        select u.usuario::text as usuario, c.hash_contrasena, u.requiere_mfa, c.activo
+          from utoh.usuarios u cross join utoh.credencial_propia() c where u.id = ${s.usuarioId}::uuid`.execute(t);
       const fila = rows[0];
       if (!fila) throw new ErrorNegocio(MENSAJE_SIN_SESION, 401);
 
-      const clave = `cuenta_contrasena:${s.usuarioId}`;
-      if ((await limitador.bloqueadoPor(clave)) > 0) throw new ErrorNegocio(MENSAJE_BLOQUEO, 429);
-      if (!(await verificarContrasena(fila.hash_contrasena, contrasenaActual))) {
-        await limitador.registrarFallo(clave);
-        throw new ErrorNegocio(MENSAJE_CONTRASENA_ACTUAL, 400);
-      }
-      await limitador.limpiar(clave);
+      // Como en la entrada, la plaza se reserva antes de Argon2.
+      const reglas = [{ clave: `cuenta_contrasena:${s.usuarioId}` }];
+      const espera = await limitador.reservar(reglas);
+      if (espera > 0) throw demasiadas(MENSAJE_BLOQUEO, espera);
+      const actual = await evaluarReservado(limitador, reglas, () => verificarContrasena(fila.hash_contrasena, contrasenaActual), [reglas[0]!.clave]);
+      if (!actual.ok) throw new ErrorNegocio(MENSAJE_CONTRASENA_ACTUAL, 400);
       const mensaje = validarContrasenaNueva(contrasenaNueva, fila.usuario);
       if (mensaje !== null) throw new ErrorNegocio(mensaje, 400);
       if (contrasenaNueva.normalize('NFKC') === contrasenaActual.normalize('NFKC')) throw new ErrorNegocio(MENSAJE_CONTRASENA_IGUAL, 400);

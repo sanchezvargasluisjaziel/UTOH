@@ -126,7 +126,8 @@ export function contextoDeSesion(s: Pick<Sesion, 'usuarioId' | 'rol' | 'empresaI
  * contraseña, un restablecimiento o una baja no deja sesiones vivas.
  */
 async function exigirCredencialVigente(app: FastifyInstance, trx: Transaction<BD>, s: Sesion, token: string): Promise<void> {
-  const { rows } = await sql<{ hash_contrasena: string; activo: boolean }>`select hash_contrasena, activo from utoh.usuarios where id = ${s.usuarioId}::uuid`.execute(trx);
+  // utoh_app no lee hash_contrasena (0022): la credencial del usuario del contexto sale de credencial_propia.
+  const { rows } = await sql<{ hash_contrasena: string; activo: boolean }>`select hash_contrasena, activo from utoh.credencial_propia()`.execute(trx);
   const fila = rows[0];
   if (fila?.activo === true && s.huella !== null && huellaCredencial(fila.hash_contrasena, fila.activo) === s.huella) return;
   await cerrarSesion(app.deps.redis, token).catch(() => undefined);

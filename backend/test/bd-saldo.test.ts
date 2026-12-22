@@ -171,8 +171,10 @@ describe('saldo_cuota', () => {
       const s = await sustancia(trx, '1', 'R-134a', 1430.333);
       await cuota(trx, e, s, 10);
       const a = await importacion(trx, { empresaId: e, sustanciaId: s, cantidad: '0.01' });
-      await aprobar(trx, a, 1430.333, 14.3);
-      expect((await saldo(trx, e, s))[0]).toMatchObject({ limite_tco2: '14303.33', usado_tco2: '14.30', restante_tco2: '14289.03' });
+      // La base exige tco2 = cantidad × PCG aplicado (0021): 0.01 × 1430.333.
+      await aprobar(trx, a, 1430.333, 14.30333);
+      // El límite se redondea a 2 decimales; lo usado es el tco2 guardado, sin redondear (0016).
+      expect((await saldo(trx, e, s))[0]).toMatchObject({ limite_tco2: '14303.33', usado_tco2: '14.30333', restante_tco2: '14289.02667' });
     });
   });
 

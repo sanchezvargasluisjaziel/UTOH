@@ -226,7 +226,7 @@ test('buildVerifyUrl: en modo API lleva ?c= con el código corto; en demo conser
 
 // --- Página verificar.html ---
 const HTML = fs.readFileSync(path.join(ROOT, 'verificar.html'), 'utf8').replace(/<script[^>]*><\/script>/g, '');
-const SCRIPTS = ['js/core/acciones.js', 'js/core/storage.js', 'js/core/helpers.js', 'js/core/tco2.js', 'js/core/receipt-link.js', 'js/core/canonico.js', 'js/core/verificacion.js', 'js/verificar.js'];
+const SCRIPTS = ['js/core/acciones.js', 'js/core/storage.js', 'js/core/helpers.js', 'js/core/tco2.js', 'js/core/receipt-link.js', 'js/core/canonico.js', 'js/core/verificacion.js', 'js/datos/modo.js', 'js/verificar.js'];
 
 async function abrir(query, rutas) {
     const fetch = crearFetchFalso(rutas);
@@ -375,14 +375,43 @@ test('verificar.js: un motivo con HTML aparece como texto', async () => {
     assert.ok(document.getElementById('fields-firmado').textContent.includes(motivo));
 });
 
-test('verificar.js: con ?d= conserva la verificación de la demo', async () => {
+const CONFIG_CLIENTE = `GET ${A}/config/cliente`;
+function paramDemo(extra = {}) {
     const c = loadApp();
-    const imp = { trackingNumber: 'UTOH-2026-M1-000001', company: 'Empresa', module: '1', type: 'HCFC-22', qty: 1, tariff: '2903.71', orderDate: '2026-12-01', fiscalYear: 2026 };
-    const param = c.encodeReceiptPayload(imp);
-    const { document, fetch } = await abrir('?d=' + param, {});
-    assert.strictEqual(fetch.llamadas.length, 0);
+    const imp = { trackingNumber: 'UTOH-2026-M1-000001', company: 'Empresa', module: '1', type: 'HCFC-22', qty: 1, tariff: '2903.71', orderDate: '2026-12-01', fiscalYear: 2026, ...extra };
+    return c.encodeReceiptPayload(imp);
+}
+
+test('verificar.js: con ?d= en la demostración (404 de un sitio estático) conserva la verificación de la demo', async () => {
+    const { document, fetch } = await abrir('?d=' + paramDemo(), { [CONFIG_CLIENTE]: { estado: 404, cuerpo: '<html>404</html>' } });
+    assert.deepStrictEqual(fetch.llamadas.map(l => `${l.metodo} ${l.url}`), [CONFIG_CLIENTE]);
     assert.strictEqual(document.getElementById('folio').textContent, 'UTOH-2026-M1-000001');
     assert.strictEqual(titulo(document), 'Datos del comprobante');
+    assert.strictEqual(document.getElementById('details').classList.contains('hidden'), false);
+});
+
+test('verificar.js: con ?d= en el sistema conectado o sin conexión es QR no válido y no muestra los datos', async () => {
+    const falso = paramDemo({ status: 'aprobada', resolution: { short: 'FD-AAAA-BBBB-CCCC-DDDD' } });
+    const casos = [
+        { [CONFIG_CLIENTE]: { estado: 200, cuerpo: { modo: 'api' } } },
+        { [CONFIG_CLIENTE]: { red: true } },
+        { [CONFIG_CLIENTE]: { estado: 404, cuerpo: { error: 'No encontrado.' } } }
+    ];
+    for (const rutas of casos) {
+        const { document, fetch } = await abrir('?d=' + falso, rutas);
+        assert.strictEqual(titulo(document), 'QR no válido', JSON.stringify(rutas));
+        assert.strictEqual(document.getElementById('details').classList.contains('hidden'), true);
+        assert.strictEqual(document.getElementById('folio').textContent, '');
+        assert.ok(!document.body.textContent.includes('FD-AAAA-BBBB-CCCC-DDDD'));
+        assert.ok(!document.getElementById('fields').textContent.includes('Firma digital'));
+        assert.ok(fetch.llamadas.every(l => l.url === `${A}/config/cliente`));
+    }
+});
+
+test('verificar.js: un ?d= mal formado es QR no válido sin consultar nada', async () => {
+    const { document, fetch } = await abrir('?d=no-es-un-qr', {});
+    assert.strictEqual(titulo(document), 'QR no válido');
+    assert.strictEqual(fetch.llamadas.length, 0);
 });
 
 test('verificar.js: llave rotada con lo firmado alterado es Firma no válida; con lo firmado intacto, el estado de rotación', async () => {

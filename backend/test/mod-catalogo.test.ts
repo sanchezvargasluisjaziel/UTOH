@@ -203,7 +203,8 @@ describe('PATCH /sustancias/:id', () => {
     const nombre = nombreNuevo();
     const r = await patch(`/sustancias/${propia.id}`, { nombre, pcg: 2.5, refrigerante: 'R-32' }, token);
     expect(r.statusCode, r.body).toBe(200);
-    expect(r.json<Sustancia>()).toMatchObject({ id: propia.id, nombre, pcg: 2.5, refrigerante: 'R-32', apartado: '1', pcgConfirmado: true });
+    // El PCG nuevo que captura un admin queda por confirmar: solo el jefe lo confirma.
+    expect(r.json<Sustancia>()).toMatchObject({ id: propia.id, nombre, pcg: 2.5, refrigerante: 'R-32', apartado: '1', pcgConfirmado: false });
     const bit = await bitacoraDe(propia.id);
     expect(bit).toHaveLength(1);
     expect(bit[0]).toMatchObject({ tipo: 'edicion', apartado: '1', usuario_id: admin1.id });
@@ -269,6 +270,67 @@ describe('PATCH /sustancias/:id', () => {
     expect(r.json()).toEqual({ error: 'No se encontró la sustancia.' });
     expect((await patch(`/sustancias/${s.id}`, { activo: false }, jefe)).statusCode).toBe(400);
     expect((await patch('/sustancias/no-es-uuid', {}, jefe)).statusCode).toBe(400);
+  });
+});
+
+describe('quién deja confirmado el PCG', () => {
+  const confirmado = async (id: string) =>
+    (await env.consulta<{ pcg_confirmado: boolean; pcg_nota: string | null }>(sql`select pcg_confirmado, pcg_nota from utoh.sustancias where id = ${id}::uuid`))[0]!;
+  async function confirmada(pcg = 1430): Promise<string> {
+    const [f] = await env.consulta<{ id: string }>(sql`insert into utoh.sustancias (apartado, fraccion, nombre, pcg, pcg_confirmado)
+      values ('1', '2903.39.10.00', ${nombreNuevo()}, ${pcg}, true) returning id`);
+    return f!.id;
+  }
+
+  it('un admin no confirma el PCG editándolo dos veces hasta volver al mismo valor', async () => {
+    const admin1 = await personal('admin1');
+    const [f] = await env.consulta<{ id: string }>(sql`insert into utoh.sustancias (apartado, fraccion, nombre, pcg, pcg_confirmado, pcg_nota)
+      values ('1', '2903.39.10.00', ${nombreNuevo()}, 1430, false, 'Por confirmar') returning id`);
+    const id = f!.id;
+    expect((await patch(`/sustancias/${id}`, { pcg: 1430.0001 }, admin1)).statusCode).toBe(200);
+    const r = await patch(`/sustancias/${id}`, { pcg: 1430 }, admin1);
+    expect(r.statusCode).toBe(200);
+    expect(r.json<Sustancia>()).toMatchObject({ pcg: 1430, pcgConfirmado: false, pcgNota: 'Por confirmar' });
+  });
+
+  it('un admin que cambia un PCG confirmado lo deja por confirmar; si no lo toca, se conserva', async () => {
+    const admin1 = await personal('admin1');
+    const id = await confirmada();
+    expect((await patch(`/sustancias/${id}`, { nombre: nombreNuevo() }, admin1)).json<Sustancia>().pcgConfirmado).toBe(true);
+    expect((await patch(`/sustancias/${id}`, { pcg: 1430 }, admin1)).json<Sustancia>().pcgConfirmado).toBe(true);
+    expect((await patch(`/sustancias/${id}`, { pcg: 675 }, admin1)).json<Sustancia>().pcgConfirmado).toBe(false);
+    expect(await confirmado(id)).toEqual({ pcg_confirmado: false, pcg_nota: null });
+  });
+
+  it('el jefe que captura un PCG nuevo lo deja confirmado (decisión 2.9), al editar y al crear', async () => {
+    const jefe = await personal('jefe');
+    const [f] = await env.consulta<{ id: string }>(sql`insert into utoh.sustancias (apartado, fraccion, nombre, pcg, pcg_confirmado, pcg_nota)
+      values ('1', '2903.39.10.00', ${nombreNuevo()}, 1430, false, 'Por confirmar') returning id`);
+    const r = await patch(`/sustancias/${f!.id}`, { pcg: 1500 }, jefe);
+    expect(r.json<Sustancia>()).toMatchObject({ pcg: 1500, pcgConfirmado: true, pcgNota: null });
+    const creada = await env.post('/sustancias', base({ pcg: 32 }), jefe);
+    expect(creada.statusCode).toBe(201);
+    expect(creada.json<Sustancia>().pcgConfirmado).toBe(true);
+  });
+
+  it('una sustancia que crea un admin con PCG queda por confirmar', async () => {
+    const admin1 = await personal('admin1');
+    const r = await env.post('/sustancias', base({ pcg: 32 }), admin1);
+    expect(r.statusCode).toBe(201);
+    expect(r.json<Sustancia>()).toMatchObject({ pcg: 32, pcgConfirmado: false });
+  });
+
+  it('un PCG por encima de 100000 es 400 al crear y al editar', async () => {
+    const admin1 = await personal('admin1');
+    const mensaje = { error: 'El factor TCO₂eq no puede ser mayor a 100,000.' };
+    const r = await env.post('/sustancias', base({ pcg: 100_001 }), admin1);
+    expect(r.statusCode).toBe(400);
+    expect(r.json()).toEqual(mensaje);
+    const id = await confirmada();
+    const e = await patch(`/sustancias/${id}`, { pcg: 1e308 }, admin1);
+    expect(e.statusCode).toBe(400);
+    expect(e.json()).toEqual(mensaje);
+    expect((await patch(`/sustancias/${id}`, { pcg: 100_000 }, admin1)).statusCode).toBe(200);
   });
 });
 

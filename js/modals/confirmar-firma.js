@@ -9,13 +9,24 @@
     // window.confirmacionPendiente lo ven los avisos de js/core/ui.js para esperar a que cierre.
     let pendiente = null;
 
+    // SweetAlert2 interpreta como HTML el texto de showValidationMessage: el mensaje se pone como texto.
+    function mostrarMensaje(mensaje) {
+        const texto = String(mensaje || 'No se pudo confirmar el código.');
+        if (typeof window.Swal.getValidationMessage === 'function') {
+            window.Swal.showValidationMessage('');
+            const caja = window.Swal.getValidationMessage();
+            if (caja) { caja.textContent = texto; return; }
+        }
+        window.Swal.showValidationMessage(window.escapeHtml(texto));
+    }
+
     async function confirmarConServidor(valor) {
         const codigo = String(valor === undefined || valor === null ? '' : valor).replace(/\s+/g, '');
         const r = await window.clienteApi.pedir('POST', '/auth/confirmar', { codigoTotp: codigo });
         if (r.ok) return true;
         // 401: la sesión terminó y ya se mostró la pantalla de entrar; el diálogo se cierra.
         if (r.estado === 401) { if (typeof window.Swal.close === 'function') window.Swal.close(); return false; }
-        window.Swal.showValidationMessage(r.error);
+        mostrarMensaje(r.error);
         return false;
     }
 

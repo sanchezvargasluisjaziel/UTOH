@@ -6,7 +6,8 @@ import type { Apartado, BD } from '../../db/tipos.js';
 import type { Firmador } from '../../firma/firmador.js';
 import { COLUMNAS_RESOLUCION, resolucionDe, unionResoluciones, type FilaResolucion } from '../../firma/lectura.js';
 import { registrarResolucion } from '../../firma/resoluciones.js';
-import { ErrorNegocio } from '../../http/errores.js';
+import { contar } from '../../http/contador.js';
+import { demasiadas, ErrorNegocio } from '../../http/errores.js';
 import { bitacora, etiquetaApartado, type ActorBitacora } from '../comun.js';
 import type { CuerpoRegistro, RespuestaSolicitud } from './esquemas.js';
 
@@ -104,16 +105,10 @@ export function validarRegistro(cuerpo: CuerpoRegistro): DatosEmpresa {
 // ─── Límite por IP ──────────────────────────────────────────────────────────────────────────
 
 // Contador de ventana fija: INCR y, si es el primero, EXPIRE, en un solo paso atómico.
-export const SCRIPT_CONTAR = `
-local n = redis.call('INCR', KEYS[1])
-if n == 1 then redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1])) end
-return n
-`;
-
 /** Cuenta un intento de registro de esa IP (su HMAC); 429 desde el sexto en una hora. */
 export async function contarRegistroPorIp(redis: Redis, ipHmac: string): Promise<void> {
-  const n = Number(await redis.eval(SCRIPT_CONTAR, 1, `utoh:registro_ip:${ipHmac}`, VENTANA_REGISTRO_S));
-  if (n > MAX_REGISTROS_POR_IP) throw new ErrorNegocio(MENSAJE_LIMITE_REGISTRO, 429);
+  const { n, restanteS } = await contar(redis, `utoh:registro_ip:${ipHmac}`, VENTANA_REGISTRO_S);
+  if (n > MAX_REGISTROS_POR_IP) throw demasiadas(MENSAJE_LIMITE_REGISTRO, restanteS);
 }
 
 // ─── Alta de empresa ────────────────────────────────────────────────────────────────────────

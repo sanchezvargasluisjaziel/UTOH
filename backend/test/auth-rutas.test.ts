@@ -7,6 +7,7 @@ import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as sesiones from '../src/auth/sesiones.js';
 import { z } from 'zod';
+import * as contrasenas from '../src/auth/contrasenas.js';
 import { hashContrasena, verificarContrasena } from '../src/auth/contrasenas.js';
 import { claveUsuario, crearSesion, hashToken, leerSesion } from '../src/auth/sesiones.js';
 import { huellaCredencial } from '../src/auth/rutas.js';
@@ -172,24 +173,72 @@ describe('POST /auth/entrar', () => {
     }
   });
 
-  it('tras 5 fallos, el 6.º intento con la contraseña correcta da 429', async () => {
+  it('tras 5 fallos desde una IP, el 6.º intento con la contraseña correcta da 429 con Retry-After', async () => {
     const u = await crearUsuario();
     const origen = ip();
     for (let i = 0; i < 5; i++) expect((await entrar(u.usuario, 'incorrecta-' + i, origen)).statusCode).toBe(401);
     const r = await entrar(u.usuario, PASS, origen);
     expect(r.statusCode).toBe(429);
     expect(r.json()).toEqual({ error: 'Demasiados intentos. Intenta de nuevo más tarde.' });
-    // La cuenta sigue bloqueada desde otra IP.
-    expect((await entrar(u.usuario, PASS, ip())).statusCode).toBe(429);
+    expect(r.headers['retry-after']).toBe('60');
+    // El bloqueo es de la cuenta desde esa conexión: quien entra desde otra IP no queda fuera.
+    expect((await entrar(u.usuario, PASS, ip())).statusCode).toBe(200);
   });
 
-  it('5 fallos de una IP repartidos entre usuarios bloquean también a un usuario correcto', async () => {
+  it('el bloqueo por cuenta y conexión agrupa una IPv6 por su /64', async () => {
+    const u = await crearUsuario();
+    const red = `2001:db8:${randomBytes(2).toString('hex')}:${randomBytes(2).toString('hex')}`;
+    for (let i = 1; i <= 5; i++) expect((await entrar(u.usuario, `mala-${i}-mala`, `${red}::${i}`)).statusCode).toBe(401);
+    expect((await entrar(u.usuario, PASS, `${red}:aaaa:bbbb:cccc:dddd`)).statusCode).toBe(429);
+    expect((await entrar(u.usuario, PASS, `2001:db8:${randomBytes(2).toString('hex')}:1::1`)).statusCode).toBe(200);
+  });
+
+  it('el usuario se normaliza (NFKC y minúsculas) para el límite, aunque la cuenta no exista', async () => {
     const origen = ip();
-    for (let i = 0; i < 5; i++) await entrar(`nadie-${randomUUID()}`, 'x'.repeat(12), origen);
+    const nombre = `nadie-${randomBytes(4).toString('hex')}`;
+    const variantes = [nombre, nombre.toUpperCase(), nombre.normalize('NFKC').replace('n', '\uff4e'), `${nombre.slice(0, 2).toUpperCase()}${nombre.slice(2)}`, nombre];
+    for (const v of variantes) expect((await entrar(v, 'x'.repeat(12), origen)).statusCode).toBe(401);
+    expect((await entrar(nombre.toUpperCase(), 'x'.repeat(12), origen)).statusCode).toBe(429);
+  });
+
+  it('20 fallos de una IP repartidos entre usuarios bloquean también a un usuario correcto', async () => {
+    const origen = ip();
+    for (let i = 0; i < 20; i++) expect((await entrar(`nadie-${randomUUID()}`, 'x'.repeat(12), origen)).statusCode).toBe(401);
     const u = await crearUsuario();
     const r = await entrar(u.usuario, PASS, origen);
     expect(r.statusCode).toBe(429);
     expect(r.json()).toEqual({ error: 'Demasiados intentos. Intenta de nuevo más tarde.' });
+    expect((await entrar(u.usuario, PASS, ip())).statusCode).toBe(200);
+  });
+
+  it('100 fallos de una cuenta en una hora, desde IP distintas, la bloquean desde cualquier conexión', async () => {
+    const u = await crearUsuario();
+    for (let lote = 0; lote < 5; lote++) {
+      const r = await Promise.all(Array.from({ length: 20 }, (_x, i) => entrar(u.usuario, `mala-${lote}-${i}-mala`)));
+      expect(r.map((x) => x.statusCode)).toEqual(Array.from({ length: 20 }, () => 401));
+    }
+    const r = await entrar(u.usuario, PASS);
+    expect(r.statusCode).toBe(429);
+    expect(r.json()).toEqual({ error: 'Demasiados intentos. Intenta de nuevo más tarde.' });
+    expect(Number(r.headers['retry-after'])).toBe(900);
+  });
+
+  it('intentos simultáneos: solo se evalúan los que caben antes del bloqueo, aunque la contraseña correcta llegue después', async () => {
+    const u = await crearUsuario();
+    const origen = ip();
+    const verificar = vi.spyOn(contrasenas, 'verificarContrasena');
+    try {
+      const r = await Promise.all(Array.from({ length: 30 }, (_x, i) => entrar(u.usuario, i === 19 ? PASS : `mala-${i}-mala`, origen)));
+      const evaluadas = r.filter((x) => x.statusCode !== 429);
+      expect(evaluadas.length).toBeLessThanOrEqual(5);
+      expect(verificar.mock.calls.length).toBeLessThanOrEqual(5);
+      expect(r[19]!.statusCode).toBe(429);
+      for (const x of r.filter((y) => y.statusCode === 429)) expect(Number(x.headers['retry-after'])).toBeGreaterThan(0);
+    } finally {
+      verificar.mockRestore();
+    }
+    // Las 5 evaluadas fallaron: la cuenta queda bloqueada desde esa conexión.
+    expect((await entrar(u.usuario, PASS, origen)).statusCode).toBe(429);
   });
 
   it('la clave de IP del limitador es HMAC-SHA256 hex de la IP', async () => {
@@ -321,6 +370,18 @@ describe('POST /auth/contrasena', () => {
     expect(mal.json()).toEqual({ error: 'La contraseña actual no es correcta.' });
   });
 
+  it('contraseñas actuales simultáneas: solo se evalúan las que caben antes del bloqueo', async () => {
+    const u = await crearUsuario();
+    const t = tokenDe(await entrar(u.usuario, PASS));
+    const r = await Promise.all(Array.from({ length: 12 }, (_x, i) => post('/auth/contrasena', { contrasenaActual: `no es la actual ${i}`, contrasenaNueva: NUEVA }, t)));
+    const estados = r.map((x) => x.statusCode);
+    expect(estados.filter((e) => e === 400).length).toBeLessThanOrEqual(5);
+    expect(estados.every((e) => e === 400 || e === 429)).toBe(true);
+    const correcta = await post('/auth/contrasena', { contrasenaActual: PASS, contrasenaNueva: NUEVA }, t);
+    expect(correcta.statusCode).toBe(429);
+    expect(Number(correcta.headers['retry-after'])).toBeGreaterThan(0);
+  });
+
   it('al cambiarla cierra las demás sesiones, conserva la actual y deja la nueva contraseña', async () => {
     const u = await crearUsuario({ debeCambiar: true });
     const otra = tokenDe(await entrar(u.usuario, PASS));
@@ -413,6 +474,21 @@ describe('segundo factor desde una sesión completa', () => {
     } finally {
       desfase = 0;
     }
+  });
+
+  it('códigos simultáneos: solo se evalúan los que caben antes del bloqueo del segundo factor', async () => {
+    const u = await crearUsuario({ rol: 'jefe', totp: true });
+    const t1 = tokenDe(await entrar(u.usuario, PASS));
+    const t2 = tokenDe(await post('/auth/totp', { codigoTotp: codigo(u.secreto!) }, t1));
+    const r = await Promise.all(Array.from({ length: 12 }, () => post('/auth/confirmar', { codigoTotp: '000000' }, t2)));
+    const estados = r.map((x) => x.statusCode);
+    expect(estados.filter((e) => e === 400).length).toBeLessThanOrEqual(5);
+    expect(estados.filter((e) => e === 429).length).toBeGreaterThanOrEqual(7);
+    expect(estados.every((e) => e === 400 || e === 429)).toBe(true);
+    // Los 5 fallos bloquean: ni el código correcto pasa.
+    const correcto = await post('/auth/confirmar', { codigoTotp: codigo(u.secreto!) }, t2);
+    expect(correcto.statusCode).toBe(429);
+    expect(correcto.headers['retry-after']).toBe('60');
   });
 });
 
@@ -513,9 +589,10 @@ describe('otras reglas de /auth', () => {
 
   it('el bloqueo de entrada no impide cambiar la contraseña de quien ya tiene sesión', async () => {
     const u = await crearUsuario();
-    const t = tokenDe(await entrar(u.usuario, PASS));
-    for (let i = 0; i < 5; i++) await entrar(u.usuario, `mal-${i}-mal-mal`);
-    expect((await entrar(u.usuario, PASS)).statusCode).toBe(429);
+    const origen = ip();
+    const t = tokenDe(await entrar(u.usuario, PASS, origen));
+    for (let i = 0; i < 5; i++) await entrar(u.usuario, `mal-${i}-mal-mal`, origen);
+    expect((await entrar(u.usuario, PASS, origen)).statusCode).toBe(429);
     expect((await post('/auth/contrasena', { contrasenaActual: PASS, contrasenaNueva: NUEVA }, t)).statusCode).toBe(200);
   });
 
@@ -532,6 +609,72 @@ describe('otras reglas de /auth', () => {
     await sql`update utoh.usuarios set hash_contrasena = ${await hashContrasena(NUEVA)} where id = ${u.id}`.execute(dueno);
     expect((await post('/auth/totp', { codigoTotp: codigo(u.secreto!) }, token)).statusCode).toBe(401);
     expect(await bitacora(u.id)).toHaveLength(0);
+  });
+});
+
+describe('eventos de seguridad en la bitácora', () => {
+  const hmacDe = (texto: string): string => createHmac('sha256', config.hmacIpSecreto).update(texto).digest('hex');
+  async function eventos(ipHmac: string) {
+    const { rows } = await sql<{ tipo: string; accion: string; usuario_id: string | null; detalle: Record<string, unknown> | null; id_peticion: string }>`
+      select tipo, accion, usuario_id, detalle, id_peticion from utoh.bitacora where tipo = 'seguridad' and ip_hmac = ${ipHmac} order by n`.execute(dueno);
+    return rows;
+  }
+
+  beforeAll(async () => {
+    // El tope por hora es global: lo que dejaron corridas anteriores no debe llenarlo.
+    await redis.del('utoh:eventos_seguridad');
+  });
+
+  it('el fallo que bloquea la entrada deja un evento con su id de petición; los siguientes no', async () => {
+    const u = await crearUsuario();
+    const origen = ip();
+    const r = [];
+    for (let i = 0; i < 5; i++) r.push(await entrar(u.usuario, `mala-${i}-mala`, origen));
+    expect((await entrar(u.usuario, PASS, origen)).statusCode).toBe(429);
+    const filas = await eventos(hmacDe(origen));
+    expect(filas).toEqual([{
+      tipo: 'seguridad', accion: 'Se bloqueó temporalmente la entrada por intentos fallidos', usuario_id: null,
+      detalle: { alcance: ['cuenta_y_conexion'], usuario: u.usuario }, id_peticion: r[4]!.headers['x-request-id'],
+    }]);
+  });
+
+  it('el bloqueo de una cuenta que no existe no guarda lo tecleado', async () => {
+    const origen = ip();
+    const nombre = `nadie-${randomUUID()}`;
+    for (let i = 0; i < 5; i++) await entrar(nombre, 'x'.repeat(12), origen);
+    const [fila] = await eventos(hmacDe(origen));
+    expect(fila?.detalle).toEqual({ alcance: ['cuenta_y_conexion'] });
+    expect(JSON.stringify(fila)).not.toContain(nombre);
+  });
+
+  it('20 respuestas 401/403 de una conexión en 10 minutos dejan un solo evento', async () => {
+    const origen = ip();
+    const sinSesion = () => app.inject({ method: 'GET', url: '/api/v1/importaciones', headers: { origin: ORIGEN }, remoteAddress: origen });
+    const r = [];
+    for (let i = 0; i < 25; i++) r.push(await sinSesion());
+    expect(r.every((x) => x.statusCode === 401)).toBe(true);
+    // El conteo corre en onResponse, después de enviar la respuesta: se espera a que termine.
+    await vi.waitFor(async () => expect(await eventos(hmacDe(origen))).toHaveLength(1), { timeout: 3000 });
+    await vi.waitFor(async () => expect(Number(await redis.get(`utoh:rechazos_ip:${hmacDe(origen)}`))).toBe(25));
+    const filas = await eventos(hmacDe(origen));
+    expect(filas).toHaveLength(1);
+    expect(filas[0]).toMatchObject({
+      accion: 'Se rechazaron accesos repetidos sin sesión o sin permiso', usuario_id: null, id_peticion: r[19]!.headers['x-request-id'],
+      detalle: { rechazos: 20, ventanaS: 600, ultimo: { metodo: 'GET', ruta: '/api/v1/importaciones', estado: 401 } },
+    });
+  });
+
+  it('GET /auth/yo sin sesión y los 401 de la entrada no cuentan como rechazos', async () => {
+    const origen = ip();
+    for (let i = 0; i < 25; i++) {
+      expect((await app.inject({ method: 'GET', url: '/api/v1/auth/yo', headers: { origin: ORIGEN }, remoteAddress: origen })).statusCode).toBe(401);
+    }
+    for (let i = 0; i < 25; i++) expect((await entrar(`nadie-${randomUUID()}`, 'x'.repeat(12), origen)).statusCode).toBe(i < 20 ? 401 : 429);
+    // Una petición que sí cuenta, al final, marca cuándo terminaron los conteos anteriores.
+    await app.inject({ method: 'GET', url: '/api/v1/importaciones', headers: { origin: ORIGEN }, remoteAddress: origen });
+    await vi.waitFor(async () => expect(await redis.get(`utoh:rechazos_ip:${hmacDe(origen)}`)).toBe('1'));
+    expect(await redis.exists(`utoh:rechazos_ip:${hmacDe(origen)}`)).toBe(1);
+    expect((await eventos(hmacDe(origen))).map((e) => e.accion)).not.toContain('Se rechazaron accesos repetidos sin sesión o sin permiso');
   });
 });
 

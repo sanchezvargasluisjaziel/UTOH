@@ -31,6 +31,7 @@ window.openModuleImportModal = function(modNum) {
     const conSustancia = mod !== '3';
     limpiarErrorDeCampo();
     document.getElementById('import-form').reset();
+    actualizarQuitarArchivos();
     document.getElementById('modal_current_module').value = mod;
     document.getElementById('fields-mod1').classList.toggle('hidden', mod !== '1');
     document.getElementById('fields-mod2').classList.toggle('hidden', mod !== '2');
@@ -216,6 +217,30 @@ function leerDocumentos(mod) {
     return docs;
 }
 
+// Botón "Quitar" de cada campo de documentos: se ve solo con archivos elegidos (Cancelar en el selector del
+// navegador conserva la selección anterior) y vacía la selección junto con su error.
+function actualizarQuitarArchivos() {
+    document.querySelectorAll('[data-accion="quitarArchivosDoc"]').forEach(boton => {
+        const campo = document.getElementById(boton.dataset.campo);
+        boton.classList.toggle('hidden', !(campo && campo.files && campo.files.length > 0));
+    });
+}
+
+window.quitarArchivosDoc = function(id) {
+    const campo = document.getElementById(id);
+    if (!campo) return;
+    const p = document.getElementById('modal_error');
+    if (p && p.dataset.campo === id) limpiarErrorDeCampo();
+    campo.value = '';
+    actualizarQuitarArchivos();
+    // El botón se oculta: el foco vuelve al campo para no perder el lugar al usar el teclado.
+    campo.focus();
+};
+
+document.addEventListener('change', e => {
+    if (e.target && /^modal_doc_\w+$/.test(e.target.id || '')) actualizarQuitarArchivos();
+});
+
 // ---- Error junto al campo ----
 function limpiarErrorDeCampo() {
     const p = document.getElementById('modal_error');
@@ -366,7 +391,7 @@ window.onOrderDateOrCompanyChange = function() {
             document.getElementById('modal_tariff').value = '';
             document.getElementById('mod1_quota_available_text').innerText = 'Asigne primero una cuota a esta empresa en Asignación de Cuota o en el Balance de cuotas.';
         } else {
-            sel1.innerHTML = quotas.map(q => `<option value="${escapeHtml(q.substance)}">${escapeHtml(q.substance)} (Cuota: ${q.limit} Ton)</option>`).join('');
+            sel1.innerHTML = quotas.map(q => `<option value="${escapeHtml(q.substance)}">${escapeHtml(q.substance)} (Cuota: ${escapeHtml(q.limit)} Ton)</option>`).join('');
             autoFillTariffAndDetails('1');
         }
     } else if (mod === '2') {
@@ -489,6 +514,7 @@ window.registrarAccion('autoFillTariffAndDetails', el => window.autoFillTariffAn
 // Mientras se envía no se cierra: el resultado se muestra al terminar.
 window.registrarAccion('closeModal', () => { if (!importEnVuelo) window.closeModal(); });
 window.registrarAccion('quitarEnvase', el => window.quitarEnvase(el.dataset.fila));
+window.registrarAccion('quitarArchivosDoc', el => window.quitarArchivosDoc(el.dataset.campo));
 window.registrarAccion('cambiarTipoEnvase', el => window.cambiarTipoEnvase(el));
 window.registrarAccionesSimples(['agregarEnvase', 'recalcularEnvases', 'cambiarTransitoInterno']);
 window.registrarAccionesSimples(['openContextImportModal', 'onOrderDateOrCompanyChange', 'onEquipmentConditionChange', 'onEquipmentGasChange', 'updateQtyCO2Preview']);

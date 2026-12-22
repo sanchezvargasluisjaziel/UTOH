@@ -31,3 +31,17 @@ test('formatDateTimeMX formats dd/mm/aaaa hh:mm', () => {
     const ctx = loadApp(FILES);
     assert.match(ctx.formatDateTimeMX('2026-12-05T14:30:00'), /^05\/12\/2026 14:30$/);
 });
+
+test('el botón "+ Año" solo se muestra a quien tiene la pestaña de años', () => {
+    const ctx = loadApp(FILES);
+    const el = () => { const set = new Set(); return { classList: { toggle(c, on) { if (on) set.add(c); else set.delete(c); }, contains: c => set.has(c) } }; };
+    const els = { 'fiscal-year-control': el(), 'fiscal-year-add': el() };
+    ctx.document.getElementById = id => els[id] || null;
+    ctx.appState.activeTab = 'quotas';
+    const oculto = name => { ctx.updateFiscalYearControl(byName(ctx, name)); return els['fiscal-year-add'].classList.contains('hidden'); };
+    assert.strictEqual(oculto('jefe'), false);
+    assert.strictEqual(oculto('ing.sistemas'), false);
+    assert.strictEqual(oculto('admin.cuota'), true);
+    assert.strictEqual(oculto('friomax.sa'), true);
+    assert.strictEqual(els['fiscal-year-control'].classList.contains('hidden'), false);
+});

@@ -81,7 +81,7 @@ Todas bajo `/api/v1`. "Cap." es lo que revisa la ruta antes de entrar al servici
 | `GET /cuotas`, `GET /asignaciones`, `GET /sustancias`, `GET /anios`, `GET /empresas` | sesión (la seguridad por fila filtra) | |
 | `POST /cuotas`, `PATCH /cuotas/:id`, `POST /asignaciones` | `editQuotas` | |
 | `POST /sustancias`, `PATCH /sustancias/:id` | `editCatalog` | |
-| `POST /sustancias/:id/confirmar-pcg` (confirma el PCG que ya tiene, sin cambiarlo) | `decide` (jefe) | sí |
+| `POST /sustancias/:id/confirmar-pcg` (confirma el PCG que ya tiene, sin cambiarlo; un PCG que captura otro que no sea el jefe queda por confirmar) | `decide` (jefe) | sí |
 | `POST /anios` | `editYears` | |
 | `PATCH /empresas/:id` | `editCompanies` | |
 | `POST /bajas`, `POST /reactivaciones` | sesión; el servicio revisa según el tipo | solo para empresas |
@@ -133,7 +133,7 @@ npm run iniciar
 
 y abrir `http://localhost:3000`. El origen debe estar en `ORIGENES_PERMITIDOS`. Nunca uses `docker compose down -v`: borra los volúmenes con los datos. Los archivos del frontend salen con esta CSP: `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. Las respuestas de `/api/v1/**` conservan `default-src 'none'; frame-ancestors 'none'`.
 
-`CONFIANZA_PROXY` (`si` o `no`, por defecto `no`): ponla en `si` solo detrás de un proxy inverso de confianza; con `no`, los límites por IP usan la IP del socket. Con `si` y sin proxy, cualquiera podría falsear `X-Forwarded-For`.
+`CONFIANZA_PROXY` (por defecto `no`): dice a través de qué proxies inversos se lee la IP de `X-Forwarded-For`. Con `no`, los límites por IP usan la IP del socket. Con `si`, se confía en un proxy en el mismo equipo o en la red privada (`127.0.0.0/8`, `::1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`). También acepta una lista de IP o CIDR separadas por coma (por ejemplo `10.0.3.0/24`), que es lo más estricto. La API toma la última dirección que agregó un proxy de confianza, nunca la que escribió el cliente al principio del encabezado. No acepta un número de saltos: Fastify no puede validar con él al proxy inmediato.
 
 ### Rutas agregadas en esta etapa (integración del frontend)
 
@@ -184,7 +184,7 @@ Solo este comando (contexto `sistema`) puede escribir filas históricas: desde l
 
 ## Pendiente para el despliegue (Etapa 4)
 
-- [ ] Detrás del balanceador o proxy inverso, poner `CONFIANZA_PROXY=si`. Si se queda en `no`, todas las peticiones llegan con la IP del balanceador y los límites por IP (por ejemplo, el de `/verificar`) se comparten entre todos los usuarios: unos pocos agotan el límite de los demás.
+- [ ] Detrás del balanceador o proxy inverso, poner `CONFIANZA_PROXY` con la IP o el CIDR del balanceador (o `si` si está en el mismo equipo o en la red privada). Si se queda en `no`, todas las peticiones llegan con la IP del balanceador y los límites por IP (por ejemplo, el de `/verificar`) se comparten entre todos los usuarios: unos pocos agotan el límite de los demás.
 - [ ] Si la API no responde, el frontend muestra "No se pudo conectar con el servidor…" con un botón **Reintentar** en lugar de la demostración; revisar que el balanceador no conteste `404` en `/api/v1/config/cliente` cuando la API está caída (un 404 se toma como sitio estático y abre la demostración). Mejor un 502 o 503. Por la misma razón, el balanceador o la CDN deben mandar todo `/api/*` a la API y nunca reescribirlo a `index.html` (un respaldo de aplicación de una sola página contestaría `200` con HTML y el sitio también caería en la demostración).
 
 ## Pruebas de extremo a extremo
@@ -208,7 +208,7 @@ Nunca se sube `.env` ni la carpeta `secretos/` al repositorio, que es público. 
 - **Cifrado por columna:** los datos sensibles de las empresas, los de la persona autorizada de cada importación y el contenido de los documentos se guardan cifrados, ligados a su tabla, columna y fila, y la llave vive fuera de la base.
 - **Sesiones:** token aleatorio de 256 bits en la cookie `__Host-utoh_sesion` (`HttpOnly`, `Secure`, `SameSite=Strict`); en Redis solo vive su SHA-256, con inactividad de 30 minutos y máximo de 8 horas. La sesión guarda una huella de la credencial: un cambio o restablecimiento de contraseña, o la baja del usuario, la invalida aunque Redis no se purgue.
 - **CSRF:** `SameSite=Strict` más la revisión del encabezado `Origin` contra `ORIGENES_PERMITIDOS` en toda petición que no sea `GET` o `HEAD`.
-- **Contraseñas y segundo factor:** Argon2id (19456 KiB, t = 2, p = 1), límite de intentos por cuenta e IP y TOTP (RFC 6238) obligatorio para el personal; firmar pide además el código, con ventana de 5 minutos.
+- **Contraseñas y segundo factor:** Argon2id (19456 KiB, t = 2, p = 1), límite de intentos (5 fallos en 15 min por cuenta y conexión, 20 por conexión y 100 por hora por cuenta; una IPv6 cuenta por su /64; la plaza se reserva antes de verificar, así que peticiones simultáneas no prueban más) y TOTP (RFC 6238) obligatorio para el personal; firmar pide además el código, con ventana de 5 minutos.
 - **Entradas y salidas:** todo cuerpo, consulta y parámetro pasa por un esquema Zod estricto (400 si sobra algo, 413 sobre 100 KB, 415 si no es JSON; solo la subida de documentos acepta PDF, JPG o PNG de hasta 5 MB) y toda respuesta pasa por su esquema, que quita lo no declarado. Nunca salen hashes ni columnas cifradas (`test/seguridad-respuestas.test.ts`). Los errores internos dicen "Ocurrió un error. Intenta de nuevo." con el id de petición, nunca la traza.
 - **Bitácora y firmas:** cada resolución se firma y encadena; los registros de la API redactan contraseñas, códigos, cookies y tokens. Desde la migración 0014, una conexión `utoh_app` (o `utoh_sistema` sin contexto `sistema`) solo agrega resoluciones con contrato 2, sin `importada` ni `fecha_original`, y con `usuario_nombre` igual al usuario del contexto: la API no puede fabricar una resolución histórica sin firma ni firmar a nombre de otro.
 - **Confirmación de la firma:** el 403 que pide el código TOTP lleva `codigo: "confirmar_firma"` además del texto, para que el cliente lo reconozca sin depender del mensaje.

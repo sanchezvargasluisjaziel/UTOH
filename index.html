@@ -6,14 +6,14 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%236366f1'/%3E%3Ctext x='16' y='23' font-size='20' font-family='Arial' font-weight='bold' text-anchor='middle' fill='white'%3EU%3C/text%3E%3C/svg%3E">
     <title>UTOH - Sistema de Control de Importaciones (Protocolo de Montreal)</title>
     <!-- Tailwind compilado y fuentes Inter locales -->
-    <link rel="stylesheet" href="css/app.css?v=20261220">
+    <link rel="stylesheet" href="css/app.css?v=20261222">
     <!-- SweetAlert2: diálogos y notificaciones -->
-    <link rel="stylesheet" href="vendor/sweetalert2/sweetalert2.min.css?v=20261220">
+    <link rel="stylesheet" href="vendor/sweetalert2/sweetalert2.min.css?v=20261222">
     <!-- qrcode-generator: códigos QR de los comprobantes -->
-    <script src="vendor/qrcode-generator/qrcode.js?v=20261220"></script>
-    <script src="vendor/sweetalert2/sweetalert2.min.js?v=20261220"></script>
-    <script src="vendor/xlsx/xlsx.full.min.js?v=20261220"></script>
-    <link rel="stylesheet" href="css/styles.css?v=20261220">
+    <script src="vendor/qrcode-generator/qrcode.js?v=20261222"></script>
+    <script src="vendor/sweetalert2/sweetalert2.min.js?v=20261222"></script>
+    <script src="vendor/xlsx/xlsx.full.min.js?v=20261222"></script>
+    <link rel="stylesheet" href="css/styles.css?v=20261222">
 </head>
 <body class="h-screen flex flex-col overflow-hidden text-slate-800">
 
@@ -142,7 +142,7 @@
                     <span class="text-xs font-bold text-indigo-900 mr-2">Año Fiscal:</span>
                     <select id="global-fiscal-year" data-al-cambiar="renderAll" class="bg-transparent text-xs sm:text-sm font-extrabold text-indigo-700 outline-none cursor-pointer"></select>
                 </div>
-                <button data-accion="switchTab" data-tab="years" title="Agregar o editar Años Fiscales" class="px-2.5 py-1.5 bg-white hover:bg-indigo-50 text-indigo-600 border border-indigo-200 rounded-lg text-xs font-bold transition-colors">
+                <button id="fiscal-year-add" data-accion="switchTab" data-tab="years" title="Agregar o editar Años Fiscales" class="px-2.5 py-1.5 bg-white hover:bg-indigo-50 text-indigo-600 border border-indigo-200 rounded-lg text-xs font-bold transition-colors">
                     + Año
                 </button>
             </div>
@@ -466,26 +466,32 @@
                             <div id="modal_doc_factura_wrap">
                                 <label for="modal_doc_factura" class="block text-xs font-bold text-gray-700 mb-1"><span id="modal_doc_factura_nombre">Factura o proforma</span> <span class="text-red-500">*</span></label>
                                 <input type="file" id="modal_doc_factura" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" aria-required="true" aria-describedby="modal_docs_ayuda" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-gray-50 outline-none focus:ring-2 focus:ring-indigo-500">
+                                <button type="button" id="modal_doc_factura_quitar" data-accion="quitarArchivosDoc" data-campo="modal_doc_factura" aria-describedby="modal_doc_factura_nombre" class="hidden mt-1 text-xs font-semibold text-red-600 hover:underline">Quitar</button>
                             </div>
                             <div id="modal_doc_ficha_wrap">
                                 <label for="modal_doc_ficha" class="block text-xs font-bold text-gray-700 mb-1"><span id="modal_doc_ficha_nombre">Ficha de seguridad</span> <span class="text-red-500">*</span></label>
                                 <input type="file" id="modal_doc_ficha" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" aria-required="true" aria-describedby="modal_docs_ayuda" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-gray-50 outline-none focus:ring-2 focus:ring-indigo-500">
+                                <button type="button" id="modal_doc_ficha_quitar" data-accion="quitarArchivosDoc" data-campo="modal_doc_ficha" aria-describedby="modal_doc_ficha_nombre" class="hidden mt-1 text-xs font-semibold text-red-600 hover:underline">Quitar</button>
                             </div>
                             <div id="modal_doc_taller_wrap" class="hidden">
                                 <label for="modal_doc_taller" class="block text-xs font-bold text-gray-700 mb-1"><span id="modal_doc_taller_nombre">Constancia de taller</span> <span class="font-normal text-gray-500">(si aplica)</span></label>
                                 <input type="file" id="modal_doc_taller" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" aria-describedby="modal_docs_ayuda" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-gray-50 outline-none focus:ring-2 focus:ring-indigo-500">
+                                <button type="button" id="modal_doc_taller_quitar" data-accion="quitarArchivosDoc" data-campo="modal_doc_taller" aria-describedby="modal_doc_taller_nombre" class="hidden mt-1 text-xs font-semibold text-red-600 hover:underline">Quitar</button>
                             </div>
                             <div id="modal_doc_contrato_wrap" class="hidden">
                                 <label for="modal_doc_contrato" class="block text-xs font-bold text-gray-700 mb-1"><span id="modal_doc_contrato_nombre">Contrato de servicios técnicos</span> <span class="font-normal text-gray-500">(si aplica)</span></label>
                                 <input type="file" id="modal_doc_contrato" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" aria-describedby="modal_docs_ayuda" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-gray-50 outline-none focus:ring-2 focus:ring-indigo-500">
+                                <button type="button" id="modal_doc_contrato_quitar" data-accion="quitarArchivosDoc" data-campo="modal_doc_contrato" aria-describedby="modal_doc_contrato_nombre" class="hidden mt-1 text-xs font-semibold text-red-600 hover:underline">Quitar</button>
                             </div>
                             <div id="modal_doc_poder_wrap">
                                 <label for="modal_doc_poder" class="block text-xs font-bold text-gray-700 mb-1"><span id="modal_doc_poder_nombre">Poder e identidad de la persona autorizada</span> <span class="font-normal text-gray-500">(si aplica)</span></label>
                                 <input type="file" id="modal_doc_poder" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" aria-describedby="modal_docs_ayuda" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-gray-50 outline-none focus:ring-2 focus:ring-indigo-500">
+                                <button type="button" id="modal_doc_poder_quitar" data-accion="quitarArchivosDoc" data-campo="modal_doc_poder" aria-describedby="modal_doc_poder_nombre" class="hidden mt-1 text-xs font-semibold text-red-600 hover:underline">Quitar</button>
                             </div>
                             <div id="modal_doc_otro_wrap">
                                 <label for="modal_doc_otro" class="block text-xs font-bold text-gray-700 mb-1"><span id="modal_doc_otro_nombre">Otro documento</span> <span class="font-normal text-gray-500">(si aplica)</span></label>
                                 <input type="file" id="modal_doc_otro" multiple accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" aria-describedby="modal_docs_ayuda" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-gray-50 outline-none focus:ring-2 focus:ring-indigo-500">
+                                <button type="button" id="modal_doc_otro_quitar" data-accion="quitarArchivosDoc" data-campo="modal_doc_otro" aria-describedby="modal_doc_otro_nombre" class="hidden mt-1 text-xs font-semibold text-red-600 hover:underline">Quitar</button>
                             </div>
                         </div>
                     </div>
@@ -798,7 +804,7 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <div id="rec_seal_admin_box" class="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
                             <div class="text-[10px] font-bold uppercase tracking-wider text-indigo-700">1. Acuse Ejemplar Administrador (UTOH)</div>
-                            <div class="font-semibold text-gray-800 mt-0.5" id="rec_user">Admin 1 (Sistema)</div>
+                            <div class="font-semibold text-gray-800 mt-0.5" id="rec_user">—</div>
                             <div class="text-[10px] text-emerald-700 font-medium mt-0.5" id="rec_admin_status">● Entregado en Bóveda de Auditoría</div>
                         </div>
                         <div id="rec_seal_company_box" class="p-2.5 rounded-lg bg-indigo-50/60 border border-indigo-200">
@@ -827,17 +833,17 @@
     </div>
 
     <!-- 5. MODAL VERIFICADOR DE FOLIO / QR OFICIAL -->
-    <div id="verify-folio-modal" class="fixed inset-0 bg-gray-900 bg-opacity-60 hidden z-[70] flex items-center justify-center p-4 backdrop-blur-sm">
+    <div id="verify-folio-modal" data-escape="closeVerifyFolioModal" role="dialog" aria-modal="true" aria-labelledby="verify-folio-title" class="fixed inset-0 bg-gray-900 bg-opacity-60 hidden z-[70] flex items-center justify-center p-4 backdrop-blur-sm">
         <div class="bg-white rounded-xl shadow-2xl max-w-md w-full p-6 text-left">
             <div class="flex justify-between items-center mb-4">
-                <h3 class="text-lg font-bold text-gray-900">Verificador Oficial de Folio / QR</h3>
-                <button data-accion="closeVerifyFolioModal" class="text-gray-400 hover:text-red-500">✕</button>
+                <h3 id="verify-folio-title" class="text-lg font-bold text-gray-900">Verificador Oficial de Folio / QR</h3>
+                <button type="button" data-accion="closeVerifyFolioModal" aria-label="Cerrar" class="text-gray-400 hover:text-red-500">✕</button>
             </div>
             <p class="text-xs text-gray-500 mb-3">Ingrese el número de seguimiento (Ej. <code class="font-mono bg-gray-100 px-1">UTOH-2026-M1-849201</code>) para validar su autenticidad y entrega dual.</p>
-            <div class="flex space-x-2 mb-4">
-                <input type="text" id="verify_folio_input" class="flex-1 p-2.5 border border-gray-300 rounded-lg text-sm font-mono uppercase outline-none focus:ring-2 focus:ring-indigo-500" placeholder="UTOH-2026-M1-XXXXXX">
-                <button data-accion="verifyTrackingFolio" class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold">Verificar</button>
-            </div>
+            <form data-al-enviar="verifyTrackingFolio" class="flex space-x-2 mb-4" novalidate>
+                <input type="text" id="verify_folio_input" aria-label="Número de seguimiento" autocomplete="off" class="flex-1 p-2.5 border border-gray-300 rounded-lg text-sm font-mono uppercase outline-none focus:ring-2 focus:ring-indigo-500" placeholder="UTOH-2026-M1-XXXXXX">
+                <button type="submit" class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold">Verificar</button>
+            </form>
             <div id="verify_folio_result"></div>
         </div>
     </div>
@@ -867,52 +873,52 @@
     <div id="printable-report"></div>
 
     <!-- Scripts de la aplicación (el orden importa: datos → núcleo → vistas → modales → inicio) -->
-    <script src="js/data/substances-catalog.js?v=20261220"></script>
-    <script src="js/data/pcg-honduras.js?v=20261220"></script>
-    <script src="js/data/demo-data.js?v=20261220"></script>
-    <script src="js/core/acciones.js?v=20261220"></script>
-    <script src="js/core/storage.js?v=20261220"></script>
-    <script src="js/core/migrate.js?v=20261220"></script>
-    <script src="js/core/state.js?v=20261220"></script>
-    <script src="js/core/helpers.js?v=20261220"></script>
-    <script src="js/core/qr.js?v=20261220"></script>
-    <script src="js/core/auth.js?v=20261220"></script>
-    <script src="js/core/permissions.js?v=20261220"></script>
-    <script src="js/core/signature.js?v=20261220"></script>
-    <script src="js/core/tco2.js?v=20261220"></script>
-    <script src="js/core/receipt-link.js?v=20261220"></script>
-    <script src="js/core/validators.js?v=20261220"></script>
-    <script src="js/core/formulario-importacion.js?v=20261220"></script>
-    <script src="js/core/reports.js?v=20261220"></script>
-    <script src="js/core/ui.js?v=20261220"></script>
-    <script src="js/datos/modo.js?v=20261220"></script>
-    <script src="js/datos/demo.js?v=20261220"></script>
-    <script src="js/datos/cliente.js?v=20261220"></script>
-    <script src="js/datos/traduccion.js?v=20261220"></script>
-    <script src="js/datos/api.js?v=20261220"></script>
-    <script src="js/services/db.js?v=20261220"></script>
-    <script src="js/services/requests.js?v=20261220"></script>
-    <script src="js/services/export-xlsx.js?v=20261220"></script>
-    <script src="js/views/quotas.js?v=20261220"></script>
-    <script src="js/views/module1.js?v=20261220"></script>
-    <script src="js/views/module2.js?v=20261220"></script>
-    <script src="js/views/module3.js?v=20261220"></script>
-    <script src="js/views/company-portal.js?v=20261220"></script>
-    <script src="js/views/companies.js?v=20261220"></script>
-    <script src="js/views/substances.js?v=20261220"></script>
-    <script src="js/views/years.js?v=20261220"></script>
-    <script src="js/views/audit.js?v=20261220"></script>
-    <script src="js/views/login.js?v=20261220"></script>
-    <script src="js/views/sesion.js?v=20261220"></script>
-    <script src="js/views/documentos.js?v=20261220"></script>
-    <script src="js/views/requests.js?v=20261220"></script>
-    <script src="js/views/history.js?v=20261220"></script>
-    <script src="js/views/tools.js?v=20261220"></script>
-    <script src="js/modals/import-modal.js?v=20261220"></script>
-    <script src="js/modals/edit-delete.js?v=20261220"></script>
-    <script src="js/modals/receipt.js?v=20261220"></script>
-    <script src="js/modals/confirmar-firma.js?v=20261220"></script>
-    <script src="js/modals/import-db.js?v=20261220"></script>
-    <script src="js/core/app.js?v=20261220"></script>
+    <script src="js/data/substances-catalog.js?v=20261222"></script>
+    <script src="js/data/pcg-honduras.js?v=20261222"></script>
+    <script src="js/data/demo-data.js?v=20261222"></script>
+    <script src="js/core/acciones.js?v=20261222"></script>
+    <script src="js/core/storage.js?v=20261222"></script>
+    <script src="js/core/migrate.js?v=20261222"></script>
+    <script src="js/core/state.js?v=20261222"></script>
+    <script src="js/core/helpers.js?v=20261222"></script>
+    <script src="js/core/qr.js?v=20261222"></script>
+    <script src="js/core/auth.js?v=20261222"></script>
+    <script src="js/core/permissions.js?v=20261222"></script>
+    <script src="js/core/signature.js?v=20261222"></script>
+    <script src="js/core/tco2.js?v=20261222"></script>
+    <script src="js/core/receipt-link.js?v=20261222"></script>
+    <script src="js/core/validators.js?v=20261222"></script>
+    <script src="js/core/formulario-importacion.js?v=20261222"></script>
+    <script src="js/core/reports.js?v=20261222"></script>
+    <script src="js/core/ui.js?v=20261222"></script>
+    <script src="js/datos/modo.js?v=20261222"></script>
+    <script src="js/datos/demo.js?v=20261222"></script>
+    <script src="js/datos/cliente.js?v=20261222"></script>
+    <script src="js/datos/traduccion.js?v=20261222"></script>
+    <script src="js/datos/api.js?v=20261222"></script>
+    <script src="js/services/db.js?v=20261222"></script>
+    <script src="js/services/requests.js?v=20261222"></script>
+    <script src="js/services/export-xlsx.js?v=20261222"></script>
+    <script src="js/views/quotas.js?v=20261222"></script>
+    <script src="js/views/module1.js?v=20261222"></script>
+    <script src="js/views/module2.js?v=20261222"></script>
+    <script src="js/views/module3.js?v=20261222"></script>
+    <script src="js/views/company-portal.js?v=20261222"></script>
+    <script src="js/views/companies.js?v=20261222"></script>
+    <script src="js/views/substances.js?v=20261222"></script>
+    <script src="js/views/years.js?v=20261222"></script>
+    <script src="js/views/audit.js?v=20261222"></script>
+    <script src="js/views/login.js?v=20261222"></script>
+    <script src="js/views/sesion.js?v=20261222"></script>
+    <script src="js/views/documentos.js?v=20261222"></script>
+    <script src="js/views/requests.js?v=20261222"></script>
+    <script src="js/views/history.js?v=20261222"></script>
+    <script src="js/views/tools.js?v=20261222"></script>
+    <script src="js/modals/import-modal.js?v=20261222"></script>
+    <script src="js/modals/edit-delete.js?v=20261222"></script>
+    <script src="js/modals/receipt.js?v=20261222"></script>
+    <script src="js/modals/confirmar-firma.js?v=20261222"></script>
+    <script src="js/modals/import-db.js?v=20261222"></script>
+    <script src="js/core/app.js?v=20261222"></script>
 </body>
 </html>

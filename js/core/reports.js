@@ -37,7 +37,7 @@ window.renderReportToolbar = function(key) {
             <div>
                 <label class="block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">Año Fiscal</label>
                 <select data-al-cambiar="setFiscalYearFromReport" class="p-2 border border-gray-300 rounded-lg text-xs font-bold bg-white outline-none focus:ring-2 focus:ring-indigo-500">
-                    ${years.map(y => `<option value="${y.year}" ${Number(y.year) === fy ? 'selected' : ''}>AF ${y.year}</option>`).join('')}
+                    ${years.map(y => `<option value="${escapeHtml(y.year)}" ${Number(y.year) === fy ? 'selected' : ''}>AF ${escapeHtml(y.year)}</option>`).join('')}
                 </select>
             </div>
             <div>

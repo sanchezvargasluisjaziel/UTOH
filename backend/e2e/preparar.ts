@@ -51,7 +51,7 @@ async function recrearBase(urlSuper: string): Promise<void> {
 async function limpiarRedis(url: string): Promise<void> {
   const redis = new Redis(url, { maxRetriesPerRequest: 2 });
   try {
-    for (const patron of ['utoh:registro_ip:*', 'utoh:verificar_ip:*', 'utoh:intentos:*', 'utoh:sesion:*', 'utoh:sesiones_usuario:*']) {
+    for (const patron of ['utoh:registro_ip:*', 'utoh:verificar_ip:*', 'utoh:intentos:*', 'utoh:rechazos_ip:*', 'utoh:eventos_seguridad', 'utoh:sesion:*', 'utoh:sesiones_usuario:*']) {
       let cursor = '0';
       do {
         const [siguiente, llaves] = await redis.scan(cursor, 'MATCH', patron, 'COUNT', 200);

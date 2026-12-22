@@ -74,7 +74,9 @@ async function crudo(valores: Record<string, string>, fn: (trx: Transaction<BD>)
 interface FilaRls { id: string; empresa_id?: string | null; apartado?: string | null }
 
 async function filas(trx: Transaction<BD>, tabla: TablaRls): Promise<FilaRls[]> {
-  const { rows } = await sql<FilaRls>`select * from ${sql.table(`utoh.${tabla}`)}`.execute(trx);
+  // utoh_app solo lee algunas columnas de usuarios (0022: sin hash_contrasena).
+  const columnas = tabla === 'usuarios' ? sql`id, empresa_id` : sql`*`;
+  const { rows } = await sql<FilaRls>`select ${columnas} from ${sql.table(`utoh.${tabla}`)}`.execute(trx);
   return rows;
 }
 
@@ -92,8 +94,10 @@ async function verificarVacio(trx: Transaction<BD>): Promise<boolean> {
   return rows.length === 0;
 }
 
-function folio(prefijo: string): string {
-  return `${prefijo}-${randomInt(100000, 1000000)}`;
+// Fuera de sistema la base exige el folio que acaba de emitir siguiente_numero (0020): se pide en
+// la misma sentencia. En el contexto sistema (los datos base) no se revisa.
+function folio(prefijo: string): RawBuilder<unknown> {
+  return sql`(select ${prefijo}::text || '-' || lpad(utoh.siguiente_numero(${prefijo})::text, 6, '0'))`;
 }
 
 function codigoCorto(): string {
@@ -638,7 +642,7 @@ describe('usuarios: cambios permitidos', () => {
         await falla(trx, '42501', insertar('1'), undefined, 'sustancias');
         await falla(trx, '42501', sql`update utoh.sustancias set pcg_nota = 'x' where id = ${F.s1}`, undefined, 'sustancias');
         // Los folios los piden los flujos de solicitud de la empresa (por siguiente_numero, definer).
-        await sql`select utoh.siguiente_numero(${`PRUEBA-${SUF}-${ctx.rol}`})`.execute(trx);
+        await sql`select utoh.siguiente_numero('SOL-IMP-2092-M2')`.execute(trx);
       });
     }
     await como(ctxAdmin2(), async (trx) => {
@@ -812,7 +816,8 @@ describe('consecutivos', () => {
   it('utoh_app no escribe consecutivos con ningún contexto: solo siguiente_numero los avanza', async () => {
     for (const ctx of [SISTEMA, ctxJefe(), ctxIng(), ctxAdmin1(), ctxA()]) {
       await como(ctx, async (trx) => {
-        const clave = `PRUEBA-ESC-${SUF}-${ctx.rol}`;
+        // siguiente_numero solo acepta claves de folio (0020); cada vuelta se revierte.
+        const clave = 'SOL-IMP-2092-M1';
         const { rows } = await sql<{ n: string }>`select utoh.siguiente_numero(${clave})::text as n`.execute(trx);
         expect(rows[0]?.n, ctx.rol).toBe('1');
         await falla(trx, '42501', sql`insert into utoh.consecutivos (clave, ultimo) values (${`${clave}-b`}, 1)`);
