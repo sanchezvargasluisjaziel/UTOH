@@ -23,7 +23,7 @@ Respuestas de Jaziel a "Control de Importaciones UTOH: decisiones pendientes" (r
 ## Abiertas
 
 - **Formulario de equipos.** El apartado 3 se hizo con los requisitos 2026 en PDF, sin el Excel de equipos a la vista; falta compararlo.
-- **Datos de contacto de la empresa en la revisión.** El encargado revisa los registros sin ver representante, correo, teléfono ni dirección: hoy esos datos son solo del Jefe. Falta confirmar si los necesita.
+- **Datos de contacto de la empresa en la revisión.** El encargado revisa los registros sin ver representante, teléfono ni dirección (el correo sí): hoy esos datos son solo del Jefe. Falta confirmar si los necesita.
 - **Factura o ficha faltante.** La pantalla las pide para enviar. Si una no alcanza a subirse, el Jefe ve un aviso y decide. Falta confirmar si debe bloquearse la aprobación.
 - **Documentos del primer registro de la empresa** (escritura, RTN, permiso de operación) y registro de talleres y agencias aduaneras: falta definir si entran al sistema.
 - **2.7 Vigencia de la autorización.** Queda solo informativa (opción A) mientras Jaziel lo consulta con la UTOH ("Dejemos esta opción, les vamos a preguntar").
