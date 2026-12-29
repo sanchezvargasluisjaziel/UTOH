@@ -146,7 +146,7 @@ type HashCalculado = ColumnType<Buffer, never, never>;
 type HashAnterior = ColumnType<Buffer, Buffer | undefined, never>;
 type VersionCanonica = ColumnType<number, never, never>;
 
-export type TipoBitacora = 'registro' | 'solicitud' | 'resolucion' | 'cancelacion' | 'vencimiento' | 'baja'
+export type TipoBitacora = 'registro' | 'solicitud' | 'revision' | 'resolucion' | 'cancelacion' | 'vencimiento' | 'baja'
   | 'reactivacion' | 'cuota' | 'asignacion' | 'edicion' | 'sesion' | 'seguridad' | 'general';
 
 export interface TablaBitacora {
@@ -223,6 +223,21 @@ export interface TablaAdjuntos {
   creado_en: HoraServidor;
 }
 
+/** Revisión del encargado del apartado (0024). El disparador fija el nombre, la empresa, el apartado y la hora. */
+export interface TablaRevisiones {
+  id: ColumnType<string, never, never>;
+  tipo_objeto: SoloAgregar<'registro' | 'importacion'>;
+  objeto_id: SoloAgregar<string>;
+  dictamen: SoloAgregar<'recomendada' | 'no_recomendada'>;
+  motivo: SoloAgregar<string | null, string | null | undefined>;
+  usuario_id: SoloAgregar<string>;
+  usuario_nombre: ColumnType<string, never, never>;
+  empresa_id: ColumnType<string, never, never>;
+  apartado: ColumnType<Apartado, never, never>;
+  creada_en: HoraServidor;
+  confirmado_mfa_en: SoloAgregar<Date, Date | string>;
+}
+
 export interface BD {
   'utoh.empresas': TablaEmpresas;
   'utoh.usuarios': TablaUsuarios;
@@ -235,6 +250,7 @@ export interface BD {
   'utoh.solicitudes_registro': TablaSolicitudesRegistro;
   'utoh.importaciones': TablaImportaciones;
   'utoh.adjuntos': TablaAdjuntos;
+  'utoh.revisiones': TablaRevisiones;
   'utoh.bitacora': TablaBitacora;
   'utoh.resoluciones': TablaResoluciones;
   'utoh.bajas': TablaBajas;
