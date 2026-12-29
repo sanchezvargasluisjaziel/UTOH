@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { connect, type AddressInfo } from 'node:net';
 import { Writable } from 'node:stream';
 import { sql, type Transaction } from 'kysely';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import * as sesiones from '../src/auth/sesiones.js';
 import { conContexto, type Contexto } from '../src/db/contexto.js';
 import type { BD } from '../src/db/tipos.js';
 import { crearServidor } from '../src/http/servidor.js';
@@ -227,6 +229,37 @@ describe('tope de 10 documentos', () => {
     for (const x of r.filter((y) => y.statusCode === 429)) expect(x.headers['retry-after']).toBe('5');
     await subir(e);
     expect(await cuantos(e.id)).toBe(5);
+  });
+
+  it('una conexión que se corta mientras se revisa la sesión no deja su lugar ocupado', async () => {
+    const e = await pendiente();
+    await env.app.listen({ host: '127.0.0.1', port: 0 });
+    const { port } = env.app.server.address() as AddressInfo;
+    const leer = sesiones.leerSesion;
+    let revisadas = 0;
+    const espia = vi.spyOn(sesiones, 'leerSesion').mockImplementation(async (...a) => {
+      await new Promise((r) => setTimeout(r, 300));
+      const s = await leer(...a);
+      revisadas += 1;
+      return s;
+    });
+    try {
+      await Promise.all([1, 2, 3, 4].map(() => new Promise<void>((listo) => {
+        const c = connect(port, '127.0.0.1', () => {
+          c.write(`POST /api/v1/importaciones/${e.id}/adjuntos?tipo=factura&nombre=a.pdf HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: ${ORIGEN}\r\n`
+            + `Cookie: ${COOKIE}=${e.token}\r\nContent-Type: application/pdf\r\nContent-Length: 1000\r\n\r\n%PDF`);
+          setTimeout(() => c.destroy(), 100);
+        });
+        c.on('error', () => undefined);
+        c.on('close', () => listo());
+      })));
+      await vi.waitFor(() => expect(revisadas).toBe(4), { timeout: 3000 });
+      await new Promise((r) => setTimeout(r, 100));
+    } finally {
+      espia.mockRestore();
+    }
+    await subir(e);
+    expect(await cuantos(e.id)).toBe(1);
   });
 
   it('una subida que espera mientras se resuelve la solicitud ya no entra', async () => {
