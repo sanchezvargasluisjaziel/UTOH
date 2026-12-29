@@ -90,6 +90,7 @@ window.openModuleImportModal = function(modNum) {
 
     // Al abrir se empieza de cero: sin esto se conservaría lo elegido la vez anterior.
     document.getElementById(`modal_type_select_mod${mod}`).innerHTML = '';
+    sustanciaElegida = '';
     onOrderDateOrCompanyChange();
     abridorDelModal = document.activeElement;
     document.getElementById('import-modal').classList.remove('hidden');
@@ -374,13 +375,23 @@ window.closeModal = function() {
     abridorDelModal = null;
 };
 
+// Lo último elegido en este formulario. Se recuerda aparte porque, al teclear el año, la fecha pasa por años
+// sin cuota (0002, 0020…) y la lista se vacía por un momento.
+let sustanciaElegida = '';
+
 // Llena la lista y conserva lo que ya estaba elegido. Si lo elegido ya no está (por ejemplo, sin cuota en
 // el año de la nueva fecha) queda sin elegir: nunca se cambia por otra sustancia sin avisar.
 // Devuelve true si hay que llenar los datos que dependen de la sustancia (elección nueva).
 function llenarSustancias(sel, opciones, previa) {
     sel.innerHTML = opciones.map(o => `<option value="${escapeHtml(o.valor)}">${escapeHtml(o.texto)}</option>`).join('');
     if (!previa) return true;
-    if (opciones.some(o => o.valor === previa)) { sel.value = previa; return false; }
+    if (opciones.some(o => o.valor === previa)) {
+        sel.value = previa;
+        const mod = document.getElementById('modal_current_module').value;
+        const sub = window.appState.substances.find(s => s.name === previa && String(s.module) === mod);
+        document.getElementById('modal_tariff').value = sub ? sub.tariff : '';
+        return false;
+    }
     sel.insertAdjacentHTML('afterbegin', '<option value="" disabled selected>Elige de nuevo la sustancia</option>');
     sel.value = '';
     document.getElementById('modal_tariff').value = '';
@@ -397,7 +408,8 @@ window.onOrderDateOrCompanyChange = function() {
     if (badge) badge.innerText = `Contabiliza en AF ${computedFY}`;
 
     const lista = document.getElementById(`modal_type_select_mod${mod}`);
-    const previa = lista ? lista.value : '';
+    if (lista && lista.value) sustanciaElegida = lista.value;
+    const previa = sustanciaElegida;
     if (mod === '1') {
         const sel1 = document.getElementById('modal_type_select_mod1');
         const quotas = window.appState.quotas.filter(q => q.company === compName && Number(q.year) === computedFY && isActive(q) &&

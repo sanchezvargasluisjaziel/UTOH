@@ -82,6 +82,19 @@ test('si la sustancia elegida no tiene cuota en el año de la nueva fecha, hay q
     assert.notStrictEqual($(document, 'modal_type_select_mod1').value, '');
 });
 
+test('teclear el año pasa por años sin cuota: al llegar al correcto sigue la sustancia elegida', () => {
+    const { window, document } = demo('u_c1');
+    window.openModuleImportModal('1');
+    escribir(document, 'modal_type_select_mod1', 'R-134a');
+    const arancel = $(document, 'modal_tariff').value;
+    for (const f of ['0002-12-20', '0020-12-20', '0202-12-20', '2026-12-20']) escribir(document, 'modal_order_date', f);
+    assert.strictEqual($(document, 'modal_type_select_mod1').value, 'R-134a');
+    assert.strictEqual($(document, 'modal_tariff').value, arancel);
+    // Lo recordado es de este formulario: al abrirlo de nuevo empieza de cero.
+    window.openModuleImportModal('1');
+    assert.notStrictEqual($(document, 'modal_type_select_mod1').value, 'R-134a');
+});
+
 // ---------- registro repetido: el jefe ve lo que reemplaza ----------
 
 const bloque = (nombre, correo) => ({ nombre, correo, rtn: '0801-1990-100009', representante: 'Persona ' + nombre, telefono: '1', direccion: 'TGU' });
