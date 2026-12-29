@@ -1,0 +1,83 @@
+'use strict';
+// Fallos encontrados en la auditoría general del 29 de diciembre de 2026: una prueba por cada uno.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const { loadApp, DEFAULT_FILES, ROOT } = require('./harness');
+const { cargarConDom } = require('./dom');
+const { crearFetchFalso } = require('./fetch-falso');
+const { escribir, llenarModal } = require('./formulario-valido');
+
+const HTML = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+const PANTALLAS = ['js/core/reports.js', 'js/views/module3.js', 'js/views/substances.js', 'js/views/login.js', 'js/views/sesion.js', 'js/views/company-portal.js',
+    'js/modals/import-modal.js', 'js/modals/edit-delete.js', 'js/modals/receipt.js'];
+const $ = (d, id) => d.getElementById(id);
+const oculto = (d, id) => $(d, id).classList.contains('hidden');
+
+function demo(usuario) {
+    const { window, document } = cargarConDom(HTML, [...DEFAULT_FILES, ...PANTALLAS]);
+    window.elegirDatos('demo');
+    window.datosDemo.iniciar();
+    window.renderAll = () => {};
+    window.setSession(usuario);
+    return { window, document };
+}
+function api(rol, rutas = {}) {
+    const { window, document } = cargarConDom(HTML, [...DEFAULT_FILES, ...PANTALLAS]);
+    window.fetch = crearFetchFalso(rutas);
+    window.elegirDatos('api');
+    window.renderAll = () => {};
+    window.appState.usuarioSesion = window.traduccion.usuarioSesion({ id: 'u1', usuario: 'alguien', rol, empresaId: null });
+    return { window, document };
+}
+const enviar = w => w.handleImportSubmit({ preventDefault() {} });
+
+// ---------- la fecha de orden no cambia la sustancia elegida ----------
+
+test('cambiar la fecha de orden conserva la sustancia elegida y es la que se envía', async () => {
+    const { window, document } = demo('u_c1');
+    window.openModuleImportModal('1');
+    const sel = $(document, 'modal_type_select_mod1');
+    assert.notStrictEqual(sel.value, 'R-134a', 'la prueba necesita elegir otra que no sea la primera');
+    escribir(document, 'modal_type_select_mod1', 'R-134a');
+    llenarModal(document, '1');
+    escribir(document, 'modal_ashrae', 'Mezcla propia');
+    const arancel = $(document, 'modal_tariff').value;
+    escribir(document, 'modal_order_date', $(document, 'modal_order_date').value.slice(0, 8) + '15');
+    assert.strictEqual(sel.value, 'R-134a');
+    assert.strictEqual($(document, 'modal_tariff').value, arancel);
+    assert.strictEqual($(document, 'modal_ashrae').value, 'Mezcla propia');
+    escribir(document, 'modal_arrival_date', '2027-12-30');
+    await enviar(window);
+    assert.strictEqual(window.appState.imports[0].type, 'R-134a');
+});
+
+test('apartados 2 y 3: la fecha tampoco cambia la sustancia, el equipo ni si es parte o equipo', () => {
+    for (const mod of ['2', '3']) {
+        const { window, document } = demo('u_c1');
+        const u = window.appState.users.find(x => x.role === 'empresa' && window.can(x, 'requestImport', mod));
+        window.setSession(u.id);
+        window.openModuleImportModal(mod);
+        const sel = $(document, `modal_type_select_mod${mod}`);
+        const otra = sel.options[2].value;
+        escribir(document, sel.id, otra);
+        if (mod === '3') escribir(document, 'modal_item_kind', 'parte');
+        escribir(document, 'modal_order_date', '2026-12-20');
+        assert.strictEqual(sel.value, otra);
+        if (mod === '3') assert.strictEqual($(document, 'modal_item_kind').value, 'parte');
+    }
+});
+
+test('si la sustancia elegida no tiene cuota en el año de la nueva fecha, hay que volver a elegir', () => {
+    const { window, document } = demo('u_c1');
+    window.appState.quotas.push({ id: 'q-x', company: 'FrioMax S.A.', substance: 'R-22', year: 2031, limit: 10, limitCO2: null });
+    window.openModuleImportModal('1');
+    escribir(document, 'modal_type_select_mod1', 'R-134a');
+    escribir(document, 'modal_order_date', '2031-06-01');
+    assert.strictEqual($(document, 'modal_type_select_mod1').value, '');
+    assert.strictEqual($(document, 'modal_tariff').value, '');
+    // Al abrir otra vez empieza en la primera opción, como siempre.
+    window.openModuleImportModal('1');
+    assert.notStrictEqual($(document, 'modal_type_select_mod1').value, '');
+});
