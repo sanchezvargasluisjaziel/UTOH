@@ -10,6 +10,7 @@
 import { validarFormulario, type FormularioValidado } from '../modulos/importaciones/formulario.js';
 
 export const MOTIVO_PERSONAL = 'Usuario del personal: créalo con usuario:crear.';
+export const MOTIVO_REVISIONES = 'La opinión del encargado no se importa; sus movimientos quedan en la bitácora anterior, fuera del historial de la empresa.';
 export const MOTIVO_ADJUNTOS = 'El respaldo solo trae su nombre, tipo y tamaño, no los archivos.';
 
 // Las mismas constantes que el frontend (js/core/storage.js y js/modals/import-db.js).
@@ -705,6 +706,8 @@ export function analizarRespaldo(json: unknown): AnalisisRespaldo {
   }
 
   if (adjuntosOmitidos > 0) omitidos.push({ elemento: `Documentos de las importaciones (${adjuntosOmitidos})`, motivo: MOTIVO_ADJUNTOS });
+  const revisiones = [...d.registrationRequests, ...d.imports].filter((x) => esObjeto(x['review'])).length;
+  if (revisiones > 0) omitidos.push({ elemento: `Revisiones del encargado (${revisiones})`, motivo: MOTIVO_REVISIONES });
 
   // La base exige cuota para todo lo del apartado 1 y no deja rebasarla (validar_cuota_importacion).
   const sumas = new Map<string, { aprobado: number; pendiente: number }>();
@@ -788,7 +791,8 @@ export function analizarRespaldo(json: unknown): AnalisisRespaldo {
     usuario: typeof a['user'] === 'string' ? a['user'] : '',
     modulo: typeof a['module'] === 'string' ? a['module'] : '',
     accion: typeof a['action'] === 'string' ? a['action'] : '',
-    empresaClave: empresaPorClave.has(texto(a['companyId'])) ? texto(a['companyId']) : null,
+    // Las revisiones del encargado son internas: no van en la fila de la empresa, que ella puede leer.
+    empresaClave: a['kind'] !== 'revision' && empresaPorClave.has(texto(a['companyId'])) ? texto(a['companyId']) : null,
   }));
 
   if (erroresDeMas > 0) errores.push(`Y ${erroresDeMas} errores más.`);
