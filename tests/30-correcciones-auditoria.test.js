@@ -135,3 +135,34 @@ test('el 1 de enero todavía es el año fiscal anterior', () => {
     const ctx = loadApp(DEFAULT_FILES, { now: new Date(2027, 0, 1, 9).getTime() });
     assert.strictEqual(ctx.getActiveFiscalYear(), 2026);
 });
+
+// ---------- verificador interno ----------
+
+function verificar(window, document, folio) {
+    window.openVerifyFolioModal();
+    $(document, 'verify_folio_input').value = folio;
+    window.verifyTrackingFolio();
+    return $(document, 'verify_folio_result').textContent;
+}
+
+test('verificador interno: una importación anulada no sale como folio válido', () => {
+    const { window, document } = demo('u_jefe');
+    const imp = window.appState.imports.find(i => i.trackingNumber && window.importStatus(i) === 'aprobada');
+    assert.match(verificar(window, document, imp.trackingNumber), /FOLIO OFICIAL VÁLIDO/);
+    imp.status = 'anulada';
+    const texto = verificar(window, document, imp.trackingNumber);
+    assert.match(texto, /ANULADA/);
+    assert.doesNotMatch(texto, /VÁLIDO/);
+});
+
+test('demostración: una empresa no ve el comprobante de otra', () => {
+    const { window, document } = demo('u_c1');
+    const ajena = window.appState.imports.find(i => i.trackingNumber && i.company === 'FrioMax S.A.');
+    const propia = verificar(window, document, ajena.trackingNumber);
+    assert.match(propia, /VÁLIDO/);
+    window.setSession(window.appState.users.find(u => u.role === 'empresa' && u.companyId !== 'c1').id);
+    assert.match(verificar(window, document, ajena.trackingNumber), /No se encontró/);
+    $(document, 'receipt-modal').classList.add('hidden');
+    window.openReceiptById(ajena.id);
+    assert.strictEqual(oculto(document, 'receipt-modal'), true);
+});

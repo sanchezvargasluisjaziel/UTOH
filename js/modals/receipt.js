@@ -22,8 +22,15 @@ window.mostrarQrComprobante = function(verifyUrl) {
     if (enlace) enlace.removeAttribute('href');
 };
 
+// La empresa solo consulta lo suyo. En el modo conectado la API ya manda nada más lo propio.
+function puedeVerComprobante(imp) {
+    const propia = getMonitoredCompanyFilter();
+    const u = window.currentUser();
+    return !(u && u.role === 'empresa') || imp.company === propia;
+}
+
 window.openReceiptById = function(impId, mode = 'both') {
-    const imp = window.appState.imports.find(x => x.id === impId);
+    const imp = window.appState.imports.find(x => x.id === impId && puedeVerComprobante(x));
     if (!imp) return;
     const status = window.importStatus(imp);
     if (status === 'pendiente') {
@@ -282,17 +289,18 @@ window.verifyTrackingFolio = function() {
         resDiv.innerHTML = `<div class="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800 font-bold">Escriba el folio que desea verificar.</div>`;
         return;
     }
-    const found = window.appState.imports.find(i => (i.trackingNumber || '').toUpperCase() === val);
+    const found = window.appState.imports.find(i => (i.trackingNumber || '').toUpperCase() === val && puedeVerComprobante(i));
     if (!found) {
         resDiv.innerHTML = `<div class="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 font-bold">❌ No se encontró ningún movimiento con el folio "${escapeHtml(val)}".</div>`;
     } else {
+        const anulada = window.importStatus(found) === 'anulada';
         resDiv.innerHTML = `
-            <div class="p-3.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs space-y-1">
-                <div class="font-bold text-emerald-900">✓ FOLIO OFICIAL VÁLIDO (${escapeHtml(found.trackingNumber)})</div>
+            <div class="p-3.5 ${anulada ? 'bg-red-50 border-red-200' : 'bg-emerald-50 border-emerald-200'} border rounded-lg text-xs space-y-1">
+                <div class="font-bold ${anulada ? 'text-red-800' : 'text-emerald-900'}">${anulada ? '✗ IMPORTACIÓN ANULADA: este folio ya no autoriza la importación' : '✓ FOLIO OFICIAL VÁLIDO'} (${escapeHtml(found.trackingNumber)})</div>
                 <div><b>Empresa:</b> ${escapeHtml(found.company)}</div>
                 <div><b>Sustancia/Equipo:</b> ${escapeHtml(found.type)} (${escapeHtml(found.tariff)})</div>
                 <div><b>Cantidad:</b> ${found.module === '3' ? fmtNum(found.qty, 0) : fmtTM(found.qty)} ${found.module === '3' ? 'Unidades' : 'Ton'} | <b>AF:</b> ${escapeHtml(found.fiscalYear)}</div>
-                <button data-accion="abrirComprobanteDesdeVerificacion" data-id="${escapeHtml(found.id)}" class="mt-2 w-full py-1.5 bg-emerald-600 text-white rounded font-bold">Abrir Comprobante Completo</button>
+                <button data-accion="abrirComprobanteDesdeVerificacion" data-id="${escapeHtml(found.id)}" class="mt-2 w-full py-1.5 ${anulada ? 'bg-red-600' : 'bg-emerald-600'} text-white rounded font-bold">Abrir Comprobante Completo</button>
             </div>
         `;
     }
