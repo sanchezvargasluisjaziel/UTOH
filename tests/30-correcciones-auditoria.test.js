@@ -81,3 +81,32 @@ test('si la sustancia elegida no tiene cuota en el año de la nueva fecha, hay q
     window.openModuleImportModal('1');
     assert.notStrictEqual($(document, 'modal_type_select_mod1').value, '');
 });
+
+// ---------- registro repetido: el jefe ve lo que reemplaza ----------
+
+const bloque = (nombre, correo) => ({ nombre, correo, rtn: '0801-1990-100009', representante: 'Persona ' + nombre, telefono: '1', direccion: 'TGU' });
+function conRegistroRepetido(rol, bloques) {
+    const { window, document } = api(rol);
+    window.appState.companies = [{ id: 'e1', name: 'Vieja S.A.', rtn: '0801-1990-100009', email: 'vieja@x.com', assignments: [] }];
+    window.appState.registrationRequests = [window.traduccion.solicitud({
+        id: 's1', folio: 'SOL-REG-2026-000009', empresaId: 'e1', apartado: '1', estado: 'pendiente', creadaEn: '2026-12-29T10:00:00Z', venceEn: '2027-01-03T10:00:00Z',
+        resolucion: null, revision: null, reutiliza: true, ...bloques
+    })];
+    window.openRequestDetail('registro', 's1');
+    return $(document, 'request-detail-body');
+}
+
+test('registro repetido: el jefe ve los datos nuevos junto a los actuales y el aviso de la contraseña', () => {
+    const cuerpo = conRegistroRepetido('jefe', { anterior: bloque('Vieja S.A.', 'vieja@x.com'), propuesta: bloque('<b>Nueva</b> S.A.', 'nueva@x.com') });
+    const texto = cuerpo.textContent;
+    for (const t of ['Vieja S.A.', '<b>Nueva</b> S.A.', 'vieja@x.com', 'nueva@x.com', 'contraseña']) assert.ok(texto.includes(t), t);
+    assert.strictEqual(cuerpo.querySelector('b b'), null, 'lo que escribió la empresa va escapado');
+    // Solo se marcan los datos que cambian.
+    assert.deepStrictEqual(Array.from(cuerpo.querySelectorAll('[data-cambia]'), e => e.dataset.cambia), ['nombre', 'correo', 'representante']);
+});
+
+test('registro repetido: el encargado recibe el aviso, sin los datos que son solo del jefe', () => {
+    const texto = conRegistroRepetido('admin1', { anterior: null, propuesta: null }).textContent;
+    assert.match(texto, /ya existe/);
+    assert.match(texto, /solo el Jefe/i);
+});

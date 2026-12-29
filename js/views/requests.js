@@ -299,11 +299,29 @@ function findRequest(kind, id) {
     return kind === 'registro' ? (s.registrationRequests || []).find(r => r.id === id) : (s.imports || []).find(i => i.id === id);
 }
 
+const DATOS_REGISTRO = [['nombre', 'Empresa'], ['rtn', 'RTN'], ['correo', 'Correo'], ['representante', 'Representante legal'], ['telefono', 'Teléfono'], ['direccion', 'Dirección']];
+
+// Registro de una empresa que ya existe sin registro vigente: aprobarlo reemplaza sus datos y su acceso.
+// La API manda los datos nuevos solo al jefe; el encargado recibe nada más el aviso.
+function registroRepetidoHtml(r) {
+    if (!r.reutiliza || r.status !== 'pendiente') return '';
+    const aviso = t => `<div role="alert" class="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800"><b>Esta empresa ya existe en el sistema.</b> ${t}</div>`;
+    if (!r.anterior || !r.propuesta) return aviso('Pidió registrarse de nuevo y pudo cambiar sus datos; solo el Jefe ve los datos nuevos.');
+    const valor = v => escapeHtml(v || '—');
+    return `${aviso('Al aprobar se reemplazan sus datos por los nuevos y su contraseña por la que eligió quien hizo esta solicitud. Confirma con la empresa que la solicitud es suya.')}
+        <div class="overflow-x-auto"><table class="w-full text-xs border border-gray-200 rounded">
+            <thead><tr class="bg-gray-50 text-gray-500"><th class="p-2 text-left">Dato</th><th class="p-2 text-left">Actual</th><th class="p-2 text-left">Nuevo</th></tr></thead>
+            <tbody>${DATOS_REGISTRO.map(([k, etiqueta]) => {
+                const cambia = (r.anterior[k] || '') !== (r.propuesta[k] || '');
+                return `<tr${cambia ? ` data-cambia="${k}" class="bg-amber-50"` : ''}><td class="p-2 font-semibold">${etiqueta}</td><td class="p-2 break-words">${valor(r.anterior[k])}</td><td class="p-2 break-words${cambia ? ' font-bold' : ''}">${valor(r.propuesta[k])}</td></tr>`;
+            }).join('')}</tbody></table></div>`;
+}
+
 function registroDetailHtml(r) {
     const c = window.appState.companies.find(x => x.id === r.companyId) || {};
     const remaining = r.status === 'pendiente' ? window.formatRemaining(Date.parse(r.expiresAt) - Date.now()) : '';
     return `
-        ${reviewBlock(r)}
+        ${registroRepetidoHtml(r)}${reviewBlock(r)}
         <div class="grid grid-cols-2 gap-3">
             ${detailRow('Folio', r.folio)}${detailRow('Estado', REQ_STATUS_LABEL[r.status] || r.status)}
             ${detailRow('Apartado', window.moduleName(r.module))}${detailRow('Solicitada', reqDate(r.createdAt))}
