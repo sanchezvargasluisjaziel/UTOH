@@ -162,7 +162,8 @@ test('cancel, additional module and pending count', async () => {
     const jefe = ctx.appState.users.find(u => u.role === 'jefe');
     const a1 = ctx.appState.users.find(u => u.role === 'admin1');
     const a2 = ctx.appState.users.find(u => u.role === 'admin2');
-    assert.strictEqual(ctx.pendingRequestsCount(jefe), 1);
+    // Primero le toca al encargado; al jefe le cuenta cuando ya tiene su revisión.
+    assert.strictEqual(ctx.pendingRequestsCount(jefe), 0);
     assert.strictEqual(ctx.pendingRequestsCount(a1), 1);
     assert.strictEqual(ctx.pendingRequestsCount(a2), 0);
     assert.strictEqual(ctx.pendingRequestsCount(ctx.appState.users.find(u => u.role === 'ing')), 0);
@@ -172,8 +173,14 @@ test('cancel, additional module and pending count', async () => {
     ctx.setSession(emp.id);
     // Ya registrada, solicitar otro apartado sigue igual.
     assert.strictEqual((await ctx.requestAdditionalModule(r.company.id, '2')).ok, true);
-    assert.strictEqual(ctx.pendingRequestsCount(jefe), 1);
+    assert.strictEqual(ctx.pendingRequestsCount(jefe), 0);
     assert.strictEqual(ctx.pendingRequestsCount(a2), 1);
+    ctx.setSession(a2.id);
+    const pendiente = ctx.appState.registrationRequests.find(x => x.companyId === r.company.id && x.module === '2');
+    assert.strictEqual((await ctx.reviewRequest('registro', pendiente.id, 'recomendada')).ok, true);
+    assert.strictEqual(ctx.pendingRequestsCount(jefe), 1);
+    assert.strictEqual(ctx.pendingRequestsCount(a2), 0);
+    ctx.setSession(emp.id);
     assert.strictEqual((await ctx.requestAdditionalModule(r.company.id, '1')).ok, false); // ya aprobado
     assert.strictEqual((await ctx.requestAdditionalModule(r.company.id, '2')).ok, false); // pendiente
     const add = await ctx.requestAdditionalModule(r.company.id, '3');

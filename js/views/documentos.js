@@ -4,11 +4,12 @@
 
 const docsEnApi = () => !!(window.esModoApi && window.esModoApi());
 
-// Los datos de la persona autorizada y los archivos son del jefe y de la empresa dueña (la API aplica lo mismo).
+// Los datos de la persona autorizada y los archivos son del jefe, de la empresa dueña y del encargado del apartado,
+// que los necesita para revisar (la API aplica lo mismo).
 function veDatosSensibles(imp) {
     const user = window.currentUser();
     if (!user) return false;
-    if (user.role === 'jefe') return true;
+    if (user.role === 'jefe' || window.ROLE_MODULE[user.role] === String(imp.module)) return true;
     if (user.role !== 'empresa') return false;
     const empresa = window.appState.companies.find(c => c.id === user.companyId);
     return !!empresa && empresa.name === imp.company;
@@ -51,10 +52,13 @@ window.renderDocumentos = function(imp) {
     const visible = veDatosSensibles(imp);
     const nombre = a => (visible ? a.nombre : `${a.tipo}${(/\.[a-z0-9]{1,5}$/i.exec(a.nombre) || [''])[0]}`);
     const descarga = docsEnApi() && visible;
+    // La empresa puede agregar documentos mientras siga pendiente: al personal se le marcan los que el encargado no vio.
+    const usuario = window.currentUser();
+    const sinRevisar = a => !!imp.review && !!usuario && usuario.role !== 'empresa' && Date.parse(a.creadoEn) > Date.parse(imp.review.at);
     const filas = lista.map(a => `
         <li class="flex items-center justify-between gap-3 py-2">
             <div class="min-w-0"><div class="text-xs font-bold text-gray-700">${escapeHtml(F.nombreAdjunto(a.tipo, imp.module))}</div>
-            <div class="text-xs text-gray-600 break-words">${escapeHtml(nombre(a))} · ${escapeHtml(F.tamanoLegible(a.tamano))}</div></div>
+            <div class="text-xs text-gray-600 break-words">${escapeHtml(nombre(a))} · ${escapeHtml(F.tamanoLegible(a.tamano))}</div>${sinRevisar(a) ? '<div class="text-xs font-bold text-amber-800">Agregado después de la revisión del encargado</div>' : ''}</div>
             ${descarga ? `<button type="button" data-accion="descargarDocumento" data-id="${escapeHtml(imp.id)}" data-adjunto="${escapeHtml(a.id)}" aria-label="Descargar ${escapeHtml(nombre(a))}" class="shrink-0 px-3 py-1.5 bg-white border border-gray-300 rounded-lg text-xs font-bold text-gray-700 hover:bg-gray-50 disabled:opacity-50">Descargar</button>` : ''}
         </li>`).join('');
     return `<div><div class="text-xs font-bold text-gray-700 mb-1">Documentos (${lista.length})</div>

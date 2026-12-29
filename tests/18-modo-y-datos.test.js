@@ -151,7 +151,7 @@ test('en demo solo se llama a fetch para detectar el modo', async () => {
 
 const DELEGADOS = [
     'login', 'logout', 'switchDemoUser',
-    'submitRegistration', 'requestAdditionalModule', 'cancelRegistrationRequest', 'resolveRegistration', 'expireRegistrationRequests',
+    'submitRegistration', 'requestAdditionalModule', 'cancelRegistrationRequest', 'resolveRegistration', 'reviewRequest', 'expireRegistrationRequests',
     'submitImportRequest', 'addImportDocuments', 'downloadImportDocument', 'cancelImportRequest', 'resolveImportRequest', 'annulImport',
     'saveQuotaToDB', 'editQuota', 'saveAssignmentToDB',
     'addSubstance', 'editSubstance', 'confirmSubstancePcg', 'addFiscalYear', 'editFiscalYear',
@@ -233,7 +233,14 @@ const huella = estado => nodeCrypto.createHash('sha256').update(JSON.stringify(e
 
 test('datosDemo conserva la lógica: el estado final coincide con el calculado antes del traslado', async () => {
     const ctx = loadApp(undefined, { now: NOW });
+    // Desde el paso del encargado, cada decisión del jefe sin esa revisión agrega un movimiento 'revision'. Aquí se
+    // apartan antes de guardarse: todo lo demás debe dar las mismas huellas que antes de ese cambio.
+    const logAudit = ctx.logAudit;
+    const revisiones = [];
+    ctx.logAudit = (texto, modulo, meta) => (meta && meta.kind === 'revision' ? revisiones.push(texto) : logAudit(texto, modulo, meta));
     const hash = await secuencia(ctx);
+    assert.strictEqual(revisiones.length, 3);
+    assert.ok(revisiones.every(t => t.startsWith('Decidió sin la revisión del encargado')));
     // Con el formulario oficial cada importación guarda además `form` y `adjuntos`; sin esos dos campos el
     // estado sigue dando la huella anterior.
     const sinFormulario = JSON.parse(JSON.stringify(ctx.appState));
