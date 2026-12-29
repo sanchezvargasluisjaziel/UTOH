@@ -184,10 +184,18 @@ window.registrarAccion('cancelarCambioContrasena', () => {
     window.renderAll();
 });
 
+// Las ventanas flotan por encima de la pantalla de entrar: abiertas dejarían datos de la sesión anterior a la vista.
+function sesionCerrarVentanas() {
+    document.querySelectorAll('[id$="-modal"]').forEach(v => v.classList.add('hidden'));
+    const detalle = document.getElementById('request-detail-body');
+    if (detalle) detalle.textContent = '';
+}
+
 // La API terminó la sesión (401): se vacía todo y se vuelve a entrar con el aviso.
 window.alTerminarSesion = function() {
     sesionVoluntaria = false;
     if (window.datosApi) window.datosApi.vaciar();
+    sesionCerrarVentanas();
     sesionOcultarAplicacion();
     window.renderAuthScreen('login', window.clienteApi ? window.clienteApi.MENSAJE_SESION_TERMINADA : SESION_MENSAJE_SESION_TERMINADA);
 };

@@ -221,3 +221,16 @@ test('una cuota dada de baja no aparece como vigente en el portal ni en el repor
     assert.ok(!portal().includes('R-134a'));
     assert.ok(!reporte().includes('R-134a'));
 });
+
+// ---------- sesión terminada ----------
+
+test('al terminar la sesión se cierran las ventanas abiertas y se borra el detalle', () => {
+    const { window, document } = api('jefe');
+    const ventanas = Array.from(document.querySelectorAll('[id$="-modal"]'), e => e.id);
+    assert.ok(ventanas.length >= 7, ventanas.join());
+    ventanas.forEach(id => $(document, id).classList.remove('hidden'));
+    $(document, 'request-detail-body').textContent = 'Persona 0801-1990-12345';
+    window.alTerminarSesion();
+    assert.deepStrictEqual(ventanas.filter(id => !oculto(document, id)), []);
+    assert.strictEqual($(document, 'request-detail-body').textContent, '');
+});
