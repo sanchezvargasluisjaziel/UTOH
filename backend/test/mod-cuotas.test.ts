@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { dbComo } from './ayuda.js';
 import { COOKIE, montarEntorno, NO_PERMISO, ORIGEN, type Empresa, type Entorno } from './ayuda-importaciones.js';
 
 const AF = 2090;
@@ -51,7 +52,7 @@ async function personal(rol: 'jefe' | 'admin1' | 'admin2' | 'admin3' | 'ing'): P
 
 const bitacoraDe = (empresaId: string, tipo: string) =>
   env.consulta<{ accion: string; apartado: string; usuario_id: string }>(
-    sql`select accion, apartado, usuario_id from utoh.bitacora where empresa_id = ${empresaId}::uuid and tipo = ${tipo} order by id`,
+    sql`select accion, apartado, usuario_id from utoh.bitacora where empresa_id = ${empresaId}::uuid and tipo = ${tipo} order by n`,
   );
 const cuotasDe = (empresaId: string) => env.consulta<{ id: string }>(sql`select id from utoh.cuotas where empresa_id = ${empresaId}::uuid`);
 const asignacionesDe = (empresaId: string) => env.consulta<{ id: string }>(sql`select id from utoh.asignaciones where empresa_id = ${empresaId}::uuid`);
@@ -242,6 +243,37 @@ describe('PATCH /cuotas/:id', () => {
     const r = await patch(`/cuotas/${id}`, { limiteTm: 100, limiteTco2: 30 }, admin1);
     expect(r.statusCode).toBe(409);
     expect(r.json()).toEqual({ error: 'La cuota en TCO₂eq no puede ser menor a lo ya importado o solicitado (50.00 TCO₂eq).' });
+  });
+
+  it('si el PCG bajó y el límite automático ya no cubre lo importado, lo explica en lugar de fallar', async () => {
+    const { e, s, id, admin1 } = await conCuota(10, 2000);
+    const imp = await env.sembrar({ empresaId: e.empresaId, sustanciaId: s.id, cantidad: 5, anio: AF, estado: 'aprobada' });
+    await sql`alter table utoh.importaciones disable trigger user`.execute(dbComo('super'));
+    try {
+      await env.consulta(sql`update utoh.importaciones set pcg_aplicado = 2000, tco2 = 10000 where id = ${imp}::uuid`);
+    } finally {
+      await sql`alter table utoh.importaciones enable trigger user`.execute(dbComo('super'));
+    }
+    await env.consulta(sql`update utoh.sustancias set pcg = 500 where id = ${s.id}::uuid`);
+    const r = await patch(`/cuotas/${id}`, { limiteTm: 15 }, admin1);
+    expect(r.statusCode, r.body).toBe(409);
+    expect(r.json()).toEqual({ error: 'Con el PCG actual (500), 15.00 TM equivalen a 7,500.00 TCO₂eq, menos de lo ya importado o solicitado (10,000.00 TCO₂eq). Suba más la cuota o capture el límite en TCO₂eq.' });
+    // Las dos salidas que ofrece el mensaje funcionan.
+    expect((await patch(`/cuotas/${id}`, { limiteTm: 15, limiteTco2: 10000 }, admin1)).statusCode).toBe(200);
+    expect((await patch(`/cuotas/${id}`, { limiteTm: 20, limiteTco2: null }, admin1)).statusCode).toBe(200);
+  });
+
+  it('la bitácora dice cuándo cambia el límite en TCO₂eq', async () => {
+    const { e, s, id, admin1 } = await conCuota(10);
+    await patch(`/cuotas/${id}`, { limiteTm: 10, limiteTco2: 1500 }, admin1);
+    await patch(`/cuotas/${id}`, { limiteTm: 10, limiteTco2: null }, admin1);
+    const base = `Actualizó cuota de ${e.nombre} (${s.nombre}) a 10 Ton en AF ${AF}`;
+    expect((await bitacoraDe(e.empresaId, 'cuota')).map((b) => b.accion)).toEqual([
+      `${base}; límite de TCO₂eq: de automático a 1,500.00 TCO₂eq`, `${base}; límite de TCO₂eq: de 1,500.00 TCO₂eq a automático`,
+    ]);
+    const otra = await env.sustancia('1');
+    await env.post('/cuotas', { empresaId: e.empresaId, sustanciaId: otra.id, anio: AF, limiteTm: 1, limiteTco2: 40 }, admin1);
+    expect((await bitacoraDe(e.empresaId, 'cuota')).at(-1)?.accion).toBe(`Asignó nueva cuota a ${e.nombre}: 1 Ton de ${otra.nombre} (AF ${AF}); límite de TCO₂eq: 40.00 TCO₂eq`);
   });
 
   it('repite los mensajes de validación del límite', async () => {

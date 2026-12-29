@@ -139,8 +139,24 @@ async function validarLimites(trx: Transaction<BD>, d: DatosLimites): Promise<Li
       throw conflicto(`La cuota en TCO₂eq no puede ser menor a lo ya importado o solicitado (${fmtCO2(comprometidoCo2)}).`);
     }
   }
+  // Sin límite propio, el de TCO₂eq es toneladas × PCG vigente. Lo aprobado conserva el PCG con el que se
+  // aprobó, así que si el PCG bajó puede no alcanzar: la base lo rechaza (validar_cuota_cambio) y aquí se
+  // explica. Se calcula en la base para comparar con los mismos decimales.
+  if (tco2 === null && bal.usado_tco2 !== null) {
+    const { rows: autos } = await sql<{ pcg: number; limite: number; comprometido: number }>`
+      select s.pcg::float8 as pcg, (${String(tm)}::numeric * s.pcg)::float8 as limite, (b.usado_tco2 + b.pendiente_tco2)::float8 as comprometido
+      from utoh.sustancias s, utoh.saldo_cuota(${d.empresaId}::uuid, ${d.sustanciaId}::uuid, ${d.anio}::int) b
+      where s.id = ${d.sustanciaId}::uuid and ${String(tm)}::numeric * s.pcg < b.usado_tco2 + b.pendiente_tco2`.execute(trx);
+    const a = autos[0];
+    if (a) {
+      throw conflicto(`Con el PCG actual (${a.pcg}), ${fmtNum(tm)} TM equivalen a ${fmtCO2(a.limite)}, menos de lo ya importado o solicitado (${fmtCO2(centesimasArriba(a.comprometido))}). Suba más la cuota o capture el límite en TCO₂eq.`);
+    }
+  }
   return { tm, tco2 };
 }
+
+/** Límite de TCO₂eq para la bitácora; sin uno propio se calcula solo (toneladas × PCG). */
+const textoLimiteCo2 = (v: number | null): string => (v === null ? 'automático' : fmtCO2(v));
 
 interface Nombres {
   empresa: string;
@@ -171,7 +187,7 @@ export async function crearCuota(trx: Transaction<BD>, actor: ActorBitacora, c: 
     values (${c.empresaId}::uuid, ${c.sustanciaId}::uuid, ${c.anio}, ${limites.tm}, ${limites.tco2}) returning id`.execute(trx);
   const id = (rows[0] as { id: string }).id;
   await bitacora(trx, actor, 'cuota', c.empresaId, '1',
-    `Asignó nueva cuota a ${empresa.nombre}: ${limites.tm} Ton de ${sustancia.nombre} (AF ${c.anio})`,
+    `Asignó nueva cuota a ${empresa.nombre}: ${limites.tm} Ton de ${sustancia.nombre} (AF ${c.anio})${limites.tco2 === null ? '' : `; límite de TCO₂eq: ${textoLimiteCo2(limites.tco2)}`}`,
     { anio: String(c.anio), cuota: id }, idPeticion);
   return cuotaPorId(trx, id);
 }
@@ -206,8 +222,9 @@ export async function cambiarCuota(trx: Transaction<BD>, actor: ActorBitacora, i
   if (!datos.empresaActiva || !datos.sustanciaActiva) throw conflicto(MENSAJE_BAJA_EMPRESA_O_SUSTANCIA);
   if (!cuota.activo) throw conflicto(MENSAJE_CUOTA_EN_BAJA);
   await sql`update utoh.cuotas set limite_tm = ${limites.tm}, limite_tco2 = ${limites.tco2} where id = ${id}::uuid`.execute(trx);
+  const cambioCo2 = limites.tco2 === cuota.limite_tco2 ? '' : `; límite de TCO₂eq: de ${textoLimiteCo2(cuota.limite_tco2)} a ${textoLimiteCo2(limites.tco2)}`;
   await bitacora(trx, actor, 'cuota', cuota.empresa_id, '1',
-    `Actualizó cuota de ${datos.empresa} (${datos.sustancia}) a ${limites.tm} Ton en AF ${cuota.anio}`,
+    `Actualizó cuota de ${datos.empresa} (${datos.sustancia}) a ${limites.tm} Ton en AF ${cuota.anio}${cambioCo2}`,
     { anio: String(cuota.anio), cuota: id }, idPeticion);
   return cuotaPorId(trx, id);
 }
