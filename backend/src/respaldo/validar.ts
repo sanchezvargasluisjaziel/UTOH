@@ -158,6 +158,9 @@ export interface ImportacionPlan {
   resueltaEn: string | null;
   anuladaEn: string | null;
   motivoAnulacion: string | null;
+  /** Los del momento de aprobar (apartado 1); nulos si el respaldo no los trae. */
+  pcgAplicado: number | null;
+  tco2: number | null;
   /** Formulario oficial ya validado; nulo si la importación es anterior al formulario. */
   formulario: FormularioValidado | null;
 }
@@ -691,6 +694,17 @@ export function analizarRespaldo(json: unknown): AnalisisRespaldo {
       motivoAnulacion = textoONulo(anulacion?.['reason']);
       if (anuladaEn === null || motivoAnulacion === null) error(`${at}: una importación anulada necesita la fecha y el motivo de la anulación.`);
     }
+    // Lo aprobado conserva el PCG y el TCO₂eq con los que se aprobó, aunque el catálogo haya cambiado.
+    const historico = (campo: 'pcgAplicado' | 'tco2', valido: (n: number) => boolean): number | null => {
+      // eslint-disable-next-line security/detect-object-injection -- solo los dos campos de arriba
+      const v = m[campo];
+      if (!resuelta || apartado !== '1' || v === undefined || v === null) return null;
+      if (isNum(v) && valido(v)) return v;
+      error(`${at}: "${campo}" no es un número válido.`);
+      return null;
+    };
+    const pcgAplicado = historico('pcgAplicado', (n) => n > 0);
+    const tco2 = historico('tco2', (n) => n >= 0);
     if (!sustancia) continue;
     const plan: ImportacionPlan = {
       clave, folio, folioUtoh, codigo, empresaClave: empresa.clave, apartado, sustanciaClave: sustancia.clave, fraccion, cantidad: round5(cantidad),
@@ -699,7 +713,7 @@ export function analizarRespaldo(json: unknown): AnalisisRespaldo {
       estado,
       creadaEn,
       resueltaEn: estado === 'pendiente' ? null : instante(resolucion?.['at']) ?? instante(cancelacion?.['at']) ?? creadaEn,
-      anuladaEn, motivoAnulacion, formulario,
+      anuladaEn, motivoAnulacion, pcgAplicado, tco2, formulario,
     };
     importaciones.push(plan);
     indice.set(plan, i);

@@ -118,13 +118,17 @@ export async function ejecutar(argv: string[], env: Record<string, string | unde
   // Se guarda en un objeto: la ruta se fija dentro de la transacción.
   const csv: { ruta: string | null } = { ruta: null };
   try {
-    const resumen = await conContexto(db, SISTEMA, async (trx) => {
+    const { resumen, avisos } = await conContexto(db, SISTEMA, async (trx) => {
       const r = await importarRespaldo(trx, analisis, { cifrador, reloj });
       // El CSV se escribe antes de confirmar: si no se puede escribir, no se importa nada.
       csv.ruta = escribirCsv(r.temporales, reloj());
-      return r.resumen;
+      return r;
     });
     console.log(`Importación terminada: ${resumen.empresas} empresas, ${resumen.usuariosEmpresa} usuarios de empresa, ${resumen.importaciones} importaciones, ${resumen.sustanciasNuevas} sustancias nuevas.`);
+    if (avisos.length > 0) {
+      console.log('Diferencias con el catálogo de la base:');
+      for (const a of avisos) console.log(`  ${a}`);
+    }
     console.log(`Contraseñas temporales: ${String(csv.ruta)}`);
     console.log('Cada usuario debe cambiarla en su primer inicio de sesión. Entrega cada una por un canal seguro y borra el archivo después.');
     return 0;

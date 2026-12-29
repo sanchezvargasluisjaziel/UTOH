@@ -103,7 +103,7 @@ export async function importarRespaldo(
   trx: Transaction<BD>,
   analisis: AnalisisRespaldo,
   deps: DepsImportacion,
-): Promise<{ resumen: ResumenImportacion; temporales: Temporal[] }> {
+): Promise<{ resumen: ResumenImportacion; temporales: Temporal[]; avisos: string[] }> {
   const plan = analisis.plan;
   if (analisis.errores.length > 0 || plan === null) throw new ErrorImportacion('El respaldo tiene errores. No se importó nada.');
   await revisarConflictos(trx, plan);
@@ -113,11 +113,20 @@ export async function importarRespaldo(
   // Sustancias: se reutilizan las del catálogo (mismo apartado y nombre); las demás se agregan.
   const sustanciaId = new Map<string, string>();
   let sustanciasNuevas = 0;
+  const avisos: string[] = [];
   for (const s of plan.sustancias) {
-    const existente = await primero(trx, sql<{ v: string }>`select id::text as v from utoh.sustancias
-      where apartado = ${s.apartado} and lower(btrim(nombre)) = lower(btrim(${s.nombre}))`);
+    const { rows: [existente] } = await sql<{ id: string; pcg: number | null; activo: boolean }>`select id::text as id, pcg::float8 as pcg, activo
+      from utoh.sustancias where apartado = ${s.apartado} and lower(btrim(nombre)) = lower(btrim(${s.nombre}))`.execute(trx);
     if (existente !== undefined) {
-      sustanciaId.set(s.clave, existente);
+      sustanciaId.set(s.clave, existente.id);
+      const cual = `${s.nombre} (apartado ${s.apartado})`;
+      if (existente.pcg !== s.pcg) {
+        avisos.push(`${cual}: el respaldo trae el PCG ${s.pcg ?? 'vacío'} y la base tiene ${existente.pcg ?? 'ninguno'}; se conserva el de la base.`);
+      }
+      if (existente.activo !== s.activo) {
+        const como = (activo: boolean): string => (activo ? 'activa' : 'dada de baja');
+        avisos.push(`${cual}: está ${como(s.activo)} en el respaldo y ${como(existente.activo)} en la base; se conserva como está en la base.`);
+      }
       continue;
     }
     const { rows } = await sql<{ id: string }>`insert into utoh.sustancias
@@ -203,11 +212,12 @@ export async function importarRespaldo(
         ${persona ? deps.cifrador.cifrar(persona.dniAutorizada, `importaciones.dni_autorizada.${id}`) : null})`.execute(trx);
     importacionId.set(i.clave, id);
     if (i.estado === 'aprobada' || i.estado === 'anulada') {
-      // Como al aprobar en la API: en el apartado 1 el PCG aplicado es el de la sustancia y tco2 = cantidad × PCG, sin redondear.
+      // En el apartado 1 se guardan el PCG y el TCO2eq con los que se aprobó. Si el respaldo no los trae, como al
+      // aprobar en la API: el PCG de la sustancia y cantidad × PCG, sin redondear.
       await sql`update utoh.importaciones m set estado = 'aprobada', resuelta_en = ${i.resueltaEn}::timestamptz, folio_utoh = ${i.folioUtoh},
           codigo_autorizacion = ${i.codigo}, vigencia = ${i.vigencia}::date,
-          pcg_aplicado = case when m.apartado = '1' then s.pcg end,
-          tco2 = case when m.apartado = '1' and s.pcg is not null then m.cantidad * s.pcg end
+          pcg_aplicado = case when m.apartado = '1' then coalesce(${i.pcgAplicado}::numeric, s.pcg) end,
+          tco2 = case when m.apartado = '1' then coalesce(${i.tco2}::numeric, m.cantidad * coalesce(${i.pcgAplicado}::numeric, s.pcg)) end
         from utoh.sustancias s where s.id = m.sustancia_id and m.id = ${id}::uuid`.execute(trx);
       if (i.estado === 'anulada') {
         await sql`update utoh.importaciones set estado = 'anulada', anulada_en = ${i.anuladaEn}::timestamptz, motivo_anulacion = ${i.motivoAnulacion}
@@ -265,5 +275,5 @@ export async function importarRespaldo(
       values (null, ${clave === null ? null : emp(clave)}::uuid, null, 'general', 'Bitácora anterior del respaldo JSON v2', ${JSON.stringify(detalle)}::jsonb, ${idPeticion})`.execute(trx);
   }
 
-  return { resumen, temporales };
+  return { resumen, temporales, avisos };
 }
