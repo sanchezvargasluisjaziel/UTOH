@@ -86,7 +86,7 @@ window.openEditSubstanceModal = function(subId) {
     // El valor actual lo confirma solo el Jefe con el botón "Confirmar PCG" del catálogo (en los dos
     // modos): sin casilla aquí, con una pista.
     casilla.parentElement.classList.add('hidden');
-    document.getElementById('edit-modal-gwp-note').innerText = `${nota} El Jefe confirma el valor actual con "Confirmar PCG" en el catálogo; capturar un factor distinto también lo confirma.`;
+    document.getElementById('edit-modal-gwp-note').innerText = `${nota} El Jefe confirma el valor actual con "Confirmar PCG" en el catálogo; ${window.can(window.currentUser(), 'decide') ? 'capturar un factor distinto también lo confirma' : 'si capturas otro factor, queda por confirmar'}.`;
     toggleEditRefrigerantField();
 
     document.getElementById('edit-modal-limit-container').classList.add('hidden');

@@ -234,3 +234,35 @@ test('al terminar la sesión se cierran las ventanas abiertas y se borra el deta
     assert.deepStrictEqual(ventanas.filter(id => !oculto(document, id)), []);
     assert.strictEqual($(document, 'request-detail-body').textContent, '');
 });
+
+// ---------- demostración: PCG ----------
+
+test('demostración: si un encargado cambia el PCG queda por confirmar; si lo cambia el jefe, confirmado', async () => {
+    const ctx = loadApp([...DEFAULT_FILES, 'js/views/substances.js']);
+    const s = ctx.appState.substances.find(x => x.name === 'R-22');
+    const campos = gwp => ({ name: s.name, module: '1', tariff: s.tariff, refrigerant: s.refrigerant, gwp });
+    ctx.setSession('u_admin_cuota');
+    assert.strictEqual((await ctx.datos.editSubstance(s.id, campos(1234))).ok, true);
+    assert.deepStrictEqual([s.gwp, s.gwpConfirmed, s.gwpPending], [1234, false, true]);
+    assert.ok(s.gwpNote);
+    assert.doesNotMatch(ctx.appState.auditLogs[0].action, /confirmado/);
+    // La nota de "por confirmar" no se pierde al recargar.
+    ctx.applyOfficialPcg();
+    assert.strictEqual(s.gwpPending, true);
+    await ctx.datos.addSubstance({ name: 'R-Nueva', tariff: '2903.39.10.00', module: '1', refrigerant: '', gwp: 10 });
+    assert.strictEqual(ctx.appState.substances.find(x => x.name === 'R-Nueva').gwpPending, true);
+    ctx.setSession('u_jefe');
+    assert.strictEqual((await ctx.datos.editSubstance(s.id, campos(1300))).ok, true);
+    assert.deepStrictEqual([s.gwp, s.gwpConfirmed, s.gwpPending], [1300, true, false]);
+});
+
+test('los textos del PCG no le prometen al encargado que lo confirma', () => {
+    const { window, document } = demo('u_admin_cuota');
+    const s = window.appState.substances.find(x => x.gwpPending);
+    window.openEditSubstanceModal(s.id);
+    assert.doesNotMatch($(document, 'edit-modal-gwp-note').innerText, /también lo confirma/);
+    assert.doesNotMatch(window.renderSubstances(), /también quita la marca/);
+    window.setSession('u_jefe');
+    window.openEditSubstanceModal(s.id);
+    assert.match($(document, 'edit-modal-gwp-note').innerText, /también lo confirma/);
+});

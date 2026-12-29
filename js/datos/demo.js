@@ -965,6 +965,13 @@
         return { ok: true };
     };
 
+    // Decisión 2.9: solo el jefe confirma un PCG; el que captura otro queda por confirmar.
+    function marcaPcg(module, gwp) {
+        if (window.can(window.currentUser(), 'decide')) return { gwpConfirmed: true, gwpPending: false, gwpNote: '' };
+        const pendiente = String(module) === '1' && gwp !== null && gwp !== undefined;
+        return { gwpConfirmed: false, gwpPending: pendiente, gwpNote: pendiente ? 'Capturado por el encargado; falta que el Jefe lo confirme.' : '' };
+    }
+
     // campos: { name, tariff, module, refrigerant, gwp } ya limpios por la vista.
     ops.addSubstance = function(campos) {
         const { name, tariff, module, refrigerant, gwp } = campos;
@@ -976,7 +983,8 @@
             tariff,
             module,
             refrigerant,
-            gwp
+            gwp,
+            ...marcaPcg(module, gwp)
         });
         logAudit(`Agregó sustancia/equipo ${name} (${tariff}) en "${moduleName(module)}"`, 'Catálogo');
         return { ok: true };
@@ -1006,14 +1014,9 @@
                 if (a.substance === oldName && a.module === String(s.module)) a.substance = newName;
             }));
         }
-        // Capturar a mano un factor distinto confirma el PCG (quita la marca "por confirmar")
         const oldGwp = (s.gwp === null || s.gwp === undefined || s.gwp === '') ? null : Number(s.gwp);
         const confirmedNow = !!campos.confirmed;
-        if (newGwp !== oldGwp || (confirmedNow && newGwp !== null)) {
-            s.gwpConfirmed = true;
-            s.gwpPending = false;
-            s.gwpNote = '';
-        }
+        if (newGwp !== oldGwp || (confirmedNow && newGwp !== null)) Object.assign(s, marcaPcg(newModule, newGwp));
         s.name = newName;
         s.module = newModule;
         s.tariff = newTariff;

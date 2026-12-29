@@ -150,7 +150,7 @@ function pendingGwpNotice(subs) {
     return `
         <div class="mb-4 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-4 py-3 text-xs">
             <b>${pending.length} sustancia(s) con PCG por confirmar con Honduras</b> (${sinValor} sin valor todavía).
-            El Jefe confirma el valor actual con "Confirmar PCG"; capturar un valor distinto con "Editar" también quita la marca.
+            El Jefe confirma el valor actual con "Confirmar PCG"${window.can(window.currentUser(), 'decide') ? '; capturar un valor distinto con "Editar" también quita la marca' : ''}.
         </div>
     `;
 }
