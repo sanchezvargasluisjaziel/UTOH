@@ -9,6 +9,9 @@ import { registrarResolucion } from '../../firma/resoluciones.js';
 import { contar } from '../../http/contador.js';
 import { demasiadas, ErrorNegocio } from '../../http/errores.js';
 import { bitacora, etiquetaApartado, type ActorBitacora } from '../comun.js';
+import {
+  asentarDecisionSinRevision, COLUMNAS_REVISION, registrarRevision, revisionDe, unionRevision, type DatosRevisar, type FilaRevision, type SolicitudRevisada,
+} from '../revision.js';
 import type { CuerpoRegistro, RespuestaSolicitud } from './esquemas.js';
 
 type BloqueEmpresa = NonNullable<RespuestaSolicitud['anterior']>;
@@ -189,7 +192,7 @@ export async function registrarEmpresa(
 
 // ─── Solicitudes ────────────────────────────────────────────────────────────────────────────
 
-interface FilaSolicitud extends FilaResolucion {
+interface FilaSolicitud extends FilaResolucion, FilaRevision {
   id: string;
   folio: string;
   empresa_id: string;
@@ -229,11 +232,11 @@ const COLUMNAS = sql`s.id, s.folio, s.empresa_id, e.nombre as empresa_nombre, s.
   e.direccion_cifrado as anterior_direccion_cifrado,
   p.nombre as propuesta_nombre, p.rtn as propuesta_rtn, p.correo::text as propuesta_correo,
   p.representante_cifrado as propuesta_representante_cifrado, p.telefono_cifrado as propuesta_telefono_cifrado,
-  p.direccion_cifrado as propuesta_direccion_cifrado, ${COLUMNAS_RESOLUCION}`;
+  p.direccion_cifrado as propuesta_direccion_cifrado, ${COLUMNAS_RESOLUCION}, ${COLUMNAS_REVISION}`;
 const UNIONES = sql`from utoh.solicitudes_registro s
   join utoh.empresas e on e.id = s.empresa_id
   left join utoh.propuestas_registro p on p.id = s.propuesta_id
-  ${unionResoluciones('registro', sql`s.id`)}`;
+  ${unionResoluciones('registro', sql`s.id`)} ${unionRevision('registro', sql`s.id`)}`;
 
 interface QuienVe {
   rol: string;
@@ -291,6 +294,7 @@ function aSalida(f: FilaSolicitud, q?: QuienVe): RespuestaSolicitud {
     resueltaEn: f.resuelta_en === null ? null : f.resuelta_en.toISOString(),
     motivo: f.motivo,
     resolucion: resolucionDe(f),
+    revision: revisionDe(f),
   };
 }
 
@@ -367,6 +371,19 @@ export async function cancelarSolicitud(
   // No se recalcula el estado de la empresa: quien tiene sesión ya tiene un apartado aprobado.
   await bitacora(trx, actor, 'cancelacion', s.empresa_id, s.apartado,
     `Canceló la solicitud de registro [${s.folio}] en "${etiquetaApartado(s.apartado)}"`, { folio: s.folio, apartado: s.apartado }, idPeticion);
+  return (await solicitudPorId(trx, id)) as RespuestaSolicitud;
+}
+
+// ─── Revisión del encargado ─────────────────────────────────────────────────────────────────
+
+const paraRevision = (s: RespuestaSolicitud): SolicitudRevisada =>
+  ({ id: s.id, folio: s.folio, empresaId: s.empresaId, empresaNombre: s.empresaNombre, apartado: s.apartado });
+
+/** El encargado del apartado opina; la solicitud sigue pendiente (y su plazo corre) hasta que decida el jefe. */
+export async function revisarSolicitud(trx: Transaction<BD>, id: string, d: DatosRevisar): Promise<RespuestaSolicitud> {
+  const actual = await solicitudPorId(trx, id);
+  if (!actual) throw new ErrorNegocio(MENSAJE_SIN_SOLICITUD, 404);
+  await registrarRevision(trx, 'registro', paraRevision(actual), d);
   return (await solicitudPorId(trx, id)) as RespuestaSolicitud;
 }
 
@@ -465,6 +482,7 @@ export async function resolverSolicitud(
   await recalcularEmpresa(trx, actual.empresaId);
   const reemplazo = usuarioReemplazado === null ? '' : ' Se reemplazaron los datos de la empresa y la contraseña de su usuario por los de la solicitud.';
   // La bitácora va al final: su cadena es el candado más concurrido.
+  await asentarDecisionSinRevision(trx, 'registro', paraRevision(actual), actual.revision, d.usuarioId, d.idPeticion);
   await bitacora(trx, { usuarioId: d.usuarioId, empresaId: null }, 'resolucion', actual.empresaId, actual.apartado,
     `${decision === 'aprobada' ? 'Aprobó' : 'Rechazó'} la solicitud de registro [${actual.folio}] de "${actual.empresaNombre}" en "${etiquetaApartado(actual.apartado)}". Motivo: ${motivo}.${reemplazo} Firma ${firma.codigoCorto}`,
     { folio: actual.folio, apartado: actual.apartado, decision, ...(usuarioReemplazado === null ? {} : { datosReemplazados: 'si' }) }, d.idPeticion);

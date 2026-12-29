@@ -193,12 +193,12 @@ describe('datos de la persona autorizada', () => {
     i = await solicitar(e, cuerpo(e, '1', 1, { formulario: { ...formularioPrueba(1), personaAutorizada: ` ${persona} `, dniAutorizada: dni } }));
   });
 
-  it('la empresa dueña y el jefe los ven; admin e ing reciben null con el resto del formulario', async () => {
+  it('la empresa dueña, el jefe y el encargado del apartado los ven; el ing recibe null con el resto del formulario', async () => {
     expect(i.formulario).toMatchObject({ personaAutorizada: persona, dniAutorizada: dni });
-    for (const token of [e.token, tokens.jefe]) {
+    for (const token of [e.token, tokens.jefe, tokens.admin1]) {
       expect((await deLista(token, i.id))!.formulario).toEqual({ ...formularioPrueba(1), personaAutorizada: persona, dniAutorizada: dni });
     }
-    for (const token of [tokens.admin1, tokens.ing]) {
+    for (const token of [tokens.ing]) {
       expect((await deLista(token, i.id))!.formulario).toEqual({ ...formularioPrueba(1), personaAutorizada: null, dniAutorizada: null });
     }
   });

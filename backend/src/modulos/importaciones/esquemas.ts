@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { cuerpoCodigoOpcional } from '../../auth/esquemas.js';
 import { esquemaAnulacion, esquemaResolucion } from '../../firma/lectura.js';
+import { esquemaRevision, revisionVista } from '../revision.js';
 import { MEDIOS_TRANSPORTE, TIPOS_ENVASE, TIPOS_SUSTANCIA } from './formulario.js';
 
 // Las reglas de contenido (mensajes del frontend) las aplica el servicio; aquí solo se acota el
@@ -57,6 +58,7 @@ export const consultaAdjunto = z.object({ tipo: z.enum(TIPOS_ADJUNTO), nombre: z
 export const cuerpoResolver = z.strictObject({
   decision: texto(20),
   motivo: texto(2000),
+  revisionVista,
   codigoTotp: cuerpoCodigoOpcional.shape.codigoTotp,
 });
 
@@ -146,6 +148,7 @@ export const respuestaImportacion = z.object({
   // La firma de aprobar o rechazar y la de anular (null si no hay): quién firmó y con qué código.
   resolucion: esquemaResolucion.nullable(),
   anulacion: esquemaAnulacion.nullable(),
+  revision: esquemaRevision.nullable(),
   // Null en las solicitudes anteriores al formulario.
   formulario: respuestaFormulario.nullable(),
   adjuntos: z.array(respuestaAdjunto),

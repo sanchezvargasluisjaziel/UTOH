@@ -7,6 +7,7 @@ import { NOMBRE_COOKIE_SESION } from '../../http/cookie.js';
 import { demasiadas, ErrorNegocio } from '../../http/errores.js';
 import { MENSAJE_SESION_INCOMPLETA, MENSAJE_SIN_PERMISO, MENSAJE_SIN_SESION, ruta, type ApartadoRuta } from '../../http/ruta.js';
 import { can } from '../../politicas/can.js';
+import { bloquearRevision, comprobarRevisionVista, cuerpoRevisar } from '../revision.js';
 import {
   agregarAdjunto,
   descargarAdjunto,
@@ -37,6 +38,7 @@ import {
   cancelarImportacion,
   listarImportaciones,
   resolverImportacion,
+  revisarImportacion,
   solicitarImportacion,
   type Lector,
 } from './servicio.js';
@@ -100,6 +102,29 @@ export function registrarRutasImportaciones(app: FastifyInstance): void {
 
   ruta(app, {
     metodo: 'POST',
+    url: '/importaciones/:id/revisar',
+    // Los administradores tienen review; que la solicitud sea de su apartado lo decide la base (404 si no).
+    capacidad: 'review',
+    apartado: () => null,
+    confirmacionTotp: true,
+    params: paramsImportacion,
+    cuerpo: cuerpoRevisar,
+    respuesta: respuestaImportacion,
+    bloquear: (req, trx) => bloquearRevision(trx, 'importacion', req.params.id, req.body.dictamen, req.body.motivo),
+    manejar: (req, trx) => {
+      const s = req.sesion as Sesion;
+      return revisarImportacion(trx as Transaction<BD>, req.params.id, {
+        dictamen: req.body.dictamen,
+        motivo: req.body.motivo,
+        usuarioId: s.usuarioId,
+        idPeticion: req.id,
+        confirmadoMfaEn: req.confirmadoMfaEn as Date,
+      }, lector(s, req.log));
+    },
+  });
+
+  ruta(app, {
+    metodo: 'POST',
     url: '/importaciones/:id/resolver',
     // Solo el jefe tiene decide; el permiso no depende del apartado.
     capacidad: 'decide',
@@ -108,7 +133,10 @@ export function registrarRutasImportaciones(app: FastifyInstance): void {
     params: paramsImportacion,
     cuerpo: cuerpoResolver,
     respuesta: respuestaResolucion,
-    bloquear: (req, trx) => bloquearResolucion(trx, req.params.id, req.body.decision, req.body.motivo),
+    bloquear: async (req, trx) => {
+      await bloquearResolucion(trx, req.params.id, req.body.decision, req.body.motivo);
+      await comprobarRevisionVista(trx, 'importacion', req.params.id, req.body.revisionVista);
+    },
     manejar: (req, trx) => {
       const s = req.sesion as Sesion;
       return resolverImportacion(trx as Transaction<BD>, firmador, {

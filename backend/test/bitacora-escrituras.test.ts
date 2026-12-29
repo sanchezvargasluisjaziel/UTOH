@@ -47,9 +47,9 @@ const patch = (url: string, cuerpo: unknown, token: string): Promise<Respuesta> 
     remoteAddress: `10.${randomInt(0, 250)}.${randomInt(0, 250)}.${randomInt(1, 250)}`,
   });
 
-/** Corre fn con un jefe recién entrado y un código vigente para firmar. */
-async function comoJefe(fn: (token: string, codigo: string) => Promise<Respuesta>): Promise<Respuesta> {
-  const jefe = await env.crearUsuario('jefe');
+/** Corre fn con un usuario del personal (por omisión, un jefe) recién entrado y un código vigente para firmar. */
+async function comoJefe(fn: (token: string, codigo: string) => Promise<Respuesta>, rol: 'jefe' | 'admin2' = 'jefe'): Promise<Respuesta> {
+  const jefe = await env.crearUsuario(rol);
   const token = await env.entrar(jefe);
   return env.conReloj(() => fn(token, env.codigo(jefe)));
 }
@@ -152,6 +152,10 @@ const CASOS = new Map<string, () => Promise<Respuesta>>([
     const i = await importacionPendiente();
     return env.post(`/importaciones/${i.id}/cancelar`, {}, i.token);
   }],
+  ['POST /importaciones/:id/revisar', async () => {
+    const i = await importacionPendiente();
+    return comoJefe((t, codigoTotp) => env.post(`/importaciones/${i.id}/revisar`, { dictamen: 'recomendada', codigoTotp }, t), 'admin2');
+  }],
   ['POST /importaciones/:id/resolver', async () => {
     const i = await importacionPendiente();
     return comoJefe((t, codigoTotp) => env.post(`/importaciones/${i.id}/resolver`, { decision: 'aprobada', motivo: 'Cumple', codigoTotp }, t));
@@ -180,6 +184,10 @@ const CASOS = new Map<string, () => Promise<Respuesta>>([
   ['POST /registro/solicitudes/:id/cancelar', async () => {
     const s = await solicitudApartado();
     return env.post(`/registro/solicitudes/${s.id}/cancelar`, {}, s.token);
+  }],
+  ['POST /registro/solicitudes/:id/revisar', async () => {
+    const s = await solicitudApartado();
+    return comoJefe((t, codigoTotp) => env.post(`/registro/solicitudes/${s.id}/revisar`, { dictamen: 'recomendada', codigoTotp }, t), 'admin2');
   }],
   ['POST /registro/solicitudes/:id/resolver', async () => {
     const s = await solicitudApartado();

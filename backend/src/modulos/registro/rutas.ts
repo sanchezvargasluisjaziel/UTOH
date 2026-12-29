@@ -6,6 +6,7 @@ import { ErrorNegocio } from '../../http/errores.js';
 import { hmacIp, ipParaLimite } from '../../http/ip.js';
 import { MENSAJE_SIN_PERMISO, ruta } from '../../http/ruta.js';
 import { can } from '../../politicas/can.js';
+import { bloquearRevision, comprobarRevisionVista, cuerpoRevisar } from '../revision.js';
 import {
   consultaSolicitudes,
   cuerpoApartado,
@@ -24,6 +25,7 @@ import {
   listarSolicitudes,
   registrarEmpresa,
   resolverSolicitud,
+  revisarSolicitud,
   solicitarApartado,
   validarRegistro,
 } from './servicio.js';
@@ -97,6 +99,29 @@ export function registrarRutasRegistro(app: FastifyInstance): void {
 
   ruta(app, {
     metodo: 'POST',
+    url: '/registro/solicitudes/:id/revisar',
+    // Los administradores tienen review; que la solicitud sea de su apartado lo decide la base (404 si no).
+    capacidad: 'review',
+    apartado: () => null,
+    confirmacionTotp: true,
+    params: paramsSolicitud,
+    cuerpo: cuerpoRevisar,
+    respuesta: respuestaSolicitud,
+    bloquear: (req, trx) => bloquearRevision(trx, 'registro', req.params.id, req.body.dictamen, req.body.motivo),
+    manejar: (req, trx) => {
+      const s = req.sesion as Sesion;
+      return revisarSolicitud(trx as Transaction<BD>, req.params.id, {
+        dictamen: req.body.dictamen,
+        motivo: req.body.motivo,
+        usuarioId: s.usuarioId,
+        idPeticion: req.id,
+        confirmadoMfaEn: req.confirmadoMfaEn as Date,
+      });
+    },
+  });
+
+  ruta(app, {
+    metodo: 'POST',
     url: '/registro/solicitudes/:id/resolver',
     // Solo el jefe tiene decide; el permiso no depende del apartado.
     capacidad: 'decide',
@@ -105,7 +130,10 @@ export function registrarRutasRegistro(app: FastifyInstance): void {
     params: paramsSolicitud,
     cuerpo: cuerpoResolver,
     respuesta: respuestaResolucion,
-    bloquear: (req, trx) => bloquearResolucion(trx, req.params.id, req.body.decision, req.body.motivo),
+    bloquear: async (req, trx) => {
+      await bloquearResolucion(trx, req.params.id, req.body.decision, req.body.motivo);
+      await comprobarRevisionVista(trx, 'registro', req.params.id, req.body.revisionVista);
+    },
     manejar: (req, trx) => {
       const s = req.sesion as Sesion;
       return resolverSolicitud(trx as Transaction<BD>, firmador, {

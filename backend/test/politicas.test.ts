@@ -28,7 +28,7 @@ async function empresaConfirmada(trx: Parameters<typeof empresa>[0], nombre: str
 const folioConfirmado = (): string => `SOL-REG-2098-${seis()}`;
 
 const ROLES: RolUsuario[] = ['jefe', 'admin1', 'admin2', 'admin3', 'ing', 'empresa'];
-const CAPACIDADES: Capacidad[] = ['decide', 'viewRequests', 'viewModule', 'editCatalog', 'editQuotas', 'editCompanies', 'editYears', 'viewAudit', 'export', 'techTools', 'requestImport', 'annul'];
+const CAPACIDADES: Capacidad[] = ['decide', 'review', 'viewRequests', 'viewModule', 'editCatalog', 'editQuotas', 'editCompanies', 'editYears', 'viewAudit', 'export', 'techTools', 'requestImport', 'annul'];
 const APARTADOS: (Apartado | null)[] = [null, '1', '2', '3'];
 const clave = (c: Capacidad, a: Apartado | null): string => `${c}@${a ?? '-'}`;
 
@@ -37,8 +37,8 @@ const clave = (c: Capacidad, a: Apartado | null): string => `${c}@${a ?? '-'}`;
 const TODAS_SIN_JEFE = ['decide', 'viewRequests', 'viewModule', 'editCatalog', 'editQuotas', 'editCompanies', 'editYears', 'viewAudit', 'export', 'annul'];
 const jefe = TODAS_SIN_JEFE.flatMap((c) => ['-', '1', '2', '3'].map((a) => `${c}@${a}`));
 const admin = (n: string): string[] => [
-  'viewRequests@-', 'viewAudit@-', 'export@-',
-  `viewRequests@${n}`, `viewModule@${n}`, `editCatalog@${n}`, `editQuotas@${n}`, `viewAudit@${n}`, `export@${n}`,
+  'viewRequests@-', 'review@-', 'viewAudit@-', 'export@-',
+  `viewRequests@${n}`, `review@${n}`, `viewModule@${n}`, `editCatalog@${n}`, `editQuotas@${n}`, `viewAudit@${n}`, `export@${n}`,
 ];
 const ing = ['viewModule', 'viewAudit', 'export', 'techTools'].flatMap((c) => ['-', '1', '2', '3'].map((a) => `${c}@${a}`));
 const EMPRESA_APROBADA_2 = ['viewModule@2', 'requestImport@2'];
@@ -54,7 +54,7 @@ const ESPERADO: Record<RolUsuario, string[]> = {
 
 describe('can(): tabla de roles x capacidades x apartados', () => {
   for (const rol of ROLES) {
-    it(`${rol}: coincide con la tabla esperada en las 48 combinaciones`, () => {
+    it(`${rol}: coincide con la tabla esperada en las 52 combinaciones`, () => {
       const esperado = new Set(new Map(Object.entries(ESPERADO)).get(rol));
       const fallas: string[] = [];
       for (const c of CAPACIDADES) {
@@ -69,6 +69,10 @@ describe('can(): tabla de roles x capacidades x apartados', () => {
 
   it('casos clave', () => {
     expect(can({ rol: 'jefe' }, 'techTools')).toBe(false);
+    expect(can({ rol: 'jefe' }, 'review', '1')).toBe(false);
+    expect(can({ rol: 'admin2' }, 'review', '2')).toBe(true);
+    expect(can({ rol: 'admin2' }, 'review', '1')).toBe(false);
+    expect(can({ rol: 'admin2' }, 'decide', '2')).toBe(false);
     expect(can({ rol: 'jefe' }, 'requestImport', '1')).toBe(false);
     expect(can({ rol: 'admin2' }, 'viewRequests')).toBe(true);
     expect(can({ rol: 'admin2' }, 'viewRequests', '1')).toBe(false);

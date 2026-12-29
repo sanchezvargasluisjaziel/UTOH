@@ -111,7 +111,7 @@ export interface Descarga {
   abrir: (cifrador: Cifrador) => Buffer;
 }
 
-/** Solo devuelve filas para el jefe y la empresa dueña; para los demás el documento no existe. */
+/** Solo devuelve filas para el jefe, la empresa dueña y el encargado del apartado; para los demás el documento no existe. */
 export async function descargarAdjunto(trx: Transaction<BD>, importacionId: string, adjuntoId: string): Promise<Descarga> {
   const { rows } = await sql<{ nombre: string; mime: string; sha256: Buffer; contenido_cifrado: Buffer }>`
     select nombre, mime, sha256, contenido_cifrado from utoh.leer_adjunto(${importacionId}::uuid, ${adjuntoId}::uuid)`.execute(trx);

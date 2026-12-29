@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 const TIPOS_BITACORA = [
-  'registro', 'solicitud', 'resolucion', 'cancelacion', 'vencimiento', 'baja', 'reactivacion',
+  'registro', 'solicitud', 'revision', 'resolucion', 'cancelacion', 'vencimiento', 'baja', 'reactivacion',
   'cuota', 'asignacion', 'edicion', 'sesion', 'seguridad', 'general',
 ] as const;
 
