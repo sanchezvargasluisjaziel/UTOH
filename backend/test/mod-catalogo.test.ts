@@ -121,7 +121,7 @@ describe('POST /sustancias y GET /sustancias', () => {
     const bit = await bitacoraDe(s.id);
     expect(bit).toHaveLength(1);
     expect(bit[0]).toMatchObject({ tipo: 'edicion', apartado: '1', usuario_id: jefe.id });
-    expect(bit[0]?.accion).toBe(`Agregó sustancia/equipo ${nombre} (2903.39.10.00) en "Sustancias reguladas sujetas a cuota"`);
+    expect(bit[0]?.accion).toBe(`Agregó sustancia/equipo ${nombre} (2903.39.10.00) en "Sustancias reguladas sujetas a cuota"; PCG 1430`);
   });
 
   it('en el apartado 3 el factor se ignora', async () => {
@@ -208,6 +208,10 @@ describe('PATCH /sustancias/:id', () => {
     const bit = await bitacoraDe(propia.id);
     expect(bit).toHaveLength(1);
     expect(bit[0]).toMatchObject({ tipo: 'edicion', apartado: '1', usuario_id: admin1.id });
+    expect(bit[0]?.accion).toMatch(/; PCG: de sin dato a 2\.5$/);
+    // Sin cambio de PCG no se menciona.
+    await patch(`/sustancias/${propia.id}`, { refrigerante: 'R-33' }, token);
+    expect((await bitacoraDe(propia.id)).at(-1)?.accion).not.toContain('PCG');
 
     const ajena = await env.sustancia('2');
     for (const cuerpo of [{ nombre: nombreNuevo() }, {}, { apartado: '2' }]) {

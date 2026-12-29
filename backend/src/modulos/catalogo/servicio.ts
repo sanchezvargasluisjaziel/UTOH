@@ -123,7 +123,7 @@ export async function crearSustancia(
     returning id`.execute(trx);
   const id = (rows[0] as { id: string }).id;
   await bitacora(trx, actor, 'edicion', null, datos.apartado,
-    `Agregó sustancia/equipo ${datos.nombre} (${datos.fraccion}) en "${etiquetaApartado(datos.apartado)}"`,
+    `Agregó sustancia/equipo ${datos.nombre} (${datos.fraccion}) en "${etiquetaApartado(datos.apartado)}"${pcg === null ? '' : `; PCG ${pcg}`}`,
     { sustancia: id }, idPeticion);
   return sustanciaPorId(trx, id);
 }
@@ -191,7 +191,8 @@ export async function cambiarSustancia(
     pcg_confirmado = ${confirmado}, pcg_nota = ${nota}
     where id = ${id}::uuid`.execute(trx);
   await bitacora(trx, actor, 'edicion', null, datos.apartado,
-    `Editó sustancia/equipo ${datos.nombre} (${datos.fraccion}) en "${etiquetaApartado(datos.apartado)}"`,
+    `Editó sustancia/equipo ${datos.nombre} (${datos.fraccion}) en "${etiquetaApartado(datos.apartado)}"${
+      cambioPcg ? `; PCG: de ${actual.pcg ?? 'sin dato'} a ${pcg ?? 'sin dato'}` : ''}`,
     { sustancia: id }, idPeticion);
   return sustanciaPorId(trx, id);
 }
