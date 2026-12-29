@@ -194,3 +194,16 @@ test('equipos: el gas elegido del catálogo se ve por su nombre en el detalle, l
         assert.ok(codigo.includes('gasDelEquipo(') && !/escapeHtml\(\w+\.gasLabel|imp\.gasLabel\)/.test(codigo), f);
     }
 });
+
+// ---------- entrar con correo ----------
+
+test('modo conectado: la pantalla no ofrece entrar con el correo; la demostración sí', () => {
+    const c = api('jefe');
+    c.window.renderAuthScreen('login');
+    assert.doesNotMatch($(c.document, 'auth-screen').textContent, /correo/i);
+    c.window.renderAuthScreen('register');
+    assert.doesNotMatch($(c.document, 'auth-screen').textContent, /sirve para iniciar sesión/);
+    const d = demo('u_jefe');
+    d.window.renderAuthScreen('login');
+    assert.match($(d.document, 'auth-screen').textContent, /Usuario o correo/);
+});

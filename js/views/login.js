@@ -52,11 +52,11 @@ function renderLoginForm(aviso) {
     const avisoHtml = aviso ? `<div id="login_aviso" role="alert" class="mb-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-900">${escapeHtml(aviso)}</div>` : '';
     return authShell(`
         <h1 class="text-xl font-bold text-slate-900 mb-1">Iniciar sesión</h1>
-        <p class="text-xs text-slate-500 mb-5">Ingresa con tu usuario o correo.</p>
+        <p class="text-xs text-slate-500 mb-5">${esApi ? 'Ingresa con tu usuario.' : 'Ingresa con tu usuario o correo.'}</p>
         ${avisoHtml}
         <form data-al-enviar="handleLoginSubmit" class="space-y-4" novalidate>
             <div>
-                <label for="login_identifier" class="block text-xs font-bold text-slate-700 mb-1">Usuario o correo</label>
+                <label for="login_identifier" class="block text-xs font-bold text-slate-700 mb-1">${esApi ? 'Usuario' : 'Usuario o correo'}</label>
                 <input type="text" id="login_identifier" autocomplete="username" autofocus class="${LOGIN_INPUT_CLASS}" placeholder="jefe">
             </div>
             <div>
@@ -93,7 +93,7 @@ function renderRegisterForm() {
             ${field('reg_name', 'Razón social', 'text', 'maxlength="120" autocomplete="organization"')}
             ${field('reg_rtn', 'RTN (14 dígitos)', 'text', 'maxlength="20" placeholder="0801-1999-123456"')}
             ${field('reg_legal_rep', 'Representante legal', 'text', 'maxlength="120"')}
-            ${field('reg_email', 'Correo (también sirve para iniciar sesión)', 'email', 'autocomplete="email"')}
+            ${field('reg_email', window.esModoApi && window.esModoApi() ? 'Correo' : 'Correo (también sirve para iniciar sesión)', 'email', 'autocomplete="email"')}
             ${field('reg_phone', 'Teléfono', 'tel', 'maxlength="30"')}
             ${field('reg_address', 'Dirección', 'text', 'maxlength="200"')}
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
