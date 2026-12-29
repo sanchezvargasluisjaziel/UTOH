@@ -191,7 +191,7 @@ function buildModuleReport(mod) {
     }
 
     if (mod === '1') {
-        let quotas = window.appState.quotas.filter(q => Number(q.year) === fy);
+        let quotas = window.appState.quotas.filter(q => Number(q.year) === fy && isActive(q));
         if (monitored) quotas = quotas.filter(q => q.company === monitored);
         html += `<h2 class="rpt-h2 rpt-h2-balance">Balance anual de cuotas (AF ${fy}, no depende del mes seleccionado)</h2>
             <table class="rpt-tabla"><thead><tr>

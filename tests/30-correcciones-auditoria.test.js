@@ -207,3 +207,17 @@ test('modo conectado: la pantalla no ofrece entrar con el correo; la demostraciÃ
     d.window.renderAuthScreen('login');
     assert.match($(d.document, 'auth-screen').textContent, /Usuario o correo/);
 });
+
+// ---------- cuotas dadas de baja ----------
+
+test('una cuota dada de baja no aparece como vigente en el portal ni en el reporte', () => {
+    const { window } = demo('u_c1');
+    const q = window.appState.quotas.find(x => x.company === 'FrioMax S.A.' && x.substance === 'R-134a' && Number(x.year) === 2026);
+    const portal = () => window.eval('portalQuotasHtml')({ name: 'FrioMax S.A.' }, 2026);
+    const reporte = () => { const h = window.eval('buildModuleReport')('1'); return h.slice(h.indexOf('Balance anual')); };
+    window.appState.imports = [];
+    assert.ok(portal().includes('R-134a') && reporte().includes('R-134a'));
+    q.active = false;
+    assert.ok(!portal().includes('R-134a'));
+    assert.ok(!reporte().includes('R-134a'));
+});

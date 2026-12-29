@@ -88,7 +88,7 @@ function portalModuleCard(company, mod) {
 }
 
 function portalQuotasHtml(company, fy) {
-    const quotas = window.appState.quotas.filter(q => q.company === company.name && Number(q.year) === fy);
+    const quotas = window.appState.quotas.filter(q => q.company === company.name && Number(q.year) === fy && isActive(q));
     return `
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5 mb-6">
             <h3 class="font-bold text-gray-800 text-sm mb-3">Mis cuotas autorizadas (AF ${escapeHtml(fy)})</h3>
