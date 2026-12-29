@@ -70,12 +70,14 @@ Todas bajo `/api/v1`. "Cap." es lo que revisa la ruta antes de entrar al servici
 | `POST /registro` | pública (5 por IP por hora) | |
 | `POST /registro/apartados`, `POST /registro/solicitudes/:id/cancelar` | sesión (empresa) | |
 | `GET /registro/solicitudes` | sesión (`viewRequests` para el personal; empresa: las suyas) | |
+| `POST /registro/solicitudes/:id/revisar` | `review` (admin del apartado; de otro, 404) | sí |
 | `POST /registro/solicitudes/:id/resolver` | `decide` (jefe) | sí |
 | `GET /importaciones` | sesión (`viewModule` o `viewRequests` para el personal; empresa: las suyas) | |
 | `POST /importaciones` | `requestImport` | |
 | `POST /importaciones/:id/adjuntos` | sesión (empresa dueña, solicitud pendiente) | |
-| `GET /importaciones/:id/adjuntos/:adjuntoId` | sesión (jefe o empresa dueña; para los demás, 404) | |
+| `GET /importaciones/:id/adjuntos/:adjuntoId` | sesión (jefe, empresa dueña o admin del apartado; para los demás, 404) | |
 | `POST /importaciones/:id/cancelar` | sesión (empresa dueña) | |
+| `POST /importaciones/:id/revisar` | `review` (admin del apartado; de otro, 404) | sí |
 | `POST /importaciones/:id/resolver` | `decide` (jefe) | sí |
 | `POST /importaciones/:id/anular` | `annul` (jefe) | sí |
 | `GET /cuotas`, `GET /asignaciones`, `GET /sustancias`, `GET /anios`, `GET /empresas` | sesión (la seguridad por fila filtra) | |
@@ -103,10 +105,21 @@ Los dos restablecimientos piden el código del segundo factor de quien los ejecu
 `POST /importaciones` exige `fechaLlegada` y `formulario` (contrato en `docs/superpowers/specs/2026-12-20-formulario-importacion-design.md`). Las reglas están en `src/modulos/importaciones/formulario.ts`: responde 400 con el primer dato que falta ("Falta: Número de factura.") o que no es válido. `test/formulario.test.ts` compara sus mensajes con los de la demostración.
 
 - **Cantidad:** en los apartados 1 y 2 debe ser la suma de los envases, calculada en centésimas de kg enteras (340.5 kg son 0.3405 TM). Las toneladas admiten 5 decimales; el TCO2eq se guarda y se compara exacto, y se redondea a 2 solo al mostrarlo.
-- **Datos personales:** el nombre y el DNI de la persona autorizada se guardan cifrados en columnas aparte (migración `0017`). Los ven el jefe y la empresa dueña; los admins y el ing reciben `null`. No salen en la bitácora, las exportaciones ni la verificación pública.
+- **Datos personales:** el nombre y el DNI de la persona autorizada se guardan cifrados en columnas aparte (migración `0017`). Los ven el jefe, la empresa dueña y el admin del apartado; los demás admins y el ing reciben `null`. No salen en la bitácora, las exportaciones ni la verificación pública.
 - **Sin cambios después del alta:** la base rechaza modificar el formulario. Las importaciones anteriores al formulario, las semillas y los respaldos sin `form` devuelven `formulario: null`.
 
-**Documentos** (migración `0018`): el archivo va como cuerpo binario, con el tipo de documento y el nombre en la consulta (`?tipo=factura&nombre=...`). PDF, JPG o PNG de hasta 5 MB, comprobados por sus primeros bytes; máximo 4 subidas a la vez por empresa y 12 en total (429); máximo 10 por solicitud y solo mientras está pendiente. La base aplica el tope y el estado con la importación bloqueada, así que dos subidas simultáneas no lo pasan. El contenido se guarda cifrado con su SHA-256 y no se puede cambiar ni borrar; ningún rol de la API lo lee con un `select`, solo con `utoh.leer_adjunto`. La lista trae los datos del documento, nunca el contenido, y a los admins y al ing les cambia el nombre original por uno genérico (`poder.pdf`), porque podría llevar datos personales.
+**Documentos** (migración `0018`): el archivo va como cuerpo binario, con el tipo de documento y el nombre en la consulta (`?tipo=factura&nombre=...`). PDF, JPG o PNG de hasta 5 MB, comprobados por sus primeros bytes; máximo 4 subidas a la vez por empresa y 12 en total (429); máximo 10 por solicitud y solo mientras está pendiente. La base aplica el tope y el estado con la importación bloqueada, así que dos subidas simultáneas no lo pasan. El contenido se guarda cifrado con su SHA-256 y no se puede cambiar ni borrar; ningún rol de la API lo lee con un `select`, solo con `utoh.leer_adjunto`. La lista trae los datos del documento, nunca el contenido, y a los admins de otro apartado y al ing les cambia el nombre original por uno genérico (`poder.pdf`), porque podría llevar datos personales.
+
+### Revisión del encargado
+
+Antes de que el jefe decida, el admin del apartado (su encargado) revisa la solicitud con `POST .../revisar` y `{ dictamen, motivo }`. `dictamen` es `recomendada` o `no_recomendada`; el motivo (hasta 500 caracteres) es obligatorio en la segunda. Diseño: `docs/superpowers/specs/2026-12-29-revision-encargado-design.md`; código en `src/modulos/revision.ts` y migración `0024`.
+
+- **No resuelve nada.** La solicitud sigue `pendiente` y la decisión es del jefe, con o sin revisión. Si decide sin ella, la bitácora guarda además "Decidió sin la revisión del encargado…". El plazo de 5 días del registro sigue corriendo.
+- **Una sola y sin cambios.** `utoh.revisiones` admite una por solicitud y rechaza `UPDATE`, `DELETE` y `TRUNCATE`. Un disparador vuelve a comprobar que quien revisa es el admin activo de ese apartado y que la solicitud sigue pendiente, y fija el nombre, la empresa, el apartado y la hora. No es una firma: no entra a la cadena de resoluciones.
+- **La empresa no la ve.** Recibe `revision: null`, y sus movimientos llevan el tipo `revision`, que la seguridad por fila le oculta en su historial. Sí la ven el jefe, el admin del apartado y el ing.
+- **Revisión recién llegada.** Al resolver, el cliente manda `revisionVista`. Si es `false` y ya hay una revisión, responde 409 "El encargado acaba de enviar su revisión. Léela antes de decidir.", antes de gastar el código. Sin el campo no se comprueba.
+- **Documentos posteriores.** La empresa puede agregar documentos mientras la solicitud siga pendiente; la pantalla le marca al personal los que llegaron después de la revisión.
+- **Respaldos.** `respaldo:importar` no importa las revisiones de la demostración: las reporta como omitidas y deja sus movimientos en la fila de la bitácora anterior sin empresa.
 
 ### Registrar de nuevo una empresa `sin_registro`
 
@@ -127,7 +140,7 @@ La prueba `test/seguridad-matriz.test.ts` recorre cada ruta registrada con cada 
 La API sirve los archivos del frontend desde la raíz del repositorio (solo `index.html`, `verificar.html` y lo que está bajo `js/`, `css/` y `vendor/`; nunca `backend/`, `docs/`, `tests/`, `scripts/` ni `.env`). Con las variables exportadas (ver "Arrancar la API"):
 
 ```bash
-npm run migrar      # la base debe estar en la migración 0018 (la última)
+npm run migrar      # la base debe estar en la migración 0024 (la última)
 npm run iniciar
 ```
 
@@ -191,6 +204,8 @@ Solo este comando (contexto `sistema`) puede escribir filas históricas: desde l
 
 `npm run e2e` (Playwright con Chromium) levanta la API en el puerto 3100 y usa la base `utoh_e2e` y Redis 1, sin tocar `utoh` ni `utoh_pruebas`. Con los contenedores arriba (`docker compose up -d --wait`). En equipos con poca memoria, corre un archivo a la vez (`npx playwright test e2e/<archivo>.spec.ts`).
 
+Para correr varios archivos a la vez, lanza cada uno con un `E2E_PARTE` distinto (del 1 al 9): cada parte usa su base (`utoh_e2e_1`), su puerto (3101), su índice de Redis (2) y su carpeta. Por ejemplo, `E2E_PARTE=1 npx playwright test flujo` y, en otra terminal, `E2E_PARTE=2 npx playwright test csp`.
+
 ## Cambiar contraseñas
 
 Los scripts de `docker/postgres` (`/docker-entrypoint-initdb.d`) solo corren cuando el volumen está vacío. Si cambias contraseñas en `.env` después del primer arranque, ejecuta `docker compose down -v` y vuelve a levantar. Esto borra los datos locales de Postgres.
@@ -202,7 +217,7 @@ Nunca se sube `.env` ni la carpeta `secretos/` al repositorio, que es público. 
 ## Qué protege cada pieza
 
 - **RLS (seguridad por fila):** cada tabla filtra por el rol, la empresa y el apartado que la API fija en la transacción. Si una ruta de la API olvida revisar permisos, la base igual no devuelve filas de otra empresa; pero el aislamiento depende del contexto que fija la API (spec §6.4): una API comprometida podría declararse otra empresa o el jefe.
-- **Disparadores de solo agregar:** `bitacora`, `resoluciones`, `bajas` y `adjuntos` rechazan `UPDATE`, `DELETE` y `TRUNCATE`, también del dueño de las tablas. El dueño (o un superusuario) puede deshabilitar esos disparadores; por eso existe la cadena de hash de las tres primeras, que delata la alteración, y el ancla externa diaria (WORM) de la etapa de despliegue, que detecta incluso una cadena reescrita completa.
+- **Disparadores de solo agregar:** `bitacora`, `resoluciones`, `bajas`, `adjuntos` y `revisiones` rechazan `UPDATE`, `DELETE` y `TRUNCATE`, también del dueño de las tablas. El dueño (o un superusuario) puede deshabilitar esos disparadores; por eso existe la cadena de hash de las tres primeras (lo que dice cada revisión queda también en la bitácora, que sí está encadenada), que delata la alteración, y el ancla externa diaria (WORM) de la etapa de despliegue, que detecta incluso una cadena reescrita completa.
 - **Cadena de hash:** cada fila de esas tres tablas guarda el hash de la anterior, y una función revisa que la cadena siga completa (ver más abajo). El orden lo fija un candado sobre la fila de la cabeza de cada cadena, que solo alcanzan funciones internas: nadie de fuera puede frenar las inserciones.
 - **Cuota en la base:** aunque la API se equivoque, la base rechaza solicitar más de lo disponible (aprobado más pendiente), aprobar por encima del límite y bajar una cuota de lo ya aprobado más lo pendiente. En TCO2eq, cada importación aprobada cuenta con el tCO2 que guardó al aprobarse (migración `0015`): corregir después el PCG de la sustancia no mueve lo aprobado; lo pendiente se calcula con el PCG vigente. Las toneladas se comparan con 5 decimales (migración `0016`), sin redondear a 2.
 - **Cifrado por columna:** los datos sensibles de las empresas, los de la persona autorizada de cada importación y el contenido de los documentos se guardan cifrados, ligados a su tabla, columna y fila, y la llave vive fuera de la base.

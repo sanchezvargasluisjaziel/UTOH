@@ -4,7 +4,7 @@ Respuestas de Jaziel a "Control de Importaciones UTOH: decisiones pendientes" (r
 
 ## Resueltas
 
-- **2.1 Administradores de apartado.** Sin comentario: se queda como recomendaba el documento (opción A). Cada administrador ve solo su apartado y consulta las solicitudes; solo el Jefe aprueba o rechaza.
+- **2.1 Administradores de apartado.** Sin comentario: se queda como recomendaba el documento (opción A). Cada administrador ve solo su apartado y consulta las solicitudes; solo el Jefe aprueba o rechaza. Desde el 29 de diciembre de 2026 además las revisa antes que el Jefe (ver "Revisión del encargado").
 - **2.2 Ing. en Sistemas.** Correcto, se queda así: tiene las herramientas técnicas y consulta todo, pero no le llegan solicitudes ni aprueba nada.
 - **2.3 ¿El Jefe también restablece accesos?** Opción B: también el Jefe, para cuando el Ing. no esté. Hecho: el Jefe tiene la pantalla Herramientas solo con la sección "Restablecer acceso" (contraseña temporal o segundo factor de los administradores y del Ing. en Sistemas, nunca de otro Jefe ni de las empresas). Confirma con su propio código del celular. En la demostración el Jefe no ve Herramientas, porque ahí no hay cuentas en el servidor que restablecer.
 - **2.4 Empresa que se queda sin apartados.** Correcto, se queda así: queda "sin registro" y puede volver a registrarse con el mismo RTN y correo, conservando su historial.
@@ -17,11 +17,13 @@ Respuestas de Jaziel a "Control de Importaciones UTOH: decisiones pendientes" (r
 - **Alta de un jefe nuevo (o de un administrador).** Cuando el Jefe o un administrador deja su puesto, la cuenta nueva la da de alta quien administra el servidor, con `npm run usuario:crear`. Nadie la crea desde la pantalla, tampoco el Jefe ni el Ing. en Sistemas. El procedimiento está en [backend/README.md](backend/README.md#relevo-del-jefe-o-de-un-administrador).
 - **Verificación del correo o teléfono al registrarse.** Se hará después del despliegue: necesita el dominio (2.14) y un servicio de envío de correos o mensajes. Mientras tanto, el registro no manda correos.
 - **Formulario oficial de importación.** Jaziel indicó que los formularios de la UTOH "son para registrar las importaciones". Hecho: la solicitud pide los datos del Excel de sustancias 2026 (persona autorizada, sustancia, envases, proveedor, transporte e ingreso al país) y recibe los documentos (PDF, JPG o PNG). La cantidad se calcula con los envases. El diseño está en [docs/superpowers/specs/2026-12-20-formulario-importacion-design.md](docs/superpowers/specs/2026-12-20-formulario-importacion-design.md).
+- **Revisión del encargado.** Jaziel pidió un paso extra: que la solicitud le llegue primero al encargado de cada apartado, que dé su aprobación y de ahí pase al Jefe, quien conserva la autorización de aprobar y rechazar. Hecho para importaciones y registros, con estos detalles definidos al implementarlo: el encargado aprueba y la envía al Jefe, o la marca "no recomendada" con un motivo; de las dos formas llega al Jefe. El Jefe puede decidir sin esperar esa revisión y queda anotado en la bitácora. El plazo de 5 días del registro cuenta los dos pasos. La empresa no ve la opinión del encargado. Los avisos son dentro del sistema, no por correo. El diseño está en [docs/superpowers/specs/2026-12-29-revision-encargado-design.md](docs/superpowers/specs/2026-12-29-revision-encargado-design.md).
+- **Quién ve los documentos.** El Jefe, la empresa dueña y el encargado de ese apartado, que los necesita para revisar: descargan los documentos y ven a la persona autorizada. Los administradores de otro apartado y el Ing. en Sistemas no.
 
 ## Abiertas
 
 - **Formulario de equipos.** El apartado 3 se hizo con los requisitos 2026 en PDF, sin el Excel de equipos a la vista; falta compararlo.
-- **Quién ve los documentos.** Hoy solo el Jefe y la empresa dueña los descargan y ven a la persona autorizada. Falta confirmar si los administradores de apartado también.
+- **Datos de contacto de la empresa en la revisión.** El encargado revisa los registros sin ver representante, correo, teléfono ni dirección: hoy esos datos son solo del Jefe. Falta confirmar si los necesita.
 - **Factura o ficha faltante.** La pantalla las pide para enviar. Si una no alcanza a subirse, el Jefe ve un aviso y decide. Falta confirmar si debe bloquearse la aprobación.
 - **Documentos del primer registro de la empresa** (escritura, RTN, permiso de operación) y registro de talleres y agencias aduaneras: falta definir si entran al sistema.
 - **2.7 Vigencia de la autorización.** Queda solo informativa (opción A) mientras Jaziel lo consulta con la UTOH ("Dejemos esta opción, les vamos a preguntar").
