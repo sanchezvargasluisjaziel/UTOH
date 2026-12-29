@@ -173,7 +173,7 @@ function buildModuleReport(mod) {
                 <td ${TD}>${equipmentCondition(i) === 'usado' ? 'Usado' : 'Nuevo'}</td>
                 <td ${TD}>${(i.itemKind || 'equipo') === 'parte' ? 'Parte o repuesto' : 'Equipo'}</td>
                 <td ${TD}>${escapeHtml(i.brand || '—')}</td><td ${TD}>${escapeHtml(i.origin || '—')}</td>
-                <td ${TD}>${escapeHtml(i.gasLabel || i.contained || 'N/A')}</td><td ${TD}>${escapeHtml(i.tariff)}</td>
+                <td ${TD}>${escapeHtml(gasDelEquipo(i) || 'N/A')}</td><td ${TD}>${escapeHtml(i.tariff)}</td>
                 <td ${TDR}>${fmtNum(i.qty, 0)}</td><td ${TD}>${escapeHtml(STATUS_LABELS[importStatus(i)] || importStatus(i))}</td></tr>`).join('')}
             </tbody><tfoot><tr><td ${TD} colspan="10"><b>Total aprobadas (${list.length} movimientos)</b></td><td ${TDR}><b>${fmtNum(units, 0)}</b></td><td ${TD}></td></tr></tfoot></table>`;
     } else {

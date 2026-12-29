@@ -150,6 +150,14 @@ window.gasOptions = function() {
     return opts;
 };
 
+// Nombre del gas de un equipo: el texto guardado o, si se eligió del catálogo, el de la sustancia
+// (la API manda solo su id). Los registros anteriores lo traen en `contained`.
+window.gasDelEquipo = function(imp) {
+    if (!imp) return '';
+    const sub = imp.gasLabel ? null : window.appState.substances.find(s => s.id === imp.gasSubstanceId);
+    return imp.gasLabel || (sub && sub.name) || imp.contained || '';
+};
+
 // Clasificación deducida del gas; los registros anteriores conservan su texto.
 window.regulatedLabel = function(imp) {
     const id = imp && imp.gasSubstanceId;

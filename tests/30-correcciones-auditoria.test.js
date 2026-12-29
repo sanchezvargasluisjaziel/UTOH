@@ -166,3 +166,31 @@ test('demostración: una empresa no ve el comprobante de otra', () => {
     window.openReceiptById(ajena.id);
     assert.strictEqual(oculto(document, 'receipt-modal'), true);
 });
+
+// ---------- gas del equipo elegido del catálogo ----------
+
+test('equipos: el gas elegido del catálogo se ve por su nombre en el detalle, la tabla y el reporte', () => {
+    const { window, document } = api('jefe');
+    window.appState.fiscalYears = [{ id: 'f', year: 2026 }];
+    window.appState.substances = [
+        window.traduccion.sustancia({ id: 'g1', nombre: 'R-410A', fraccion: '1', apartado: '1', pcg: 2088, pcgConfirmado: true, activo: true }),
+        window.traduccion.sustancia({ id: 'q1', nombre: 'Minisplit', fraccion: '2', apartado: '3', pcg: null, activo: true })
+    ];
+    window.appState.companies = [{ id: 'e1', name: 'Clima S.A.', assignments: [] }];
+    const imp = window.traduccion.importacion({
+        id: 'i1', empresaId: 'e1', empresaNombre: 'Clima S.A.', apartado: '3', sustanciaId: 'q1', sustanciaNombre: 'Minisplit', fraccion: '2', cantidad: 2,
+        fechaOrden: '2026-06-01', anioFiscal: 2026, estado: 'pendiente', folioSolicitud: 'SOL-IMP-2026-M3-000001', creadaEn: '2026-06-01T10:00:00Z',
+        estadoEquipo: 'nuevo', tipoArticulo: 'equipo', gasSustanciaId: 'g1', gasTexto: null, cargaGasKg: 2
+    });
+    assert.strictEqual(window.gasDelEquipo(imp), 'R-410A');
+    window.appState.imports = [imp];
+    window.openRequestDetail('importacion', 'i1');
+    assert.match($(document, 'request-detail-body').textContent, /Gas\s*R-410A/);
+    assert.strictEqual(window.gasDelEquipo({ gasSubstanceId: 'otro', gasLabel: 'Aire' }), 'Aire');
+    assert.strictEqual(window.gasDelEquipo({ contained: 'R-22' }), 'R-22');
+    assert.strictEqual(window.gasDelEquipo({}), '');
+    for (const f of ['js/views/module3.js', 'js/core/reports.js', 'js/views/requests.js']) {
+        const codigo = fs.readFileSync(path.join(ROOT, f), 'utf8');
+        assert.ok(codigo.includes('gasDelEquipo(') && !/escapeHtml\(\w+\.gasLabel|imp\.gasLabel\)/.test(codigo), f);
+    }
+});

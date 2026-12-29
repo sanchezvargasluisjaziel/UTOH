@@ -350,7 +350,7 @@ function importacionDetailHtml(imp) {
             ${detailRow(mod3 ? 'Equipo' : 'Sustancia', imp.type)}${detailRow('Posición arancelaria', imp.tariff)}${detailRow(mod3 ? 'Unidades' : 'Cantidad (TM)', mod3 ? fmtNum(imp.qty, 0) : fmtTM(imp.qty))}
             ${detailRow('Fecha de orden', imp.orderDate)}${detailRow('Llegada prevista', imp.arrivalDate)}
             ${detailRow('Año fiscal', imp.fiscalYear)}${detailRow('Solicitada', reqDate(imp.requestedAt))}
-            ${mod3 ? detailRow('Descripción', imp.productDescription) + detailRow('Estado del equipo', imp.condition) + detailRow('Tipo', imp.itemKind === 'parte' ? 'Parte o repuesto' : 'Equipo completo') + detailRow('Marca', imp.brand) + detailRow('Origen', imp.origin) + detailRow('Gas', imp.gasLabel) + detailRow('Carga de gas por unidad (kg)', imp.gasChargeKg) + detailRow('Clasificación', window.regulatedLabel(imp)) : ''}
+            ${mod3 ? detailRow('Descripción', imp.productDescription) + detailRow('Estado del equipo', imp.condition) + detailRow('Tipo', imp.itemKind === 'parte' ? 'Parte o repuesto' : 'Equipo completo') + detailRow('Marca', imp.brand) + detailRow('Origen', imp.origin) + detailRow('Gas', window.gasDelEquipo(imp)) + detailRow('Carga de gas por unidad (kg)', imp.gasChargeKg) + detailRow('Clasificación', window.regulatedLabel(imp)) : ''}
         </div>
         ${window.renderAvisoDocumentos(imp)}
         ${window.renderFormularioDetalle(imp)}
