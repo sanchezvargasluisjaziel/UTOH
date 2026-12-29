@@ -42,6 +42,8 @@ const MENSAJES_RESTRICCION = new Map<string, { mensaje: string; estado: number }
   // Las de utoh.revisiones (0024): solo llegan aquí si otra petición se adelantó a la revisión previa.
   ['revisiones_unica', { mensaje: 'La solicitud ya tiene la revisión del encargado.', estado: 409 }],
   ['revisiones_solo_pendiente', { mensaje: 'La solicitud ya no está pendiente.', estado: 409 }],
+  // La lanza el disparador de alta de solicitudes (0025) si la empresa se dio de baja mientras tanto.
+  ['empresa_vigente', { mensaje: 'Tu empresa no está activa.', estado: 409 }],
   ['adjuntos_maximo', { mensaje: 'La solicitud ya tiene 10 documentos.', estado: 409 }],
 ]);
 
