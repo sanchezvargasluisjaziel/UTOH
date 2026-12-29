@@ -309,7 +309,7 @@ function registroRepetidoHtml(r) {
     if (!r.anterior || !r.propuesta) return aviso('Pidió registrarse de nuevo y pudo cambiar sus datos; solo el Jefe ve los datos nuevos.');
     const valor = v => escapeHtml(v || '—');
     return `${aviso('Al aprobar se reemplazan sus datos por los nuevos y su contraseña por la que eligió quien hizo esta solicitud. Confirma con la empresa que la solicitud es suya.')}
-        <div class="overflow-x-auto"><table class="w-full text-xs border border-gray-200 rounded">
+        <div><table class="w-full table-fixed text-xs border border-gray-200 rounded">
             <thead><tr class="bg-gray-50 text-gray-500"><th class="p-2 text-left">Dato</th><th class="p-2 text-left">Actual</th><th class="p-2 text-left">Nuevo</th></tr></thead>
             <tbody>${DATOS_REGISTRO.map(([k, etiqueta]) => {
                 const cambia = (r.anterior[k] || '') !== (r.propuesta[k] || '');
