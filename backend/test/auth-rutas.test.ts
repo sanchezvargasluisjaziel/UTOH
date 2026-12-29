@@ -447,6 +447,29 @@ describe('segundo factor desde una sesión completa', () => {
     expect((await entrar(u.usuario, PASS)).json<Json>().estado).toBe('falta_totp');
   });
 
+  it('una inscripción a medias no reemplaza el segundo factor que se activó después de empezarla', async () => {
+    const u = await crearUsuario({ rol: 'admin2' });
+    const ajena = await post('/auth/totp/inscribir', {}, tokenDe(await entrar(u.usuario, PASS)));
+    const propio = generarSecreto();
+    // El dueño activa el suyo mientras la otra sesión sigue abierta con su inscripción pendiente.
+    await conContexto(dueno, SISTEMA, (trx) => guardarSecreto(trx, cifrador, u.id, propio));
+    const r = await post('/auth/totp/activar', { codigoTotp: codigo(ajena.json<Json>().secreto) }, tokenDe(ajena));
+    expect(r.statusCode).toBe(409);
+    expect(r.json()).toEqual({ error: 'Tu segundo factor cambió mientras lo configurabas. Vuelve a empezar.' });
+    const sesion = tokenDe(await entrar(u.usuario, PASS));
+    expect((await post('/auth/totp', { codigoTotp: codigo(propio) }, sesion)).statusCode).toBe(200);
+  });
+
+  it('activar el segundo factor cierra las demás sesiones del usuario', async () => {
+    const u = await crearUsuario({ rol: 'admin2' });
+    const otra = tokenDe(await entrar(u.usuario, PASS));
+    const mia = await post('/auth/totp/inscribir', {}, tokenDe(await entrar(u.usuario, PASS)));
+    const r = await post('/auth/totp/activar', { codigoTotp: codigo(mia.json<Json>().secreto) }, tokenDe(mia));
+    expect(r.statusCode, r.body).toBe(200);
+    expect((await post('/auth/totp/inscribir', {}, otra)).statusCode).toBe(401);
+    expect((await get('/auth/yo', tokenDe(r))).statusCode).toBe(200);
+  });
+
   it('activar sin inscripción previa da 400', async () => {
     const u = await crearUsuario();
     const t = tokenDe(await entrar(u.usuario, PASS));
