@@ -67,6 +67,19 @@ window.savePersistedState = function() {
 };
 
 
+// Otra pestaña de la demostración guardó cambios: se toman aquí. Cada pestaña guarda todo su estado al
+// dibujar, así que con una copia vieja borraría lo que hizo la otra. Si alguien está escribiendo no se
+// redibuja, para no borrarle lo escrito.
+window.addEventListener('storage', e => {
+    if (e.key !== window.STORAGE_KEY || !window.datos || window.datos !== window.datosDemo) return;
+    const guardado = window.loadPersistedState();
+    if (!guardado) return;
+    window.PERSISTED_KEYS.forEach(k => { window.appState[k] = guardado[k]; });
+    const foco = document.activeElement;
+    const escribiendo = foco && ['INPUT', 'SELECT', 'TEXTAREA'].includes(foco.tagName);
+    if (!escribiendo) window.renderAll();
+});
+
 // Acción de index.html y de Herramientas.
 window.registrarAccionesSimples(['resetToDemoData']);
 

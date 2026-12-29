@@ -27,6 +27,7 @@ function reglasFrontend(): { validar(data: unknown): string | null } {
   const ctx: Record<string, unknown> = { console };
   ctx['window'] = ctx;
   ctx['registrarAccionesSimples'] = () => undefined;
+  ctx['addEventListener'] = () => undefined;
   vm.createContext(ctx);
   for (const archivo of ['js/core/storage.js', 'js/core/validators.js', 'js/modals/import-db.js']) {
     const ruta = resolve(RAIZ_REPO, archivo);

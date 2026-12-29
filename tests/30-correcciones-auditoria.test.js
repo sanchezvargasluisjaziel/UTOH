@@ -266,3 +266,45 @@ test('los textos del PCG no le prometen al encargado que lo confirma', () => {
     window.openEditSubstanceModal(s.id);
     assert.match($(document, 'edit-modal-gwp-note').innerText, /también lo confirma/);
 });
+
+// ---------- demostración: dos pestañas ----------
+
+test('demostración: lo que guarda otra pestaña no se pierde al dibujar esta', () => {
+    const { window } = demo('u_jefe');
+    let dibujos = 0;
+    window.renderAll = () => { dibujos++; window.savePersistedState(); };
+    const otra = JSON.parse(JSON.stringify(Object.fromEntries(window.PERSISTED_KEYS.map(k => [k, window.appState[k]]))));
+    otra.imports.unshift({ ...otra.imports[0], id: 'de-la-otra', requestFolio: 'SOL-IMP-2026-M1-999999' });
+    const guardado = JSON.stringify(otra);
+    window.localStorage.setItem(window.STORAGE_KEY, guardado);
+    window.dispatchEvent(new window.StorageEvent('storage', { key: window.STORAGE_KEY, newValue: guardado }));
+    assert.strictEqual(window.appState.imports[0].id, 'de-la-otra');
+    assert.strictEqual(dibujos, 1);
+    // Volver a guardar escribe lo mismo: así dos pestañas no se responden sin fin.
+    assert.strictEqual(window.localStorage.getItem(window.STORAGE_KEY), guardado);
+});
+
+test('demostración: con alguien escribiendo se toman los datos sin volver a dibujar', () => {
+    const { window, document } = demo('u_jefe');
+    let dibujos = 0;
+    window.renderAll = () => { dibujos++; };
+    const campo = document.createElement('input');
+    $(document, 'app-shell').appendChild(campo);
+    $(document, 'app-shell').classList.remove('hidden');
+    campo.focus();
+    window.savePersistedState();
+    const otra = JSON.parse(window.localStorage.getItem(window.STORAGE_KEY));
+    otra.imports = [];
+    window.localStorage.setItem(window.STORAGE_KEY, JSON.stringify(otra));
+    window.dispatchEvent(new window.StorageEvent('storage', { key: window.STORAGE_KEY }));
+    assert.strictEqual(window.appState.imports.length, 0);
+    assert.strictEqual(dibujos, 0);
+});
+
+test('modo conectado: el almacenamiento del navegador no toca el estado', () => {
+    const { window } = api('jefe');
+    window.appState.imports = [];
+    window.localStorage.setItem(window.STORAGE_KEY, JSON.stringify(window.buildDemoStateV2()));
+    window.dispatchEvent(new window.StorageEvent('storage', { key: window.STORAGE_KEY }));
+    assert.strictEqual(window.appState.imports.length, 0);
+});
