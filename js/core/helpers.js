@@ -1,10 +1,16 @@
 /* Utilidades: año fiscal, folios, bitácora y filtros activos. */
 
+// Año fiscal en curso (hora local).
+window.currentFiscalYear = function() {
+    const d = new Date();
+    return d.getMonth() === 0 && d.getDate() === 1 ? d.getFullYear() - 1 : d.getFullYear();
+};
+
 // Regla Fiscal: Del 2 de Enero al 31 de Diciembre según FECHA DE ORDEN
 window.calculateFiscalYear = function(orderDateString) {
-    if (!orderDateString) return 2026;
+    if (!orderDateString) return window.currentFiscalYear();
     const parts = orderDateString.split('-');
-    if (parts.length < 3) return 2026;
+    if (parts.length < 3) return window.currentFiscalYear();
     const year = parseInt(parts[0], 10);
     const month = parseInt(parts[1], 10);
     const day = parseInt(parts[2], 10);
@@ -138,7 +144,7 @@ window.logAudit = function(actionText, moduleName = 'Sistema', meta = {}) {
 function getActiveFiscalYear() {
     const sel = document.getElementById('global-fiscal-year');
     if (sel && sel.value) return Number(sel.value);
-    return 2026;
+    return window.currentFiscalYear();
 }
 
 function getMonitoredCompanyFilter() {

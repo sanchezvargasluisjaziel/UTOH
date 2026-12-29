@@ -110,3 +110,28 @@ test('registro repetido: el encargado recibe el aviso, sin los datos que son sol
     assert.match(texto, /ya existe/);
     assert.match(texto, /solo el Jefe/i);
 });
+
+// ---------- año fiscal ----------
+
+test('el año fiscal inicial es el de hoy, no uno fijo', () => {
+    const ctx = loadApp([...DEFAULT_FILES, 'js/views/login.js', 'js/core/app.js'], { now: new Date(2027, 0, 2, 9).getTime() });
+    const sel = { value: '', add(o) { if (o.selected) this.value = String(o.value); } };
+    ctx.Option = class { constructor(t, v) { this.value = v; } };
+    ctx.document.getElementById = id => (id === 'global-fiscal-year' ? sel : null);
+    ctx.appState.fiscalYears = [{ year: 2026 }, { year: 2027 }, { year: 2050 }];
+    ctx.updateGlobalDropdowns();
+    assert.strictEqual(sel.value, '2027');
+    // Sin el año en curso, el anterior más cercano; nunca uno futuro.
+    ctx.appState.fiscalYears = [{ year: 2025 }, { year: 2026 }, { year: 2050 }];
+    sel.value = '';
+    ctx.updateGlobalDropdowns();
+    assert.strictEqual(String(sel.value), '2026');
+    ctx.document.getElementById = () => null;
+    assert.strictEqual(ctx.getActiveFiscalYear(), 2027);
+    assert.strictEqual(ctx.calculateFiscalYear(''), 2027);
+});
+
+test('el 1 de enero todavía es el año fiscal anterior', () => {
+    const ctx = loadApp(DEFAULT_FILES, { now: new Date(2027, 0, 1, 9).getTime() });
+    assert.strictEqual(ctx.getActiveFiscalYear(), 2026);
+});
