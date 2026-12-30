@@ -478,3 +478,42 @@ describe('/asignaciones: permisos, alta y lectura', () => {
     expect((await env.get('/asignaciones')).statusCode).toBe(401);
   });
 });
+
+describe('detalles de las cuotas', () => {
+  let jefe: string;
+  let e: Empresa;
+  beforeAll(async () => {
+    jefe = await personal('jefe');
+    e = await emp();
+  });
+
+  it('un tercer decimal, por pequeño que sea, se rechaza en toneladas y en TCO₂eq', async () => {
+    const s = await env.sustancia('1', 10);
+    const base = { empresaId: e.empresaId, sustanciaId: s.id, anio: AF };
+    const casos: [Cuerpo, string][] = [
+      [{ limiteTm: 10.000000005 }, 'La cuota admite máximo 2 decimales.'],
+      [{ limiteTm: 10.001 }, 'La cuota admite máximo 2 decimales.'],
+      [{ limiteTm: 10, limiteTco2: 100.005 }, 'La cuota en TCO₂eq admite máximo 2 decimales.'],
+    ];
+    for (const [cuerpo, mensaje] of casos) {
+      const r = await env.post('/cuotas', { ...base, ...cuerpo }, jefe);
+      expect(r.statusCode, r.body).toBe(400);
+      expect(r.json()).toEqual({ error: mensaje });
+    }
+    const r = await env.post('/cuotas', { ...base, limiteTm: 1234567.89, limiteTco2: '98765432.1' }, jefe);
+    expect(r.statusCode, r.body).toBe(201);
+    expect(r.json()).toMatchObject({ limiteTm: 1234567.89, limiteTco2: 98765432.1 });
+  });
+
+  it('guardar la misma cuota no deja movimiento en la bitácora', async () => {
+    const s = await env.sustancia('1', 10);
+    const id = await env.cuota(e.empresaId, s.id, AF, 20.5, 205);
+    const antes = await bitacoraDe(e.empresaId, 'cuota');
+    for (const cuerpo of [{ limiteTm: 20.5 }, { limiteTm: '20.50', limiteTco2: 205 }]) {
+      const r = await patch(`/cuotas/${id}`, cuerpo, jefe);
+      expect(r.statusCode, r.body).toBe(200);
+      expect(r.json()).toMatchObject({ limiteTm: 20.5, limiteTco2: 205 });
+    }
+    expect(await bitacoraDe(e.empresaId, 'cuota')).toEqual(antes);
+  });
+});
