@@ -206,6 +206,7 @@ function cargarImp(rutas = {}, rol = 'empresa') {
     const r = cargar(Object.assign({
         [`GET ${A}/importaciones`]: { estado: 200, cuerpo: [impApi()] },
         [`GET ${A}/cuotas`]: lista,
+        [`GET ${A}/anios`]: lista,
         [`GET ${A}/sustancias`]: { estado: 200, cuerpo: sustancias }
     }, rutas), rol);
     r.ctx.appState.substances = sustancias.map(r.ctx.traduccion.sustancia);
@@ -625,6 +626,7 @@ test('catálogo: la casilla de PCG confirmado se oculta (lo confirma el jefe con
     window.fetch = fetch;
     window.elegirDatos('api');
     window.appState.substances = [window.traduccion.sustancia({ ...sustancias[0], pcg: null, pcgConfirmado: false })];
+    window.appState.usuarioSesion = window.traduccion.usuarioSesion({ id: 'u1', usuario: 'jefa', rol: 'jefe', empresaId: null });
     window.openEditSubstanceModal(SUS1);
     assert.ok(document.getElementById('lbl').classList.contains('hidden'));
     const nota = document.getElementById('edit-modal-gwp-note').innerText;

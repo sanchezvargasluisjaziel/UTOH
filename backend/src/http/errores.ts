@@ -39,6 +39,11 @@ const MENSAJES_RESTRICCION = new Map<string, { mensaje: string; estado: number }
   ['solicitudes_registro_activa_unica', { mensaje: 'Ya hay una solicitud de registro vigente para ese apartado.', estado: 409 }],
   // Las lanza el disparador de utoh.adjuntos (0018), ya con la importación bloqueada.
   ['adjuntos_solo_pendiente', { mensaje: 'Solo se pueden agregar documentos a una solicitud pendiente.', estado: 409 }],
+  // Las de utoh.revisiones (0024): solo llegan aquí si otra petición se adelantó a la revisión previa.
+  ['revisiones_unica', { mensaje: 'La solicitud ya tiene la revisión del encargado.', estado: 409 }],
+  ['revisiones_solo_pendiente', { mensaje: 'La solicitud ya no está pendiente.', estado: 409 }],
+  // La lanza el disparador de alta de solicitudes (0025) si la empresa se dio de baja mientras tanto.
+  ['empresa_vigente', { mensaje: 'Tu empresa no está activa.', estado: 409 }],
   ['adjuntos_maximo', { mensaje: 'La solicitud ya tiene 10 documentos.', estado: 409 }],
 ]);
 

@@ -7,6 +7,9 @@ import { anulacionDe, COLUMNAS_RESOLUCION, resolucionDe, unionResoluciones, type
 import { registrarResolucion } from '../../firma/resoluciones.js';
 import { ErrorNegocio } from '../../http/errores.js';
 import { bitacora, etiquetaApartado, type ActorBitacora, type RegistroAdvertencias } from '../comun.js';
+import {
+  asentarDecisionSinRevision, COLUMNAS_REVISION, registrarRevision, revisionDe, unionRevision, type DatosRevisar, type FilaRevision, type SolicitudRevisada,
+} from '../revision.js';
 import { nombreReservado } from './adjuntos.js';
 import type { CuerpoSolicitud, RespuestaAdjunto, RespuestaImportacion } from './esquemas.js';
 import { validarFormulario, type FormularioPublico } from './formulario.js';
@@ -30,6 +33,7 @@ export const MENSAJE_SIN_PERMISO_ACCION = 'No tienes permiso para esta acción.'
 export const MENSAJE_YA_NO_PENDIENTE = 'La solicitud ya no está pendiente.';
 export const MENSAJE_SOLO_APROBADA = 'Solo se puede anular una importación aprobada.';
 const MENSAJE_SOLO_PENDIENTE = 'Solo se puede cancelar una solicitud pendiente.';
+const MENSAJE_EMPRESA_EN_BAJA = 'La empresa está dada de baja: solo se puede rechazar la solicitud.';
 const MENSAJE_CUOTA_AGOTADA = 'La cantidad supera la cuota restante. Intenta de nuevo.';
 const MENSAJE_SIN_FOLIO = 'No se pudo asignar el folio de la importación. Intenta de nuevo.';
 const MAX_MOTIVO = 500;
@@ -37,7 +41,7 @@ const MAX_INTENTOS_FOLIO = 5;
 
 // ─── Lectura ────────────────────────────────────────────────────────────────────────────────
 
-interface FilaImportacion extends FilaResolucion {
+interface FilaImportacion extends FilaResolucion, FilaRevision {
   id: string;
   folio_solicitud: string;
   folio_utoh: string | null;
@@ -91,19 +95,19 @@ const COLUMNAS = sql`i.id, i.folio_solicitud, i.folio_utoh, i.codigo_autorizacio
   i.estado_equipo, i.tipo_articulo, i.marca, i.origen, i.gas_sustancia_id, i.gas_texto,
   i.carga_gas_kg::float8 as carga_gas_kg, i.pcg_aplicado::float8 as pcg_aplicado, i.tco2::float8 as tco2,
   i.vigencia::text as vigencia, i.estado, i.creada_en, i.resuelta_en, i.resuelta_por, i.anulada_en, i.anulada_por,
-  i.motivo_anulacion, i.formulario, i.persona_autorizada_cifrado, i.dni_autorizada_cifrado, adj.adjuntos, ${COLUMNAS_RESOLUCION}`;
+  i.motivo_anulacion, i.formulario, i.persona_autorizada_cifrado, i.dni_autorizada_cifrado, adj.adjuntos, ${COLUMNAS_RESOLUCION}, ${COLUMNAS_REVISION}`;
 const DESDE_BASE = sql`utoh.importaciones i join utoh.empresas e on e.id = i.empresa_id join utoh.sustancias s on s.id = i.sustancia_id`;
 // Los documentos salen en la misma consulta y solo sus datos: el contenido nunca se lee aquí.
 const UNION_ADJUNTOS = sql`cross join lateral (select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'tipo', a.tipo, 'nombre', a.nombre,
   'mime', a.mime, 'tamano', a.tamano, 'creadoEn', to_char(a.creado_en at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) order by a.creado_en, a.id), '[]'::jsonb) as adjuntos
   from utoh.adjuntos a where a.importacion_id = i.id) adj`;
-const DESDE = sql`${DESDE_BASE} ${unionResoluciones('importacion', sql`i.id`)} ${UNION_ADJUNTOS}`;
+const DESDE = sql`${DESDE_BASE} ${unionResoluciones('importacion', sql`i.id`)} ${unionRevision('importacion', sql`i.id`)} ${UNION_ADJUNTOS}`;
 
 const iso = (f: Date | null): string | null => (f === null ? null : f.toISOString());
 
 function aSalida(f: FilaImportacion, lector: Lector): RespuestaImportacion {
-  // Misma regla que los datos sensibles de la empresa (empresas/servicio.ts): el jefe y la propia empresa.
-  const veDatos = lector.rol === 'jefe' || (lector.rol === 'empresa' && lector.empresaId === f.empresa_id);
+  // El jefe, la propia empresa y el encargado del apartado (los necesita para revisar): la misma regla que utoh.leer_adjunto (0024).
+  const veDatos = lector.rol === 'jefe' || (lector.rol === 'empresa' && lector.empresaId === f.empresa_id) || lector.rol === `admin${f.apartado}`;
   const claro = (cifrado: string | null, campo: string): string | null => {
     if (!veDatos || cifrado === null) return null;
     try {
@@ -149,6 +153,7 @@ function aSalida(f: FilaImportacion, lector: Lector): RespuestaImportacion {
     motivoAnulacion: f.motivo_anulacion,
     resolucion: resolucionDe(f),
     anulacion: anulacionDe(f),
+    revision: revisionDe(f),
     formulario: f.formulario === null ? null : {
       personaAutorizada: claro(f.persona_autorizada_cifrado, 'persona_autorizada'),
       dniAutorizada: claro(f.dni_autorizada_cifrado, 'dni_autorizada'),
@@ -256,6 +261,19 @@ async function mensajeDeCarrera(trx: Transaction<BD>, o: ObjetoCuota, excluir: s
 
 // ─── Solicitar ──────────────────────────────────────────────────────────────────────────────
 
+/**
+ * El año fiscal vigente y el siguiente se abren solos con la primera solicitud. Cualquier otro lo abre la
+ * UTOH: una fecha mal escrita no debe agregar un año al catálogo de todos.
+ */
+async function abrirAnioFiscal(trx: Transaction<BD>, anio: number): Promise<void> {
+  const { rows } = await sql<{ abierto: boolean; cercano: boolean }>`select exists (select 1 from utoh.anios_fiscales where anio = ${anio}) as abierto,
+    ${anio}::int - utoh.anio_fiscal((now() at time zone 'America/Tegucigalpa')::date) in (0, 1) as cercano`.execute(trx);
+  const a = rows[0] as { abierto: boolean; cercano: boolean };
+  if (a.abierto) return;
+  if (!a.cercano) throw invalido(`El Año Fiscal ${anio} no está abierto. Revisa la fecha de orden.`);
+  await sql`insert into utoh.anios_fiscales (anio) values (${anio}) on conflict do nothing`.execute(trx);
+}
+
 /** Alta de una solicitud de importación (submitImportRequest, requests.js:312-377). */
 export async function solicitarImportacion(
   trx: Transaction<BD>,
@@ -307,8 +325,7 @@ export async function solicitarImportacion(
   if (!revision.ok) throw invalido(revision.error);
   const { persona, publico } = revision.formulario;
 
-  // Un año fiscal nuevo se agrega al catálogo, como hace el frontend.
-  await sql`insert into utoh.anios_fiscales (anio) values (${comunes.anioFiscal}) on conflict do nothing`.execute(trx);
+  await abrirAnioFiscal(trx, comunes.anioFiscal);
   const clave = `SOL-IMP-${comunes.anioFiscal}-M${c.apartado}`;
   const { rows: numero } = await sql<{ n: string }>`select utoh.siguiente_numero(${clave}) as n`.execute(trx);
   const folio = `${clave}-${String(numero[0]?.n).padStart(6, '0')}`;
@@ -363,6 +380,19 @@ export async function cancelarImportacion(
   return (await importacionPorId(trx, id, lector)) as RespuestaImportacion;
 }
 
+// ─── Revisión del encargado ─────────────────────────────────────────────────────────────────
+
+const paraRevision = (i: RespuestaImportacion): SolicitudRevisada =>
+  ({ id: i.id, folio: i.folioSolicitud, empresaId: i.empresaId, empresaNombre: i.empresaNombre, apartado: i.apartado });
+
+/** El encargado del apartado opina; la solicitud sigue pendiente hasta que decida el jefe. */
+export async function revisarImportacion(trx: Transaction<BD>, id: string, d: DatosRevisar, lector: Lector): Promise<RespuestaImportacion> {
+  const actual = await importacionPorId(trx, id, lector);
+  if (!actual) throw new ErrorNegocio(MENSAJE_SIN_IMPORTACION, 404);
+  await registrarRevision(trx, 'importacion', paraRevision(actual), d);
+  return (await importacionPorId(trx, id, lector)) as RespuestaImportacion;
+}
+
 // ─── Resolver y anular ──────────────────────────────────────────────────────────────────────
 
 interface FilaBloqueada {
@@ -373,6 +403,7 @@ interface FilaBloqueada {
   anio_fiscal: number;
   cantidad: number;
   empresa_nombre: string;
+  empresa_estado: string;
   sustancia_nombre: string;
   pcg: number | null;
 }
@@ -380,7 +411,7 @@ interface FilaBloqueada {
 /** Bloquea la importación (los dobles clics esperan aquí) y la devuelve; 404 si no existe. */
 async function bloquearImportacion(trx: Transaction<BD>, id: string, mensajeSin: string): Promise<FilaBloqueada> {
   const { rows } = await sql<FilaBloqueada>`select i.estado, i.apartado, i.empresa_id, i.sustancia_id, i.anio_fiscal, i.cantidad::float8 as cantidad,
-    e.nombre as empresa_nombre, s.nombre as sustancia_nombre, s.pcg::float8 as pcg
+    e.nombre as empresa_nombre, e.estado as empresa_estado, s.nombre as sustancia_nombre, s.pcg::float8 as pcg
     from ${DESDE_BASE} where i.id = ${id}::uuid for update of i`.execute(trx);
   const f = rows[0];
   if (!f) throw new ErrorNegocio(mensajeSin, 404);
@@ -406,6 +437,8 @@ export async function bloquearResolucion(trx: Transaction<BD>, id: string, decis
   if (decision !== 'aprobada' && decision !== 'rechazada') throw invalido('Decisión no válida.');
   if (i.estado !== 'pendiente') throw conflicto(MENSAJE_YA_NO_PENDIENTE);
   motivoLimpio(motivo);
+  // La baja cancela lo pendiente; si algo quedó de antes, solo se puede rechazar.
+  if (decision === 'aprobada' && i.empresa_estado === 'baja') throw conflicto(MENSAJE_EMPRESA_EN_BAJA);
   if (decision === 'aprobada' && i.apartado === '1') {
     await sql`select 1 from utoh.cuotas where empresa_id = ${i.empresa_id}::uuid and sustancia_id = ${i.sustancia_id}::uuid and anio = ${i.anio_fiscal} for update`.execute(trx);
     const saldo = await leerSaldo(trx, i.empresa_id, i.sustancia_id, i.anio_fiscal, id);
@@ -515,6 +548,7 @@ export async function resolverImportacion(
       where id = ${d.id}::uuid and estado = 'pendiente'`.execute(trx);
   }
   // La bitácora va al final: su cadena es el candado más concurrido.
+  await asentarDecisionSinRevision(trx, 'importacion', paraRevision(actual), actual.revision, d.usuarioId, d.idPeticion);
   await bitacora(trx, { usuarioId: d.usuarioId, empresaId: null }, 'resolucion', actual.empresaId, actual.apartado,
     `${decision === 'aprobada' ? 'Aprobó' : 'Rechazó'} la solicitud de importación [${actual.folioSolicitud}] de "${actual.empresaNombre}" en "${etiquetaApartado(actual.apartado)}"${folioUtoh ? ` (folio ${folioUtoh})` : ''}. Motivo: ${motivo}. Firma ${firma.codigoCorto}`,
     { folio: actual.folioSolicitud, apartado: actual.apartado, decision }, d.idPeticion);

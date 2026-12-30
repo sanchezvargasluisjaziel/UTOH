@@ -173,7 +173,7 @@ function buildModuleReport(mod) {
                 <td ${TD}>${equipmentCondition(i) === 'usado' ? 'Usado' : 'Nuevo'}</td>
                 <td ${TD}>${(i.itemKind || 'equipo') === 'parte' ? 'Parte o repuesto' : 'Equipo'}</td>
                 <td ${TD}>${escapeHtml(i.brand || '—')}</td><td ${TD}>${escapeHtml(i.origin || '—')}</td>
-                <td ${TD}>${escapeHtml(i.gasLabel || i.contained || 'N/A')}</td><td ${TD}>${escapeHtml(i.tariff)}</td>
+                <td ${TD}>${escapeHtml(gasDelEquipo(i) || 'N/A')}</td><td ${TD}>${escapeHtml(i.tariff)}</td>
                 <td ${TDR}>${fmtNum(i.qty, 0)}</td><td ${TD}>${escapeHtml(STATUS_LABELS[importStatus(i)] || importStatus(i))}</td></tr>`).join('')}
             </tbody><tfoot><tr><td ${TD} colspan="10"><b>Total aprobadas (${list.length} movimientos)</b></td><td ${TDR}><b>${fmtNum(units, 0)}</b></td><td ${TD}></td></tr></tfoot></table>`;
     } else {
@@ -191,7 +191,7 @@ function buildModuleReport(mod) {
     }
 
     if (mod === '1') {
-        let quotas = window.appState.quotas.filter(q => Number(q.year) === fy);
+        let quotas = window.appState.quotas.filter(q => Number(q.year) === fy && isActive(q));
         if (monitored) quotas = quotas.filter(q => q.company === monitored);
         html += `<h2 class="rpt-h2 rpt-h2-balance">Balance anual de cuotas (AF ${fy}, no depende del mes seleccionado)</h2>
             <table class="rpt-tabla"><thead><tr>

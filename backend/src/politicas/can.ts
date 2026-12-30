@@ -3,6 +3,7 @@ import type { Apartado, BD, RolUsuario } from '../db/tipos.js';
 
 export type Capacidad =
   | 'decide'
+  | 'review'
   | 'viewRequests'
   | 'viewModule'
   | 'editCatalog'
@@ -22,12 +23,12 @@ export interface UsuarioPermisos {
 }
 
 const TODAS: ReadonlySet<string> = new Set<Capacidad>([
-  'decide', 'viewRequests', 'viewModule', 'editCatalog', 'editQuotas', 'editCompanies',
+  'decide', 'review', 'viewRequests', 'viewModule', 'editCatalog', 'editQuotas', 'editCompanies',
   'editYears', 'viewAudit', 'export', 'techTools', 'requestImport', 'annul',
 ]);
-const JEFE_NEGADAS: ReadonlySet<Capacidad> = new Set<Capacidad>(['techTools', 'requestImport']);
-const ADMIN_POR_APARTADO: ReadonlySet<Capacidad> = new Set<Capacidad>(['viewRequests', 'viewModule', 'editCatalog', 'editQuotas', 'viewAudit', 'export']);
-const ADMIN_SIN_APARTADO: ReadonlySet<Capacidad> = new Set<Capacidad>(['viewRequests', 'viewAudit', 'export']);
+const JEFE_NEGADAS: ReadonlySet<Capacidad> = new Set<Capacidad>(['review', 'techTools', 'requestImport']);
+const ADMIN_POR_APARTADO: ReadonlySet<Capacidad> = new Set<Capacidad>(['viewRequests', 'review', 'viewModule', 'editCatalog', 'editQuotas', 'viewAudit', 'export']);
+const ADMIN_SIN_APARTADO: ReadonlySet<Capacidad> = new Set<Capacidad>(['viewRequests', 'review', 'viewAudit', 'export']);
 const ING: ReadonlySet<Capacidad> = new Set<Capacidad>(['viewModule', 'viewAudit', 'export', 'techTools']);
 const APARTADO_DE_ADMIN: ReadonlyMap<RolUsuario, Apartado> = new Map<RolUsuario, Apartado>([['admin1', '1'], ['admin2', '2'], ['admin3', '3']]);
 

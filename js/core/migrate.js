@@ -154,7 +154,10 @@ window.migrateV1toV2 = function(v1, opts) {
     });
 
     // Historial por empresa: una entrada por cada registro e importación migrados
-    const migStamp = nowIso.slice(0, 16).replace('T', ' ');
+    // Hora local, como los demás movimientos de la demostración
+    const migFecha = new Date(nowIso);
+    const dos = n => String(n).padStart(2, '0');
+    const migStamp = `${migFecha.getFullYear()}-${dos(migFecha.getMonth() + 1)}-${dos(migFecha.getDate())} ${dos(migFecha.getHours())}:${dos(migFecha.getMinutes())}`;
     const migLogs = [];
     // helpers.js carga después que este archivo: nombres de apartado propios
     const migMod = m => ({ '1': 'Sustancias reguladas sujetas a cuota', '2': 'Sustancias reguladas sin cuota', '3': 'Equipos y aparatos regulados' })[String(m)] || 'Sistema';

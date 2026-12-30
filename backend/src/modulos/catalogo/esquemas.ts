@@ -1,26 +1,26 @@
 import { z } from 'zod';
 import { cuerpoCodigoOpcional } from '../../auth/esquemas.js';
+import { texto } from '../../http/texto.js';
 
 // Las reglas de contenido (mensajes del frontend) las aplica el servicio; aquí solo se acota el
 // tamaño y el tipo de lo que llega. Un campo de más es 400.
-const texto = z.string().max(1000);
 // validateSubstanceData pide un número de verdad; una cadena da su mensaje de "factor", no el genérico.
 const factor = z.union([z.number(), z.string().max(40)]).nullish();
 
 export const cuerpoSustancia = z.strictObject({
-  nombre: texto,
-  fraccion: texto,
-  apartado: z.string().max(10),
+  nombre: texto(1000),
+  fraccion: texto(1000),
+  apartado: texto(10),
   pcg: factor,
-  refrigerante: texto.nullish(),
+  refrigerante: texto(1000).nullish(),
 });
 
 export const cuerpoCambioSustancia = z.strictObject({
-  nombre: texto.optional(),
-  fraccion: texto.optional(),
-  apartado: z.string().max(10).optional(),
+  nombre: texto(1000).optional(),
+  fraccion: texto(1000).optional(),
+  apartado: texto(10).optional(),
   pcg: factor,
-  refrigerante: texto.nullish(),
+  refrigerante: texto(1000).nullish(),
 });
 
 export const paramsSustancia = z.object({ id: z.uuid() });

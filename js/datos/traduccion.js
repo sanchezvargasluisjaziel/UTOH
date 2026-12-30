@@ -71,6 +71,11 @@
         return { decision: api.decision, reason: api.motivo, by: api.por, at: api.creadaEn, short: api.codigoCorto, migrated: !!api.importada };
     }
 
+    // Revisión del encargado del apartado: { dictamen, motivo, por, creadaEn } o null
+    function revision(api) {
+        return api ? { opinion: api.dictamen, reason: texto(api.motivo), by: api.por, at: api.creadaEn } : undefined;
+    }
+
     function importacion(api) {
         const r = {
             id: api.id,
@@ -106,6 +111,7 @@
         r.adjuntos = Array.isArray(api.adjuntos) ? api.adjuntos : [];
         if (api.resolucion) r.resolution = firma(api.resolucion);
         if (api.anulacion) r.anulacion = firma(api.anulacion);
+        if (api.revision) r.review = revision(api.revision);
         return r;
     }
 
@@ -119,6 +125,7 @@
             createdAt: api.creadaEn,
             expiresAt: api.venceEn,
             resolution: api.resolucion ? firma(api.resolucion) : undefined,
+            review: revision(api.revision),
             reutiliza: api.reutiliza,
             anterior: api.anterior,
             propuesta: api.propuesta

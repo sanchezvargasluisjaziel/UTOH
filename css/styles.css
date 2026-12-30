@@ -64,6 +64,16 @@ body {
         position: static;
         overflow: visible !important;
     }
+    /* Los controles no se imprimen y los espacios se cierran para que el sello no pase solo a otra hoja */
+    #printable-receipt-area button,
+    #printable-receipt-area .solo-pantalla {
+        display: none !important;
+    }
+    body:not(.printing-report) > #receipt-modal:not(.hidden) #printable-receipt-area {
+        padding: 0 !important;
+        zoom: 0.82;
+    }
+    #rec_seal_box,
     #printable-receipt-area .rec-seccion,
     #printable-receipt-area li,
     #printable-receipt-area tr {

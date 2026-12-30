@@ -24,6 +24,9 @@ export const centesimasArriba = (n: number): number => Math.ceil(roundCO2(n) * 1
 /** Toneladas a 5 decimales, la precisión de la columna cantidad (roundTM, js/core/tco2.js). */
 export const round5 = (n: number): number => Number(n.toFixed(5));
 
+/** Si el número está escrito con a lo sumo esos decimales, sin tolerancia: la base redondearía lo demás. */
+export const admiteDecimales = (n: number, decimales: number): boolean => Number(n.toFixed(decimales)) === n;
+
 /** isValidISODate (validators.js:59-65): AAAA-MM-DD real, de 2000 a 2100. */
 export function esFechaIso(texto: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(texto)) return false;
@@ -192,6 +195,7 @@ export function validarEquipo(c: CuerpoSolicitud, gas: GasEncontrado | null): Eq
     if (!Number.isFinite(cargaGasKg) || cargaGasKg <= 0 || cargaGasKg > 10000) {
       throw invalido('La carga de gas debe ser mayor a 0 y no exceder 10,000 kg.');
     }
+    if (!admiteDecimales(cargaGasKg, 5)) throw invalido('La carga de gas admite máximo 5 decimales.');
   }
   return { estadoEquipo: estado, tipoArticulo: tipo, marca, origen, gasSustanciaId, gasTexto: gasLibre, cargaGasKg };
 }

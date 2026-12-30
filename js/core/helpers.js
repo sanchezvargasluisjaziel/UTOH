@@ -1,10 +1,16 @@
 /* Utilidades: año fiscal, folios, bitácora y filtros activos. */
 
+// Año fiscal en curso (hora local).
+window.currentFiscalYear = function() {
+    const d = new Date();
+    return d.getMonth() === 0 && d.getDate() === 1 ? d.getFullYear() - 1 : d.getFullYear();
+};
+
 // Regla Fiscal: Del 2 de Enero al 31 de Diciembre según FECHA DE ORDEN
 window.calculateFiscalYear = function(orderDateString) {
-    if (!orderDateString) return 2026;
+    if (!orderDateString) return window.currentFiscalYear();
     const parts = orderDateString.split('-');
-    if (parts.length < 3) return 2026;
+    if (parts.length < 3) return window.currentFiscalYear();
     const year = parseInt(parts[0], 10);
     const month = parseInt(parts[1], 10);
     const day = parseInt(parts[2], 10);
@@ -138,8 +144,24 @@ window.logAudit = function(actionText, moduleName = 'Sistema', meta = {}) {
 function getActiveFiscalYear() {
     const sel = document.getElementById('global-fiscal-year');
     if (sel && sel.value) return Number(sel.value);
-    return 2026;
+    return window.currentFiscalYear();
 }
+
+// Deja elegido un año en el selector. Uno recién agregado aún no está en la lista (se arma al dibujar):
+// sin su opción el selector quedaría vacío y regresaría al año en curso.
+window.elegirAnioFiscal = function(year) {
+    const sel = document.getElementById('global-fiscal-year');
+    if (!sel) return;
+    if (!Array.from(sel.options || []).some(o => Number(o.value) === Number(year))) sel.add(new Option(`AF ${year}`, year));
+    sel.value = String(year);
+};
+
+// Los filtros de las pantallas no pasan de un usuario a otro.
+window.quitarFiltros = function() {
+    if (window.reportFilters) Object.keys(window.reportFilters).forEach(k => { window.reportFilters[k] = 'all'; });
+    if (window.historyFilters) window.historyFilters = { kind: 'todos', from: '', to: '' };
+    ['inboxFilter', 'historyCompanyId', 'statusFilter', 'showBajas'].forEach(k => { delete window.appState[k]; });
+};
 
 function getMonitoredCompanyFilter() {
     const u = typeof window.currentUser === 'function' ? window.currentUser() : null;
@@ -181,7 +203,11 @@ window.statusBadge = function(status, imp) {
     const reason = imp ? window.statusReason(imp) : '';
     const title = reason ? ` title="${esc(reason)}"` : '';
     const click = imp && imp.id ? ` data-accion="showResolutionDetail" data-id="${esc(String(imp.id))}"` : '';
-    return `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${cls}${click ? ' cursor-pointer' : ''}"${title}${click}>${esc(label)}</span>`;
+    const clase = `px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap ${cls}`;
+    // La que abre el detalle es un botón: se alcanza con Tab y se activa con Enter.
+    return click
+        ? `<button type="button" class="${clase} cursor-pointer"${title}${click}>${esc(label)}</button>`
+        : `<span class="${clase}"${title}>${esc(label)}</span>`;
 };
 
 // Filtro de estado por apartado (estado de interfaz, no se guarda).

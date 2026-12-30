@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import { cuerpoCodigoOpcional } from '../../auth/esquemas.js';
+import { texto } from '../../http/texto.js';
 
 // Las reglas de contenido (mensajes del frontend) las aplica el servicio; aquí solo se acota el
 // tamaño y el tipo de lo que llega. Un campo de más es 400.
-const texto = (max: number) => z.string().max(max).refine((t) => !t.includes('\0'));
 
 export const paramsEmpresa = z.object({ id: z.uuid() });
 

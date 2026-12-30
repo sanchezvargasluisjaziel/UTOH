@@ -252,3 +252,23 @@ describe('eventos de seguridad', () => {
     });
   });
 });
+
+describe('bitácora por usuario y correo único', () => {
+  it('la bitácora tiene un índice que empieza por usuario_id', async () => {
+    const { rows } = await sql<{ indexdef: string }>`select indexdef from pg_indexes where schemaname = 'utoh' and tablename = 'bitacora'
+      and indexdef like '%(usuario_id, creada_en DESC)%'`.execute(dbComo('dueno'));
+    expect(rows).toHaveLength(1);
+  });
+
+  it('cambiar el correo de un usuario no espera a quien solo lo referencia', async () => {
+    await conContexto(dbComo('dueno'), SISTEMA, async (otro) => {
+      // Lo que toma una llave foránea al insertar una fila que apunta al usuario.
+      await sql`select 1 from utoh.usuarios where id = ${F.usrEmpresa}::uuid for key share`.execute(otro);
+      await como(SISTEMA, async (trx) => {
+        await sql`set local lock_timeout = '500ms'`.execute(trx);
+        const { rows } = await sql`update utoh.usuarios set correo = ${`aud.${SUF}@utoh.test`} where id = ${F.usrEmpresa}::uuid returning id`.execute(trx);
+        expect(rows).toHaveLength(1);
+      }, 'sistema');
+    });
+  });
+});

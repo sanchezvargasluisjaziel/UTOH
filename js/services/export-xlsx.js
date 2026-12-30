@@ -9,7 +9,6 @@ window.sanitizeCell = function(value) {
 
 const XLS_STATUS = { activa: 'Activa', baja: 'Baja', pendiente: 'Pendiente', sin_registro: 'Sin registro', aprobada: 'Aprobada', rechazada: 'Rechazada', vencida: 'Vencida', cancelada: 'Cancelada', anulada: 'Anulada' };
 const xlsStatus = s => XLS_STATUS[s] || (s === undefined || s === null ? '' : String(s));
-const xlsIsoDay = v => (v ? String(v).slice(0, 10) : '');
 // ISO (UTC) -> 'AAAA-MM-DD HH:MM' en hora local; si no es una fecha válida se deja el texto
 const xlsIsoDateTime = v => {
     if (!v) return '';
@@ -18,6 +17,8 @@ const xlsIsoDateTime = v => {
     const p = n => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
 };
+// Solo el día: con hora se pasa a la local; una fecha sola ('AAAA-MM-DD') se deja igual
+const xlsIsoDay = v => (String(v || '').includes('T') ? xlsIsoDateTime(v) : String(v || '')).slice(0, 10);
 const xlsShort = r => r.short || (r.signature ? window.shortSignature(r.signature) : '');
 
 const IMPORT_COLS = ['Folio solicitud', 'Folio UTOH', 'Empresa', 'Sustancia/Equipo', 'Fracción', 'Cantidad', 'Unidad', 'Fecha orden', 'Fecha llegada', 'AF', 'Estado', 'Motivo', 'Resuelto por', 'Fecha resolución', 'Firma (FD)', 'Vigente hasta',

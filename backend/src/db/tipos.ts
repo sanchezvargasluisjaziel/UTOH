@@ -16,7 +16,7 @@ interface DatosBaja {
 export interface TablaEmpresas extends DatosBaja {
   id: Generated<string>;
   nombre: string;
-  rtn: string | null;
+  rtn: string;
   correo: string | null;
   representante_cifrado: string | null;
   telefono_cifrado: string | null;
@@ -48,7 +48,7 @@ export interface TablaMfaTotp {
 export interface TablaSustancias extends DatosBaja {
   id: Generated<string>;
   apartado: Apartado;
-  fraccion: string | null;
+  fraccion: string;
   nombre: string;
   pcg: NumericoNulo;
   pcg_confirmado: Generated<boolean>;
@@ -96,6 +96,24 @@ export interface TablaSolicitudesRegistro {
   resuelta_en: Date | null;
   resuelta_por: string | null;
   motivo: string | null;
+  propuesta_id: string | null;
+}
+
+/** Datos propuestos al volver a registrar una empresa (0008). Solo se tocan con las funciones propuesta_*. */
+export interface TablaPropuestasRegistro {
+  id: Generated<string>;
+  empresa_id: string;
+  nombre: string;
+  rtn: string;
+  correo: string;
+  usuario: string;
+  representante_cifrado: string | null;
+  telefono_cifrado: string | null;
+  direccion_cifrado: string | null;
+  hash_contrasena: string | null;
+  creada_en: Generated<Date>;
+  cerrada_en: Date | null;
+  aplicada: Generated<boolean>;
 }
 
 export interface TablaImportaciones {
@@ -146,7 +164,7 @@ type HashCalculado = ColumnType<Buffer, never, never>;
 type HashAnterior = ColumnType<Buffer, Buffer | undefined, never>;
 type VersionCanonica = ColumnType<number, never, never>;
 
-export type TipoBitacora = 'registro' | 'solicitud' | 'resolucion' | 'cancelacion' | 'vencimiento' | 'baja'
+export type TipoBitacora = 'registro' | 'solicitud' | 'revision' | 'resolucion' | 'cancelacion' | 'vencimiento' | 'baja'
   | 'reactivacion' | 'cuota' | 'asignacion' | 'edicion' | 'sesion' | 'seguridad' | 'general';
 
 export interface TablaBitacora {
@@ -223,6 +241,21 @@ export interface TablaAdjuntos {
   creado_en: HoraServidor;
 }
 
+/** Revisión del encargado del apartado (0024). El disparador fija el nombre, la empresa, el apartado y la hora. */
+export interface TablaRevisiones {
+  id: ColumnType<string, never, never>;
+  tipo_objeto: SoloAgregar<'registro' | 'importacion'>;
+  objeto_id: SoloAgregar<string>;
+  dictamen: SoloAgregar<'recomendada' | 'no_recomendada'>;
+  motivo: SoloAgregar<string | null, string | null | undefined>;
+  usuario_id: SoloAgregar<string>;
+  usuario_nombre: ColumnType<string, never, never>;
+  empresa_id: ColumnType<string, never, never>;
+  apartado: ColumnType<Apartado, never, never>;
+  creada_en: HoraServidor;
+  confirmado_mfa_en: SoloAgregar<Date, Date | string>;
+}
+
 export interface BD {
   'utoh.empresas': TablaEmpresas;
   'utoh.usuarios': TablaUsuarios;
@@ -233,8 +266,10 @@ export interface BD {
   'utoh.asignaciones': TablaAsignaciones;
   'utoh.consecutivos': TablaConsecutivos;
   'utoh.solicitudes_registro': TablaSolicitudesRegistro;
+  'utoh.propuestas_registro': TablaPropuestasRegistro;
   'utoh.importaciones': TablaImportaciones;
   'utoh.adjuntos': TablaAdjuntos;
+  'utoh.revisiones': TablaRevisiones;
   'utoh.bitacora': TablaBitacora;
   'utoh.resoluciones': TablaResoluciones;
   'utoh.bajas': TablaBajas;

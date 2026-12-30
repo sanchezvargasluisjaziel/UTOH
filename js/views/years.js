@@ -42,18 +42,24 @@ function renderYears() {
     `;
 }
 
+let anioEnVuelo = false;
 async function handleAddYear(e) {
     e.preventDefault();
-    if (!window.can(window.currentUser(), 'editYears')) return;
-    const yr = parseInt(document.getElementById('new_fy_input').value, 10);
-    const r = await window.addFiscalYear(yr);
-    if (!r.ok) {
-        customAlert(r.titulo || 'No se pudo agregar el año fiscal', r.error);
-        return;
+    if (anioEnVuelo || !window.can(window.currentUser(), 'editYears')) return;
+    anioEnVuelo = true;
+    try {
+        const yr = parseInt(document.getElementById('new_fy_input').value, 10);
+        const r = await window.addFiscalYear(yr);
+        if (!r.ok) {
+            customAlert(r.titulo || 'No se pudo agregar el año fiscal', r.error);
+            return;
+        }
+        showToast(`Año Fiscal ${yr} agregado`);
+        window.elegirAnioFiscal(yr);
+        window.renderAll();
+    } finally {
+        anioEnVuelo = false;
     }
-    showToast(`Año Fiscal ${yr} agregado`);
-    document.getElementById('global-fiscal-year').value = yr;
-    window.renderAll();
 }
 
 // Acciones de las plantillas de este archivo.

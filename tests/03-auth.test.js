@@ -62,6 +62,10 @@ test('can matrix', () => {
     assert.strictEqual(ctx.can(a2, 'editCatalog', '2'), true);
     assert.strictEqual(ctx.can(a2, 'editCatalog', '1'), false);
     assert.strictEqual(ctx.can(a2, 'decide'), false);
+    assert.strictEqual(ctx.can(a2, 'review', '2'), true);
+    assert.strictEqual(ctx.can(a2, 'review', '1'), false);
+    assert.strictEqual(ctx.can(ing, 'review'), false);
+    assert.strictEqual(ctx.can(jefe, 'review', '2'), false);
     assert.strictEqual(ctx.can(a2, 'viewRequests'), true);
     assert.strictEqual(ctx.can(ing, 'decide'), false);
     assert.strictEqual(ctx.can(ing, 'editCompanies'), false);

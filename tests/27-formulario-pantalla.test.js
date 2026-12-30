@@ -322,7 +322,7 @@ test('API: agregar documentos desde la solicitud pendiente', async () => {
     assert.strictEqual(de(fetch, `GET ${A}/importaciones`).length, 1);
 });
 
-test('solo el jefe y la empresa dueña descargan y ven a la persona autorizada', () => {
+test('solo el jefe, la empresa dueña y el encargado del apartado descargan y ven a la persona autorizada', () => {
     const { window } = api({});
     const con = window.traduccion.importacion(impApi({ adjuntos: [adjunto('a1', 'factura')] }));
     con.adjuntos[0].nombre = 'poder de Ana.pdf';
@@ -330,13 +330,14 @@ test('solo el jefe y la empresa dueña descargan y ven a la persona autorizada',
     const entrar = rol => { window.appState.usuarioSesion = window.traduccion.usuarioSesion({ id: 'u9', usuario: 'x', rol, empresaId: rol === 'empresa' ? 'e1' : null }); };
     const descarga = imp => window.renderDocumentos(imp).includes('data-accion="descargarDocumento"');
     window.appState.companies = [{ id: 'e1', name: con.company, status: 'activa' }];
-    ['jefe', 'empresa'].forEach(rol => {
+    assert.strictEqual(String(con.module), '2');
+    ['jefe', 'empresa', 'admin2'].forEach(rol => {
         entrar(rol);
         assert.ok(descarga(con), rol);
         assert.ok(window.renderDocumentos(con).includes('poder de Ana.pdf'), rol);
         assert.ok(window.renderFormularioDetalle(con).includes(persona), rol);
     });
-    ['admin1', 'admin2', 'admin3', 'ing'].forEach(rol => {
+    ['admin1', 'admin3', 'ing'].forEach(rol => {
         entrar(rol);
         assert.ok(!descarga(con), rol);
         // También en una solicitud anterior al formulario.

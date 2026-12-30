@@ -131,9 +131,10 @@ window.onDemoUserChange = async function(userId) {
 };
 
 window.doLogout = async function() {
-    await window.logout();
-    window.appState.activeTab = 'quotas';
-    window.renderAll();
+    await window.cerrarSesion(() => {
+        window.appState.activeTab = null; // al entrar, cada rol empieza en su pestaña
+        window.renderAll();
+    });
 };
 
 // Pantallas que dependen del año fiscal activo. En las demás (catálogos, años, auditoría) el selector se oculta;
@@ -151,7 +152,7 @@ function updateFiscalYearControl(user) {
 function updateGlobalDropdowns() {
     const fySelect = document.getElementById('global-fiscal-year');
     if (fySelect) {
-        const currentVal = fySelect.value ? Number(fySelect.value) : 2026;
+        const currentVal = fySelect.value ? Number(fySelect.value) : window.currentFiscalYear();
         fySelect.innerHTML = '';
         const sortedYears = [...window.appState.fiscalYears].sort((a,b) => a.year - b.year);
         sortedYears.forEach(y => {
@@ -160,7 +161,9 @@ function updateGlobalDropdowns() {
             fySelect.add(opt);
         });
         if (!sortedYears.some(y => Number(y.year) === currentVal) && sortedYears.length > 0) {
-            fySelect.value = sortedYears[sortedYears.length - 1].year;
+            // Si ese año no existe, el anterior más cercano: uno futuro llevaría a capturar en el año equivocado.
+            const previos = sortedYears.filter(y => Number(y.year) < currentVal);
+            fySelect.value = (previos.length ? previos[previos.length - 1] : sortedYears[0]).year;
         }
     }
 

@@ -1,7 +1,5 @@
 # Solicitudes, roles, bajas lógicas y equipos usados: plan de implementación
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Que el sistema UTOH funcione como el trámite real: empresas que se autorregistran por apartado y solicitan importaciones, un Jefe que aprueba o rechaza con motivo y firma digital, roles, bajas lógicas, historial por empresa, equipos nuevos y usados, SweetAlert2 y exportación a Excel. Todo en el frontend.
 
 **Architecture:** Se conserva el JavaScript clásico (sin módulos ni build). La lógica nueva vive en archivos pequeños de `js/core/` y `js/services/` que exponen funciones en `window` y no tocan el DOM, para que se puedan probar en Node. Las vistas (`js/views/`) solo arman HTML con esas funciones. El estado sube a `utoh_state_v2` con una migración pura desde `v1`.
@@ -27,7 +25,7 @@
 - Vencimiento de solicitud de registro: `createdAt + 5 * 24 * 60 * 60 * 1000` ms.
 - Siempre visible un aviso "Modo demostración: los datos viven en este navegador y las contraseñas y firmas no ofrecen seguridad real".
 - Textos de interfaz en español de México o neutro, sin voseo.
-- **Git:** no se hace ningún commit ni push. Al terminar cada tarea se guarda su parche (ver "Cómo se cierra cada tarea"). Los mensajes de commit van en tercera persona y sin ninguna mención a Claude.
+- **Git:** no se hace ningún commit ni push. Al terminar cada tarea se guarda su parche (ver "Cómo se cierra cada tarea"). Los mensajes de commit van en tercera persona.
 
 ## Cómo se cierra cada tarea (en lugar de commit)
 

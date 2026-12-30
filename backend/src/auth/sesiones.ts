@@ -256,15 +256,17 @@ const INTENTOS_PURGA = 3;
  * (una vez, para registrar 'purga_fallida') y no lanza: la acción de base de datos que la motivó
  * ya está confirmada. Con un restablecimiento de contraseña la huella invalida las sesiones viejas
  * aunque la purga falle; con uno de TOTP la huella no cambia y esta purga es lo único que las cierra.
+ * Devuelve si se cerraron.
  */
-export async function cerrarSesionesConReintento(redis: Redis, usuarioId: string, alFallar: () => void): Promise<void> {
+export async function cerrarSesionesConReintento(redis: Redis, usuarioId: string, alFallar: () => void): Promise<boolean> {
   for (let intento = 0; intento < INTENTOS_PURGA; intento++) {
     try {
       await cerrarSesionesDeUsuario(redis, usuarioId);
-      return;
+      return true;
     } catch {
       // se reintenta
     }
   }
   alFallar();
+  return false;
 }

@@ -1,11 +1,12 @@
 /* Lecturas y ayudantes de cuotas, asignaciones y bajas lógicas. Lo que escribe el estado vive en la capa de datos (js/datos/);
    aquí quedan los delegadores y lo que solo lee. */
 
-// Cuántas cuotas e importaciones usan una sustancia o equipo.
+// Cuántas cuotas e importaciones usan una sustancia o equipo (también como gas de un equipo).
 window.countSubstanceUsage = function(name, module) {
+    const sub = window.appState.substances.find(s => s.name === name && String(s.module) === String(module));
     return {
         quotas: String(module) === '1' ? window.appState.quotas.filter(q => q.substance === name).length : 0,
-        imports: window.appState.imports.filter(i => i.type === name && String(i.module) === String(module)).length,
+        imports: window.appState.imports.filter(i => (i.type === name && String(i.module) === String(module)) || (!!sub && i.gasSubstanceId === sub.id)).length,
         assignments: window.appState.companies.reduce((n, c) => n + (c.assignments || []).filter(a => a.substance === name && a.module === String(module)).length, 0)
     };
 };

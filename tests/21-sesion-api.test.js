@@ -160,7 +160,7 @@ test('el registro exige una contraseña de 12 a 128 caracteres, como el servidor
     const pantalla = document.getElementById('auth-screen');
     const etiquetas = pantalla.textContent;
     assert.ok(etiquetas.includes('Contraseña (12 a 128 caracteres)'));
-    assert.ok(etiquetas.includes('Correo (también sirve para iniciar sesión)'));
+    assert.ok(etiquetas.includes('Correo') && !etiquetas.includes('sirve para iniciar sesión'));
     assert.ok(!etiquetas.includes('será tu usuario') && !etiquetas.includes('mínimo 8'));
     const llenar = (id, v) => { document.getElementById(id).value = v; };
     llenar('reg_name', 'Frio Nuevo S.A.'); llenar('reg_rtn', '0801-1999-123456'); llenar('reg_legal_rep', 'Ana');

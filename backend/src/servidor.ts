@@ -17,7 +17,7 @@ async function main(): Promise<void> {
   const pemFirma = await readFile(resolve(config.llaveFirmaArchivo), 'utf8');
   /* eslint-enable security/detect-non-literal-fs-filename */
 
-  const db = crearDb(config.db.urlApp);
+  const db = crearDb(config.db.urlApp, { alError: () => console.error('Se perdió una conexión con la base de datos; se abrirá otra.') });
   const redis = crearRedis(config.redisUrl);
   const app = await crearServidor({
     config,

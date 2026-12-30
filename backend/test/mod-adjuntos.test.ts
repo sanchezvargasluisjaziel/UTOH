@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { connect, type AddressInfo } from 'node:net';
 import { Writable } from 'node:stream';
 import { sql, type Transaction } from 'kysely';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import * as sesiones from '../src/auth/sesiones.js';
 import { conContexto, type Contexto } from '../src/db/contexto.js';
 import type { BD } from '../src/db/tipos.js';
 import { crearServidor } from '../src/http/servidor.js';
@@ -84,10 +86,11 @@ describe('subir documentos', () => {
     expect(await adjuntosDe(tokens.jefe, e.id)).toEqual([a, b, c]);
   });
 
-  it('el nombre original solo lo ven el jefe y la empresa: admin e ing reciben uno genérico', async () => {
+  it('el nombre original lo ven el jefe, la empresa y el encargado del apartado: el ing recibe uno genérico', async () => {
     const e = await pendiente();
     await subir(e, { tipo: 'poder', nombre: 'DNI de Ana López.pdf' });
-    for (const t of [tokens.admin2, tokens.ing]) expect((await adjuntosDe(t, e.id))![0]!.nombre).toBe('poder.pdf');
+    expect((await adjuntosDe(tokens.admin2, e.id))![0]!.nombre).toBe('DNI de Ana López.pdf');
+    expect((await adjuntosDe(tokens.ing, e.id))![0]!.nombre).toBe('poder.pdf');
     expect(await adjuntosDe(tokens.admin1, e.id)).toBeUndefined();
   });
 
@@ -228,6 +231,37 @@ describe('tope de 10 documentos', () => {
     expect(await cuantos(e.id)).toBe(5);
   });
 
+  it('una conexión que se corta mientras se revisa la sesión no deja su lugar ocupado', async () => {
+    const e = await pendiente();
+    await env.app.listen({ host: '127.0.0.1', port: 0 });
+    const { port } = env.app.server.address() as AddressInfo;
+    const leer = sesiones.leerSesion;
+    let revisadas = 0;
+    const espia = vi.spyOn(sesiones, 'leerSesion').mockImplementation(async (...a) => {
+      await new Promise((r) => setTimeout(r, 300));
+      const s = await leer(...a);
+      revisadas += 1;
+      return s;
+    });
+    try {
+      await Promise.all([1, 2, 3, 4].map(() => new Promise<void>((listo) => {
+        const c = connect(port, '127.0.0.1', () => {
+          c.write(`POST /api/v1/importaciones/${e.id}/adjuntos?tipo=factura&nombre=a.pdf HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: ${ORIGEN}\r\n`
+            + `Cookie: ${COOKIE}=${e.token}\r\nContent-Type: application/pdf\r\nContent-Length: 1000\r\n\r\n%PDF`);
+          setTimeout(() => c.destroy(), 100);
+        });
+        c.on('error', () => undefined);
+        c.on('close', () => listo());
+      })));
+      await vi.waitFor(() => expect(revisadas).toBe(4), { timeout: 3000 });
+      await new Promise((r) => setTimeout(r, 100));
+    } finally {
+      espia.mockRestore();
+    }
+    await subir(e);
+    expect(await cuantos(e.id)).toBe(1);
+  });
+
   it('una subida que espera mientras se resuelve la solicitud ya no entra', async () => {
     const e = await pendiente();
     const r = await conImportacionRetenida(e.id, () => env.subir(e.id, {}, e.token),
@@ -239,10 +273,10 @@ describe('tope de 10 documentos', () => {
 });
 
 describe('descargar', () => {
-  it('la empresa dueña y el jefe reciben el archivo con cabeceras seguras', async () => {
+  it('la empresa dueña, el jefe y el encargado del apartado reciben el archivo con cabeceras seguras', async () => {
     const e = await pendiente();
     const a = await subir(e, { nombre: 'Póliza "1".pdf' });
-    for (const t of [e.token, tokens.jefe]) {
+    for (const t of [e.token, tokens.jefe, tokens.admin2]) {
       const r = await env.get(`/importaciones/${e.id}/adjuntos/${a.id}`, t);
       expect(r.statusCode).toBe(200);
       expect(r.rawPayload.equals(PDF)).toBe(true);
@@ -253,11 +287,11 @@ describe('descargar', () => {
     }
   });
 
-  it('para los demás no existe: otra empresa, admin del apartado, admin de otro, ing, otra importación y sin sesión', async () => {
+  it('para los demás no existe: otra empresa, admin de otro apartado, ing, otra importación y sin sesión', async () => {
     const e = await pendiente();
     const a = await subir(e);
     const otra = await pendiente();
-    for (const t of [otra.token, tokens.admin2, tokens.admin1, tokens.ing]) {
+    for (const t of [otra.token, tokens.admin1, tokens.ing]) {
       const r = await env.get(`/importaciones/${e.id}/adjuntos/${a.id}`, t);
       expect(r.statusCode).toBe(404);
       expect(r.json()).toEqual({ error: SIN_DOCUMENTO });
@@ -365,7 +399,7 @@ describe('utoh.adjuntos en la base', () => {
     expect(await ve(ctxEmpresa(otra))).toBe(0);
   });
 
-  it('el contenido no se lee con un select y leer_adjunto solo se lo da al jefe y a la dueña', async () => {
+  it('el contenido no se lee con un select y leer_adjunto solo se lo da al jefe, a la dueña y al encargado del apartado', async () => {
     const lee = async (c: Contexto): Promise<number> => {
       let n = -1;
       await como(c, async (trx) => {
@@ -374,8 +408,10 @@ describe('utoh.adjuntos en la base', () => {
       });
       return n;
     };
-    expect([await lee(ctx('jefe')), await lee(ctxEmpresa(e))]).toEqual([1, 1]);
-    expect([await lee(ctx('ing')), await lee(ctx('admin2', { apartado: '2' })), await lee(ctxEmpresa(otra))]).toEqual([0, 0, 0]);
+    expect([await lee(ctx('jefe')), await lee(ctxEmpresa(e)), await lee(ctx('admin2', { apartado: '2' }))]).toEqual([1, 1, 1]);
+    // El apartado ajeno, y un rol que no corresponde al apartado que declara, no leen nada.
+    expect([await lee(ctx('ing')), await lee(ctx('ing', { apartado: '2' })), await lee(ctx('admin1', { apartado: '1' })), await lee(ctx('admin1', { apartado: '2' })), await lee(ctxEmpresa(otra))])
+      .toEqual([0, 0, 0, 0, 0]);
     await como(ctx('jefe'), async (trx) => {
       await falla(trx, '42501', sql`select contenido_cifrado from utoh.adjuntos`);
       await falla(trx, '42501', sql`select 1 from utoh.leer_adjunto(${e.id}::uuid, ${a.id}::uuid)`);

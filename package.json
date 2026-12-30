@@ -1,7 +1,7 @@
 {
   "name": "utoh",
   "version": "1.0.0",
-  "description": "Sistema web de la Unidad Técnica de Ozono de Honduras (Protocolo de Montreal). Es solo la parte visual (HTML, CSS y JavaScript); los datos viven en el navegador.",
+  "description": "Sistema web de la Unidad Técnica de Ozono de Honduras (Protocolo de Montreal). Parte visual (HTML, CSS y JavaScript): trabaja con la API de backend/ o, sin ella, como demostración con los datos en el navegador.",
   "scripts": {
     "css:compilar": "tailwindcss -c tailwind.config.js -i css/tailwind.src.css -o css/app.css --minify",
     "vendor:copiar": "node scripts/vendor-copiar.mjs",

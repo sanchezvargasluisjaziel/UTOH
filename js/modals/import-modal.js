@@ -88,6 +88,9 @@ window.openModuleImportModal = function(modNum) {
     dato('modal_company_email', ctx.company.email);
     dato('modal_company_phone', ctx.company.phone);
 
+    // Al abrir se empieza de cero: sin esto se conservaría lo elegido la vez anterior.
+    document.getElementById(`modal_type_select_mod${mod}`).innerHTML = '';
+    sustanciaElegida = '';
     onOrderDateOrCompanyChange();
     abridorDelModal = document.activeElement;
     document.getElementById('import-modal').classList.remove('hidden');
@@ -372,6 +375,29 @@ window.closeModal = function() {
     abridorDelModal = null;
 };
 
+// Lo último elegido en este formulario. Se recuerda aparte porque, al teclear el año, la fecha pasa por años
+// sin cuota (0002, 0020…) y la lista se vacía por un momento.
+let sustanciaElegida = '';
+
+// Llena la lista y conserva lo que ya estaba elegido. Si lo elegido ya no está (por ejemplo, sin cuota en
+// el año de la nueva fecha) queda sin elegir: nunca se cambia por otra sustancia sin avisar.
+// Devuelve true si hay que llenar los datos que dependen de la sustancia (elección nueva).
+function llenarSustancias(sel, opciones, previa) {
+    sel.innerHTML = opciones.map(o => `<option value="${escapeHtml(o.valor)}">${escapeHtml(o.texto)}</option>`).join('');
+    if (!previa) return true;
+    if (opciones.some(o => o.valor === previa)) {
+        sel.value = previa;
+        const mod = document.getElementById('modal_current_module').value;
+        const sub = window.appState.substances.find(s => s.name === previa && String(s.module) === mod);
+        document.getElementById('modal_tariff').value = sub ? sub.tariff : '';
+        return false;
+    }
+    sel.insertAdjacentHTML('afterbegin', '<option value="" disabled selected>Elige de nuevo la sustancia</option>');
+    sel.value = '';
+    document.getElementById('modal_tariff').value = '';
+    return false;
+}
+
 window.onOrderDateOrCompanyChange = function() {
     const mod = document.getElementById('modal_current_module').value;
     const orderDate = document.getElementById('modal_order_date').value;
@@ -381,7 +407,9 @@ window.onOrderDateOrCompanyChange = function() {
     const badge = document.getElementById('modal_computed_fy_badge');
     if (badge) badge.innerText = `Contabiliza en AF ${computedFY}`;
 
-
+    const lista = document.getElementById(`modal_type_select_mod${mod}`);
+    if (lista && lista.value) sustanciaElegida = lista.value;
+    const previa = sustanciaElegida;
     if (mod === '1') {
         const sel1 = document.getElementById('modal_type_select_mod1');
         const quotas = window.appState.quotas.filter(q => q.company === compName && Number(q.year) === computedFY && isActive(q) &&
@@ -389,23 +417,32 @@ window.onOrderDateOrCompanyChange = function() {
         if (quotas.length === 0) {
             sel1.innerHTML = `<option value="" disabled selected>Sin cuota asignada en AF ${computedFY}</option>`;
             document.getElementById('modal_tariff').value = '';
-            document.getElementById('mod1_quota_available_text').innerText = 'Asigne primero una cuota a esta empresa en Asignación de Cuota o en el Balance de cuotas.';
+            document.getElementById('mod1_quota_available_text').innerText = 'Tu empresa no tiene cuota asignada en ese año fiscal. Pide a la UTOH que te asigne una.';
         } else {
-            sel1.innerHTML = quotas.map(q => `<option value="${escapeHtml(q.substance)}">${escapeHtml(q.substance)} (Cuota: ${escapeHtml(q.limit)} Ton)</option>`).join('');
-            autoFillTariffAndDetails('1');
+            const nueva = llenarSustancias(sel1, quotas.map(q => ({ valor: q.substance, texto: `${q.substance} (Cuota: ${q.limit} Ton)` })), previa);
+            if (nueva) autoFillTariffAndDetails('1');
+            else mostrarCuotaDisponible();
         }
     } else if (mod === '2') {
         const sel2 = document.getElementById('modal_type_select_mod2');
         const subs2 = window.appState.substances.filter(s => String(s.module) === '2' && isActive(s));
-        sel2.innerHTML = subs2.map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('');
-        autoFillTariffAndDetails('2');
+        if (llenarSustancias(sel2, subs2.map(s => ({ valor: s.name, texto: s.name })), previa)) autoFillTariffAndDetails('2');
     } else if (mod === '3') {
         const sel3 = document.getElementById('modal_type_select_mod3');
         const subs3 = window.appState.substances.filter(s => String(s.module) === '3' && isActive(s));
-        sel3.innerHTML = subs3.map(s => `<option value="${escapeHtml(s.name)}">${escapeHtml(s.name)}</option>`).join('');
-        autoFillTariffAndDetails('3');
+        if (llenarSustancias(sel3, subs3.map(s => ({ valor: s.name, texto: s.name })), previa)) autoFillTariffAndDetails('3');
     }
 };
+
+// Saldo de la sustancia elegida en el año fiscal de la fecha de orden (apartado 1).
+function mostrarCuotaDisponible() {
+    const sustancia = document.getElementById('modal_type_select_mod1').value;
+    const texto = document.getElementById('mod1_quota_available_text');
+    if (!sustancia) { texto.innerText = 'La sustancia que tenías elegida no tiene cuota en ese año fiscal.'; return; }
+    const fy = calculateFiscalYear(document.getElementById('modal_order_date').value);
+    const bal = getQuotaBalance(document.getElementById('modal_company').value, sustancia, fy);
+    texto.innerText = `Cuota disponible (descontando solicitudes pendientes): ${fmtTM(bal.availTM)} Ton (${fmtCO2(bal.availCO2)})`;
+}
 
 window.autoFillTariffAndDetails = function(mod) {
     const selectEl = document.getElementById(`modal_type_select_mod${mod}`);
@@ -415,11 +452,7 @@ window.autoFillTariffAndDetails = function(mod) {
     if (String(mod) !== '3') aplicarSugerencias(selectEl.value);
 
     if (mod === '1') {
-        const compName = document.getElementById('modal_company').value;
-        const fy = calculateFiscalYear(document.getElementById('modal_order_date').value);
-        const bal = getQuotaBalance(compName, selectEl.value, fy);
-        document.getElementById('mod1_quota_available_text').innerText =
-            `Cuota disponible (descontando solicitudes pendientes): ${fmtTM(bal.availTM)} Ton (${fmtCO2(bal.availCO2)})`;
+        mostrarCuotaDisponible();
     } else if (mod === '3' && subObj && subObj.kind) {
         // Tipo sugerido por el catálogo; la empresa puede cambiarlo
         document.getElementById('modal_item_kind').value = subObj.kind;
@@ -437,7 +470,7 @@ window.updateQtyCO2Preview = function() {
     if (mod === '3' || !sel || !sel.value || isNaN(qty)) { el.innerText = ''; return; }
     const co2 = calcCO2(qty, sel.value);
     el.innerText = co2 === null
-        ? 'Esta sustancia no tiene factor TCO₂eq (se captura en el Catálogo de Sustancias).'
+        ? 'Esta sustancia todavía no tiene factor TCO₂eq registrado.'
         : `Equivale a ${fmtCO2(co2)}`;
 };
 
@@ -496,7 +529,7 @@ window.handleImportSubmit = async function(e) {
     const fallidos = res.documentosFallidos || [];
     // La sesión pudo terminar mientras se subían los documentos: la pantalla de entrar ya está puesta.
     if (window.currentUser()) {
-        document.getElementById('global-fiscal-year').value = res.imp.fiscalYear;
+        window.elegirAnioFiscal(res.imp.fiscalYear);
         window.renderAll();
     }
     if (fallidos.length) {
@@ -505,7 +538,7 @@ window.handleImportSubmit = async function(e) {
             `La solicitud ${res.imp.requestFolio} sí se envió; no la captures de nuevo. No se subieron estos documentos: ${window.textoDocumentosFallidos(fallidos)} Agrégalos con "Agregar documentos" en Mis solicitudes.`, 'warning');
         return;
     }
-    showToast(`Solicitud ${res.imp.requestFolio} enviada. El Jefe UTOH la revisará.`);
+    showToast(`Solicitud ${res.imp.requestFolio} enviada. La UTOH la revisará.`);
 };
 
 // Acciones de index.html (modal de importación).

@@ -346,6 +346,26 @@ describe('pool y arranque', () => {
     }
   });
 
+  it('si la base corta una conexión con una transacción abierta, falla esa petición y no el proceso', async () => {
+    const errores: Error[] = [];
+    const db = crearDb(urlPruebas('app'), { max: 1, alError: (e) => errores.push(e) });
+    const jefa = dbComo('super');
+    try {
+      const abierta = db.transaction().execute(async (trx) => {
+        const pid = (await sql<{ pid: number }>`select pg_backend_pid() as pid`.execute(trx)).rows[0]!.pid;
+        await sql`select pg_terminate_backend(${pid}::int)`.execute(jefa);
+        await new Promise((r) => setTimeout(r, 300));
+        await sql`select 1`.execute(trx);
+      });
+      await expect(abierta).rejects.toThrow();
+      expect(errores.length).toBeGreaterThan(0);
+      // El pool abre otra conexión y sigue sirviendo.
+      expect((await sql<{ v: number }>`select 1 as v`.execute(db)).rows).toEqual([{ v: 1 }]);
+    } finally {
+      await db.destroy();
+    }
+  });
+
   it('src/servidor.ts se niega a arrancar sin DATABASE_URL_APP y no imprime valores', () => {
     cargarEnv();
     const env: Record<string, string> = {

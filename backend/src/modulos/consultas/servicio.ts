@@ -293,7 +293,7 @@ async function hojaUsuarios(trx: Transaction<BD>): Promise<Hoja> {
 
 // HISTORY_KINDS (js/views/history.js); 'seguridad' no existe en el frontend y se deja con su nombre.
 const TIPOS_HISTORIAL = new Map([
-  ['registro', 'Registro'], ['resolucion', 'Resolución'], ['vencimiento', 'Vencimiento'], ['cancelacion', 'Cancelación'], ['sesion', 'Inicio de sesión'],
+  ['registro', 'Registro'], ['revision', 'Revisión del encargado'], ['resolucion', 'Resolución'], ['vencimiento', 'Vencimiento'], ['cancelacion', 'Cancelación'], ['sesion', 'Inicio de sesión'],
   ['solicitud', 'Solicitud'], ['anulacion', 'Anulación'], ['baja', 'Baja'], ['reactivacion', 'Reactivación'], ['edicion', 'Edición'], ['cuota', 'Cuota'],
   ['asignacion', 'Asignación'], ['exportacion', 'Exportación'], ['respaldo', 'Respaldo'], ['general', 'General'],
 ]);

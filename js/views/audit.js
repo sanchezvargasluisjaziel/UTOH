@@ -12,7 +12,7 @@ function renderAudit() {
         ${renderAuditToolbar()}
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
             <div class="px-5 py-3 border-b border-gray-100 bg-gray-50 text-xs font-semibold text-gray-500">${logs.length} registro(s) en el periodo seleccionado${hayMas ? ' (hay registros más antiguos)' : ''}</div>
-            <table class="w-full text-left border-collapse">
+            <div class="overflow-x-auto"><table class="w-full text-left border-collapse">
                 <thead>
                     <tr class="bg-gray-50 border-b text-xs uppercase text-gray-500">
                         <th class="p-3.5">Fecha / Hora</th>
@@ -27,11 +27,11 @@ function renderAudit() {
                             <td class="p-3.5 font-mono text-xs text-gray-500 whitespace-nowrap">${escapeHtml(a.timestamp)}</td>
                             <td class="p-3.5 font-bold text-indigo-700 whitespace-nowrap">${escapeHtml(a.user)}</td>
                             <td class="p-3.5 text-xs font-semibold">${escapeHtml(a.module)}</td>
-                            <td class="p-3.5 text-xs text-gray-700">${escapeHtml(a.action)}</td>
+                            <td class="p-3.5 text-xs text-gray-700 break-words min-w-[18rem]">${escapeHtml(a.action)}</td>
                         </tr>
                     `).join('')}
                 </tbody>
-            </table>
+            </table></div>
             ${hayMas ? `<div class="p-3 border-t border-gray-100 text-center"><button type="button" data-accion="cargarMasBitacora" class="px-4 py-2 bg-white border border-gray-300 hover:bg-gray-50 rounded-lg text-xs font-bold text-gray-700">Ver más</button></div>` : ''}
         </div>
     `;

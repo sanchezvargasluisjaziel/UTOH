@@ -200,15 +200,18 @@ describe('POST /importaciones: alta', () => {
     expect(bit[0]).toMatchObject({ apartado: '1', usuario_id: e.emp.id });
   });
 
-  it('el año fiscal nuevo se crea en anios_fiscales y el 1 de enero cuenta para el año anterior', async () => {
-    await env.consulta(sql`delete from utoh.anios_fiscales where anio = 2094`);
+  it('el año fiscal siguiente se abre solo y el 1 de enero cuenta para el año anterior', async () => {
+    const [{ actual }] = await env.consulta<{ actual: number }>(sql`select utoh.anio_fiscal((now() at time zone 'America/Tegucigalpa')::date) as actual`) as [{ actual: number }];
+    const siguiente = actual + 1;
+    await env.consulta(sql`delete from utoh.anios_fiscales a where anio = ${siguiente}
+      and not exists (select 1 from utoh.cuotas where anio = a.anio) and not exists (select 1 from utoh.importaciones where anio_fiscal = a.anio)`);
     const e = await preparar('2');
-    const r = await env.post('/importaciones', cuerpo2(e.sus.id, { fechaOrden: '2095-01-01' }), e.token);
-    expect(r.statusCode).toBe(201);
+    const r = await env.post('/importaciones', cuerpo2(e.sus.id, { fechaOrden: `${siguiente + 1}-01-01` }), e.token);
+    expect(r.statusCode, r.body).toBe(201);
     const i = r.json<Importacion>();
-    expect(i.anioFiscal).toBe(2094);
-    expect(i.folioSolicitud).toMatch(/^SOL-IMP-2094-M2-\d{6}$/);
-    expect(await env.consulta(sql`select 1 from utoh.anios_fiscales where anio = 2094`)).toHaveLength(1);
+    expect(i.anioFiscal).toBe(siguiente);
+    expect(i.folioSolicitud).toContain(`SOL-IMP-${siguiente}-M2-`);
+    expect(await env.consulta(sql`select 1 from utoh.anios_fiscales where anio = ${siguiente}`)).toHaveLength(1);
   });
 
   it('los folios consecutivos de un mismo año y apartado no se repiten', async () => {
@@ -715,5 +718,39 @@ describe('las rutas están en el OpenAPI', () => {
     for (const p of ['/api/v1/importaciones', '/api/v1/importaciones/{id}/cancelar', '/api/v1/importaciones/{id}/resolver', '/api/v1/importaciones/{id}/anular']) {
       expect(paths).toContain(p);
     }
+  });
+});
+
+describe('año fiscal y carga de gas de una solicitud', () => {
+  it('una empresa no abre un año fiscal cualquiera: solo el vigente y el siguiente', async () => {
+    const e = await preparar('2');
+    await env.consulta(sql`delete from utoh.anios_fiscales where anio = 2094`);
+    const r = await env.post('/importaciones', cuerpo2(e.sus.id, { fechaOrden: '2095-01-01' }), e.token);
+    expect(r.statusCode, r.body).toBe(400);
+    expect(r.json()).toEqual({ error: 'El Año Fiscal 2094 no está abierto. Revisa la fecha de orden.' });
+    expect(await env.consulta(sql`select 1 from utoh.anios_fiscales where anio = 2094`)).toHaveLength(0);
+    // Abierto por la UTOH, sí se acepta.
+    await env.consulta(sql`insert into utoh.anios_fiscales (anio) values (2094)`);
+    const abierto = await env.post('/importaciones', cuerpo2(e.sus.id, { fechaOrden: '2095-01-01' }), e.token);
+    expect(abierto.statusCode, abierto.body).toBe(201);
+  });
+
+  it('la carga de gas admite máximo 5 decimales', async () => {
+    const e = await preparar('3');
+    const bien = await solicitar(e, cuerpo3(e.sus.id, { cargaGasKg: 1.12345 }));
+    expect(bien['cargaGasKg']).toBe(1.12345);
+    for (const cargaGasKg of [1.123456, 1e-9]) {
+      const r = await env.post('/importaciones', cuerpo3(e.sus.id, { cargaGasKg }), e.token);
+      expect(r.statusCode).toBe(400);
+      expect(r.json()).toEqual({ error: 'La carga de gas admite máximo 5 decimales.' });
+    }
+  });
+
+  it('medio emoji en el motivo de una resolución es 400', async () => {
+    const e = await preparar('2');
+    const i = await solicitar(e, cuerpo2(e.sus.id));
+    const { token, jefe } = await jefeListo();
+    const r = await env.post(`/importaciones/${i.id}/resolver`, { decision: 'rechazada', motivo: 'No \ud83d', codigoTotp: env.codigo(jefe) }, token);
+    expect(r.statusCode).toBe(400);
   });
 });

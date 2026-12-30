@@ -1,7 +1,7 @@
 /* Historial por empresa (spec §6.7). companyHistory y companySignedRecords no tocan el DOM y se prueban en Node. */
 
 const HISTORY_KINDS = window.HISTORY_KINDS = {
-    registro: 'Registro', resolucion: 'Resolución', vencimiento: 'Vencimiento', cancelacion: 'Cancelación',
+    registro: 'Registro', revision: 'Revisión del encargado', resolucion: 'Resolución', vencimiento: 'Vencimiento', cancelacion: 'Cancelación',
     sesion: 'Inicio de sesión', solicitud: 'Solicitud', anulacion: 'Anulación', baja: 'Baja', reactivacion: 'Reactivación',
     edicion: 'Edición', cuota: 'Cuota', asignacion: 'Asignación', exportacion: 'Exportación', respaldo: 'Respaldo',
     general: 'General'
@@ -9,9 +9,13 @@ const HISTORY_KINDS = window.HISTORY_KINDS = {
 
 // Entradas de la bitácora ligadas a la empresa por companyId (sin buscar texto), más recientes primero.
 // from/to: 'YYYY-MM-DD', ambos inclusivos.
+// La revisión del encargado es interna: la empresa no la ve (la API aplica lo mismo).
 window.companyHistory = function(companyId, { kind, from, to } = {}) {
+    const user = window.currentUser();
+    const esEmpresa = !!user && user.role === 'empresa';
     const logs = (window.appState.auditLogs || []).filter(a => {
         if (!companyId || a.companyId !== companyId) return false;
+        if (esEmpresa && a.kind === 'revision') return false;
         if (kind && kind !== 'todos' && (a.kind || 'general') !== kind) return false;
         const day = String(a.timestamp || '').slice(0, 10);
         if (from && day < from) return false;
@@ -42,7 +46,7 @@ window.companySignedRecords = function(companyId) {
 const enModoApi = () => typeof window.esModoApi === 'function' && window.esModoApi();
 
 // Tipos que acepta el filtro de la API (la demo usa HISTORY_KINDS).
-const HISTORY_KINDS_API = ['registro', 'solicitud', 'resolucion', 'cancelacion', 'vencimiento', 'baja', 'reactivacion', 'cuota', 'asignacion', 'edicion', 'sesion', 'seguridad', 'general'];
+const HISTORY_KINDS_API = ['registro', 'solicitud', 'revision', 'resolucion', 'cancelacion', 'vencimiento', 'baja', 'reactivacion', 'cuota', 'asignacion', 'edicion', 'sesion', 'seguridad', 'general'];
 function historyKindLabel(k) { return HISTORY_KINDS[k] || (k === 'seguridad' ? 'Seguridad' : k); }
 
 // Tope de firmas que devuelve la API (sin paginación): FILAS_MAXIMAS del servidor.
@@ -146,7 +150,7 @@ window.renderHistory = function(companyId) {
     const f = window.historyFilters;
     const datos = historyDatos(company.id);
     const logs = datos.logs;
-    const kinds = enModoApi() ? HISTORY_KINDS_API : Object.keys(HISTORY_KINDS);
+    const kinds = (enModoApi() ? HISTORY_KINDS_API : Object.keys(HISTORY_KINDS)).filter(k => !isCompany || k !== 'revision');
     html += `
         <div class="mb-4 flex flex-wrap items-end gap-3 bg-white border border-gray-200 rounded-xl p-3.5 shadow-sm">
             <div><label class="block text-[11px] font-bold uppercase tracking-wide text-gray-500 mb-1">Tipo</label>

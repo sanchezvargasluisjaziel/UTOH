@@ -1,5 +1,5 @@
 import { defineConfig } from '@playwright/test';
-import { URL_E2E } from './e2e/estado.js';
+import { SUFIJO_PARTE, URL_E2E } from './e2e/estado.js';
 
 export default defineConfig({
   testDir: './e2e',
@@ -11,7 +11,7 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   reporter: [['list']],
   // Capturas y trazas van a carpetas que git ignora (test-results/ y playwright-report/).
-  outputDir: './test-results',
+  outputDir: `./test-results${SUFIJO_PARTE}`,
   use: {
     baseURL: URL_E2E,
     actionTimeout: 15_000,

@@ -68,8 +68,9 @@ test('loginNotices: jefe pending count and empresa resolutions since last login'
     const ctx = await setup();
     ctx.setSession('u_jefe');
     const n = ctx.loginNotices(user(ctx, 'jefe'), null);
-    assert.strictEqual(n[0].msg, `Tienes ${ctx.pendingRequestsCount(user(ctx, 'jefe'))} solicitudes pendientes`);
-    assert.ok(ctx.pendingRequestsCount(user(ctx, 'jefe')) >= 3);
+    const { porRevisar } = ctx.pendingBySteps(user(ctx, 'jefe'));
+    assert.ok(porRevisar >= 3);
+    assert.deepStrictEqual(Array.from(n, x => x.msg), [`Hay ${porRevisar} solicitudes en revisión de los encargados`]);
     const imp = ctx.appState.imports.find(i => i.status === 'pendiente');
     const res = await ctx.resolveImportRequest(imp.id, 'rechazada', 'Datos incompletos');
     assert.strictEqual(res.ok, true);

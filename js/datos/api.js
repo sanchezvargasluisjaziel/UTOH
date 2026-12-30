@@ -6,8 +6,8 @@
     // Qué colecciones se vuelven a pedir después de cada operación de escritura.
     const COLECCIONES_POR_OPERACION = {
         registro: ['solicitudes', 'empresas', 'bitacora'],
-        solicitudes: ['solicitudes', 'empresas', 'bitacora'],
-        importaciones: ['importaciones', 'cuotas', 'bitacora'],
+        solicitudes: ['solicitudes', 'empresas', 'cuotas', 'importaciones', 'bitacora'],
+        importaciones: ['importaciones', 'cuotas', 'anios', 'bitacora'],
         documentos: ['importaciones', 'bitacora'],
         cuotas: ['cuotas', 'bitacora'],
         asignaciones: ['asignaciones', 'bitacora'],
@@ -71,6 +71,7 @@
         s.usuariosHerramientasError = null;
         s.usuarioSesion = null;
         pendiente = null;
+        window.quitarFiltros();
     }
 
     // Vuelve a dibujar solo si sigue habiendo sesión: tras un 401 la pantalla de entrar ya está puesta.
@@ -168,9 +169,11 @@
     }
 
     // Se vacía el estado aunque la petición falle; un 401 aquí no es "sesión terminada" (ya se quería salir).
+    // Si el servidor no confirmó el cierre, la sesión sigue abierta allá: se devuelve el error para avisar.
     async function logout() {
         try {
-            await window.clienteApi.pedir('POST', '/auth/salir', {}, { sinSesion: true });
+            const r = await window.clienteApi.pedir('POST', '/auth/salir', {}, { sinSesion: true });
+            return r.ok || r.estado === 401 ? { ok: true } : { ok: false, error: r.error };
         } finally {
             vaciar();
         }
@@ -225,11 +228,23 @@
         return r.ok ? { ok: true, request: T().solicitud(r.datos) } : { ok: false, error: r.error };
     }
 
-    async function resolveRegistration(requestId, decision, reason) {
+    // revisionVista: si en la pantalla ya estaba la revisión del encargado; la API avisa (409) si llegó una después.
+    async function resolveRegistration(requestId, decision, reason, revisionVista) {
         return window.clienteApi.unaVez('registro:' + requestId, async () => {
-            const r = await window.clienteApi.pedir('POST', `/registro/solicitudes/${encodeURIComponent(requestId)}/resolver`, { decision, motivo: reason });
+            const r = await window.clienteApi.pedir('POST', `/registro/solicitudes/${encodeURIComponent(requestId)}/resolver`, { decision, motivo: reason, revisionVista });
             await recargarRegistro(COLECCIONES_POR_OPERACION.solicitudes, r);
             return r.ok ? { ok: true, codigoCorto: r.datos.codigoCorto } : { ok: false, error: r.error };
+        });
+    }
+
+    // El encargado del apartado revisa (kind: 'registro' | 'importacion'); la solicitud sigue pendiente para el jefe.
+    async function reviewRequest(kind, id, opinion, reason) {
+        const registro = kind === 'registro';
+        return window.clienteApi.unaVez(`${kind}:${id}`, async () => {
+            const r = await window.clienteApi.pedir('POST', `/${registro ? 'registro/solicitudes' : 'importaciones'}/${encodeURIComponent(id)}/revisar`,
+                { dictamen: opinion, motivo: textoONulo(reason) });
+            await recargarTras([registro ? 'solicitudes' : 'importaciones', 'bitacora'], r);
+            return r.ok ? { ok: true } : { ok: false, error: r.error };
         });
     }
 
@@ -363,7 +378,7 @@
         });
     }
 
-    const resolveImportRequest = (impId, decision, reason) => firmarImportacion(impId, 'resolver', { decision, motivo: reason });
+    const resolveImportRequest = (impId, decision, reason, revisionVista) => firmarImportacion(impId, 'resolver', { decision, motivo: reason, revisionVista });
     const annulImport = (impId, reason) => firmarImportacion(impId, 'anular', { motivo: reason });
 
     // ---- Cuotas, asignaciones, catálogo y años fiscales ----
@@ -719,14 +734,14 @@
             const r = await window.clienteApi.pedir('POST', `/herramientas/usuarios/${encodeURIComponent(userId)}/restablecer-totp`, {});
             if (!r.ok) return { ok: false, error: r.error };
             await recargar(['bitacora']);
-            return { ok: true };
+            return { ok: true, sesionesCerradas: r.datos && r.datos.sesionesCerradas };
         });
     }
 
     window.datosApi = {
         iniciar, cargarTodo, recargar, vaciar, COLECCIONES_POR_OPERACION,
         login, enviarCodigoTotp, inscribirTotp, activarTotp, cambiarContrasena, logout, estadoPendiente,
-        submitRegistration, requestAdditionalModule, cancelRegistrationRequest, resolveRegistration, expireRegistrationRequests,
+        submitRegistration, requestAdditionalModule, cancelRegistrationRequest, resolveRegistration, reviewRequest, expireRegistrationRequests,
         submitImportRequest, addImportDocuments, downloadImportDocument, cancelImportRequest, resolveImportRequest, annulImport,
         saveQuotaToDB, editQuota, saveAssignmentToDB, addSubstance, editSubstance, confirmSubstancePcg, addFiscalYear, editFiscalYear,
         updateCompany, deactivateEntity, reactivateEntity,
