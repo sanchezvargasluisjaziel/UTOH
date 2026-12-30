@@ -19,6 +19,11 @@ Respuestas de Jaziel a "Control de Importaciones UTOH: decisiones pendientes" (r
 - **Formulario oficial de importación.** Jaziel indicó que los formularios de la UTOH "son para registrar las importaciones". Hecho: la solicitud pide los datos del Excel de sustancias 2026 (persona autorizada, sustancia, envases, proveedor, transporte e ingreso al país) y recibe los documentos (PDF, JPG o PNG). La cantidad se calcula con los envases. El diseño está en [docs/superpowers/specs/2026-12-20-formulario-importacion-design.md](docs/superpowers/specs/2026-12-20-formulario-importacion-design.md).
 - **Revisión del encargado.** Jaziel pidió un paso extra: que la solicitud le llegue primero al encargado de cada apartado, que dé su aprobación y de ahí pase al Jefe, quien conserva la autorización de aprobar y rechazar. Hecho para importaciones y registros, con estos detalles definidos al implementarlo: el encargado aprueba y la envía al Jefe, o la marca "no recomendada" con un motivo; de las dos formas llega al Jefe. El Jefe puede decidir sin esperar esa revisión y queda anotado en la bitácora. El plazo de 5 días del registro cuenta los dos pasos. La empresa no ve la opinión del encargado. Los avisos son dentro del sistema, no por correo. El diseño está en [docs/superpowers/specs/2026-12-29-revision-encargado-design.md](docs/superpowers/specs/2026-12-29-revision-encargado-design.md).
 - **Quién ve los documentos.** El Jefe, la empresa dueña y el encargado de ese apartado, que los necesita para revisar: descargan los documentos y ven a la persona autorizada. Los administradores de otro apartado y el Ing. en Sistemas no.
+- **Reglas definidas al corregir la auditoría general (29 de diciembre de 2026).** No las pidió Jaziel; se pueden cambiar si la UTOH trabaja de otra forma:
+  - Una solicitud solo abre por sí sola el año fiscal en curso o el siguiente. Los demás los abre el personal en "Años Fiscales". Antes, una fecha mal escrita creaba el año 2062.
+  - Las cuotas (TM y TCO₂eq) admiten 2 decimales; el PCG y la carga de gas de los equipos, 5. Si se escriben más, se avisa en lugar de redondear.
+  - Los motivos (rechazo, anulación, baja) admiten hasta 500 caracteres.
+  - Al dar de baja una empresa, la bitácora registra cada solicitud cancelada con su folio. Guardar sin cambiar nada no deja movimiento.
 
 ## Abiertas
 

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import type { BD } from '../db/tipos.js';
@@ -39,6 +40,7 @@ import type { RolUsuario } from '../db/tipos.js';
 const MENSAJE_LOGIN = 'Usuario o contraseña incorrectos.';
 const MENSAJE_CONTRASENA_ACTUAL = 'La contraseña actual no es correcta.';
 const MENSAJE_CONFIRMAR_TOTP = 'Confirma con tu código actual para cambiar el segundo factor.';
+const MENSAJE_TOTP_CAMBIO = 'Tu segundo factor cambió mientras lo configurabas. Vuelve a empezar.';
 const MENSAJE_SIN_INSCRIPCION = 'Primero inscribe el segundo factor.';
 const MENSAJE_CONTRASENA_IGUAL = 'La contraseña nueva debe ser distinta de la actual.';
 
@@ -83,6 +85,18 @@ type Ejecutor = Kysely<BD> | Transaction<BD>;
 async function tieneTotp(ejecutor: Ejecutor, usuarioId: string): Promise<boolean> {
   const { rows } = await sql`select 1 from utoh.totp_obtener(${usuarioId}::uuid)`.execute(ejecutor);
   return rows.length > 0;
+}
+
+/** Huella del segundo factor vigente (nula si no tiene): dice si cambió desde que empezó una inscripción. */
+async function huellaTotp(trx: Transaction<BD>, usuarioId: string): Promise<string | null> {
+  const { rows } = await sql<{ secreto_cifrado: string }>`select secreto_cifrado from utoh.totp_obtener(${usuarioId}::uuid)`.execute(trx);
+  return rows[0] ? createHash('sha256').update(rows[0].secreto_cifrado).digest('hex') : null;
+}
+
+/** Lo que la sesión guarda, cifrado, entre inscribir y activar. */
+interface InscripcionPendiente {
+  secreto: string;
+  previo: string | null;
 }
 
 async function filaLogin(db: Kysely<BD>, usuario: string): Promise<FilaLogin | null> {
@@ -178,7 +192,7 @@ export function registrarRutasAuth(app: FastifyInstance): void {
     exigirCodigoTotp({ redis, cifrador }, relojDate, trx, usuarioId, codigo);
 
   /**
-   * Cierra las demás sesiones tras un cambio de contraseña. Si Redis falla se reintenta una vez y
+   * Cierra las demás sesiones tras un cambio de contraseña o de segundo factor. Si Redis falla se reintenta una vez y
    * luego se intenta la purga total; el fallo se registra y la petición sigue, porque ruta()
    * compara la huella en cada petición y las sesiones viejas ya no pasan.
    */
@@ -308,14 +322,15 @@ export function registrarRutasAuth(app: FastifyInstance): void {
         await exigirCodigo(t, s.usuarioId, req.body.codigoTotp);
       }
       const secreto = generarSecreto();
-      return { secreto, uri: uriOtpauth(secreto, await nombreDeUsuario(t, s.usuarioId)) };
+      return { secreto, uri: uriOtpauth(secreto, await nombreDeUsuario(t, s.usuarioId)), previo: await huellaTotp(t, s.usuarioId) };
     },
     despues: async (req, resultado, reply) => {
       const s = req.sesion as Sesion;
-      const r = resultado as { secreto: string; uri: string };
+      const { secreto, uri, previo } = resultado as InscripcionPendiente & { uri: string };
       // Pendiente en la sesión y cifrado: nunca queda en claro en Redis.
-      await avanzar(req, reply, { totpPendiente: cifrador.cifrar(r.secreto, `sesion.totp_pendiente.${s.usuarioId}`) });
-      return r;
+      const pendiente: InscripcionPendiente = { secreto, previo };
+      await avanzar(req, reply, { totpPendiente: cifrador.cifrar(JSON.stringify(pendiente), `sesion.totp_pendiente.${s.usuarioId}`) });
+      return { secreto, uri };
     },
   });
 
@@ -329,7 +344,12 @@ export function registrarRutasAuth(app: FastifyInstance): void {
       const s = req.sesion as Sesion;
       const t = trx as Transaction<BD>;
       if (s.totpPendiente === null) throw new ErrorNegocio(MENSAJE_SIN_INSCRIPCION, 400);
-      const secreto = cifrador.descifrar(s.totpPendiente, `sesion.totp_pendiente.${s.usuarioId}`);
+      const { secreto, previo } = JSON.parse(cifrador.descifrar(s.totpPendiente, `sesion.totp_pendiente.${s.usuarioId}`)) as InscripcionPendiente;
+      // Quien empezó cuando la cuenta no tenía segundo factor (o tenía otro) no reemplaza el que se activó
+      // después: si no, bastaría la contraseña y una sesión a medias para quitarle el suyo al dueño. El candado
+      // forma las activaciones simultáneas del mismo usuario.
+      await sql`select pg_advisory_xact_lock(hashtextextended(${`totp.${s.usuarioId}`}, 0))`.execute(t);
+      if ((await huellaTotp(t, s.usuarioId)) !== previo) throw new ErrorNegocio(MENSAJE_TOTP_CAMBIO, 409);
       // Se guarda y se verifica en la misma transacción: con un código incorrecto todo se revierte.
       await guardarSecreto(t, cifrador, s.usuarioId, secreto);
       await exigirCodigo(t, s.usuarioId, req.body.codigoTotp);
@@ -339,6 +359,7 @@ export function registrarRutasAuth(app: FastifyInstance): void {
     despues: async (req, resultado, reply) => {
       const s = req.sesion as Sesion;
       const estado: EstadoSesion = s.estado === 'inscribir_totp' ? 'completa' : s.estado;
+      await purgarOtras(req, s);
       await avanzar(req, reply, { estado, totpPendiente: null });
       return respuestaDe(estado, { id: s.usuarioId, usuario: (resultado as { usuario: string }).usuario, rol: s.rol, empresaId: s.empresaId });
     },

@@ -75,6 +75,8 @@ function transformar(suf: string, anio: number): Respaldo {
     u['username'] = `${String(u['username'])}.${suf}`;
     u['email'] = correo(u['email']);
   });
+  // Aprobada con un PCG distinto del vigente: lo histórico no se recalcula, aunque hoy rebase el límite automático.
+  Object.assign(r.imports[1]!, { pcgAplicado: 6000, tco2: 1_800_000 });
   // Dos resoluciones firmadas en el navegador: una importación aprobada y un registro.
   Object.assign(r.imports[0]!['resolution'] as Registro, { short: codigoCorto(), by: 'jefe.anterior', at: '2026-11-20T16:30:00.000Z' });
   Object.assign(r.registrationRequests[0]!['resolution'] as Registro, { short: codigoCorto(), by: 'jefe.anterior', at: '2026-11-18T14:00:00.000Z' });
@@ -170,6 +172,9 @@ beforeAll(async () => {
   const filas = await env.consulta<{ id: string }>(sql`insert into utoh.sustancias (apartado, nombre, fraccion, pcg, pcg_confirmado)
     values ('1', ${`R-22 ${suf}`}, '2903.71.00.00', 1810, true) returning id`);
   r22Id = filas[0]!.id;
+
+  await env.consulta(sql`insert into utoh.sustancias (apartado, nombre, fraccion, pcg, pcg_confirmado, activo, baja_motivo, baja_en)
+    values ('1', ${`R-123 ${suf}`}, '2903.79.00.00', 80, true, false, 'prueba', now())`);
 
   conteosAntes = await conteos();
   simulacion = await correr([archivoRespaldo]);
@@ -276,6 +281,18 @@ describe('npm run respaldo:importar -- <archivo.json> --confirmar', () => {
     expect(Number(f!.tco2)).toBe(217200);
     const r22 = await env.consulta(sql`select 1 from utoh.sustancias where nombre = ${`R-22 ${suf}`}`);
     expect(r22).toHaveLength(1);
+  });
+
+  it('una aprobada conserva el PCG y el TCO₂eq con los que se aprobó', async () => {
+    const [f] = await env.consulta<{ pcg: number; tco2: number }>(sql`select pcg_aplicado::float8 as pcg, tco2::float8 as tco2
+      from utoh.importaciones where folio_solicitud = ${respaldo.imports[1]!['requestFolio']}`);
+    expect(f).toEqual({ pcg: 6000, tco2: 1_800_000 });
+  });
+
+  it('avisa de las sustancias de la base que difieren del respaldo', () => {
+    expect(importacion.salida).toContain(`R-123 ${suf} (apartado 1): el respaldo trae el PCG 77 y la base tiene 80; se conserva el de la base.`);
+    expect(importacion.salida).toContain(`R-123 ${suf} (apartado 1): está activa en el respaldo y dada de baja en la base; se conserva como está en la base.`);
+    expect(importacion.salida).not.toContain(`R-22 ${suf} (apartado 1)`);
   });
 
   it('el formulario se importa con los datos personales cifrados; sin formulario queda en null y los documentos se omiten', async () => {

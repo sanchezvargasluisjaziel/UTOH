@@ -17,6 +17,7 @@ export const MENSAJE_SIN_PERMISO = 'No tienes permiso para esta acción.';
 export const MENSAJE_YA_EN_BAJA = 'Ya está dado de baja.';
 export const MENSAJE_NO_EN_BAJA = 'No está dado de baja.';
 export const MENSAJE_MOTIVO = 'El motivo es obligatorio.';
+const MAX_MOTIVO = 500;
 export const MENSAJE_RESOLVIENDO = 'Hay una solicitud de la empresa resolviéndose en este momento. Intente de nuevo.';
 
 // COMPANY_UNIQUE_STATUSES (validators.js:27): RTN y correo solo chocan con estas.
@@ -117,7 +118,9 @@ export async function cambiarEmpresa(
   idPeticion: string,
   log?: RegistroAdvertencias,
 ): Promise<RespuestaEmpresa> {
-  const { rows: filas } = await sql<{ nombre: string; rtn: string; correo: string | null }>`select nombre, rtn, correo::text as correo
+  type Cifrados = Record<`${'representante' | 'telefono' | 'direccion'}_cifrado`, string | null>;
+  const { rows: filas } = await sql<{ nombre: string; rtn: string; correo: string | null } & Cifrados>`select nombre, rtn, correo::text as correo,
+    representante_cifrado, telefono_cifrado, direccion_cifrado
     from utoh.empresas where id = ${id}::uuid for no key update`.execute(trx);
   const actual = filas[0];
   if (!actual) throw new ErrorNegocio(MENSAJE_SIN_EMPRESA, 404);
@@ -150,22 +153,33 @@ export async function cambiarEmpresa(
     if (usuario.length > 0) throw conflicto(`El correo "${correo}" ya está registrado.`);
   }
 
-  const dato = (v: string | undefined, campo: string): ReturnType<typeof sql> | null => {
+  // Un dato personal igual al guardado no se vuelve a cifrar; uno que ya no se puede descifrar sí se reemplaza.
+  const guardado = (cifrado: string | null, campo: string): string | null => {
+    try {
+      return cifrado === null ? '' : cifrador.descifrar(cifrado, `empresas.${campo}.${id}`);
+    } catch {
+      return null;
+    }
+  };
+  const dato = (v: string | undefined, campo: 'representante' | 'telefono' | 'direccion'): ReturnType<typeof sql> | null => {
     if (v === undefined) return null;
     const limpio = v.trim();
+    if (limpio === guardado(actual[`${campo}_cifrado`], campo)) return null;
     return sql`${sql.ref(`${campo}_cifrado`)} = ${limpio === '' ? null : cifrador.cifrar(limpio, `empresas.${campo}.${id}`)}`;
   };
   const cambios = [
-    sql`nombre = ${nombre}`,
-    sql`rtn = ${rtn}`,
-    sql`correo = ${correo === '' ? null : correo}`,
+    nombre === actual.nombre ? null : sql`nombre = ${nombre}`,
+    rtn === actual.rtn ? null : sql`rtn = ${rtn}`,
+    correo === (actual.correo ?? '') ? null : sql`correo = ${correo === '' ? null : correo}`,
     dato(c.representante, 'representante'),
     dato(c.telefono, 'telefono'),
     dato(c.direccion, 'direccion'),
   ].filter((x): x is ReturnType<typeof sql> => x !== null);
+  // Guardar sin cambiar nada no deja movimiento.
+  if (cambios.length === 0) return empresaPorId(trx, cifrador, { rol: 'jefe', empresaId: null }, id, log);
   await sql`update utoh.empresas set ${sql.join(cambios)} where id = ${id}::uuid`.execute(trx);
-  if (c.correo !== undefined && correo !== '') {
-    await sql`update utoh.usuarios set correo = ${correo} where rol = 'empresa' and empresa_id = ${id}::uuid`.execute(trx);
+  if (c.correo !== undefined) {
+    await sql`update utoh.usuarios set correo = ${correo === '' ? null : correo} where rol = 'empresa' and empresa_id = ${id}::uuid`.execute(trx);
   }
   const renombrada = actual.nombre !== nombre ? `Cambió el nombre de "${actual.nombre}" a "${nombre}". ` : '';
   await bitacora(trx, actor, 'edicion', id, null, `${renombrada}Editó empresa "${nombre}" (RTN ${rtn})`, { empresa: id }, idPeticion);
@@ -292,6 +306,7 @@ export async function prepararAccion(trx: Transaction<BD>, d: DatosAccion): Prom
   if (!objetivo) throw new ErrorNegocio(MENSAJE_SIN_REGISTRO, 404);
   if (!can({ rol: d.rol }, capacidadDe(tipo), objetivo.apartado)) throw new ErrorNegocio(MENSAJE_SIN_PERMISO, 403);
   if (d.motivo.trim() === '') throw invalido(MENSAJE_MOTIVO);
+  if (d.motivo.trim().length > MAX_MOTIVO) throw invalido(`El motivo no puede exceder ${MAX_MOTIVO} caracteres.`);
   if (d.accion === 'baja') {
     if (!objetivo.activo) throw conflicto(MENSAJE_YA_EN_BAJA);
     const bloqueo = await impedimento(trx, objetivo);
@@ -320,20 +335,32 @@ export type ResultadoAccion = RespuestaBaja & {
   usuariosASacar: string[];
 };
 
+interface Cancelada {
+  clase: 'registro' | 'importación';
+  folio: string;
+  apartado: Apartado;
+}
+
 /**
  * Cancela lo pendiente de la empresa a nombre del jefe, que es quien la da de baja, y descarta (con
  * su contraseña) la propuesta de registro que esas solicitudes llevaran. La propuesta se bloquea
  * aquí después de la empresa, al revés que al resolver (solicitud, propuesta, empresa), sin riesgo
  * de interbloqueo: quien quiera la propuesta pasa antes por una de sus solicitudes pendientes, y
- * esta transacción ya las tiene todas (bloquearSolicitudesPendientes).
+ * esta transacción ya las tiene todas (bloquearSolicitudesPendientes). Devuelve lo que canceló, para
+ * la bitácora.
  */
-async function cancelarPendientes(trx: Transaction<BD>, empresaId: string, usuarioId: string): Promise<void> {
-  const { rows: canceladas } = await sql<{ id: string }>`update utoh.solicitudes_registro
+async function cancelarPendientes(trx: Transaction<BD>, empresaId: string, usuarioId: string): Promise<Cancelada[]> {
+  const { rows: canceladas } = await sql<{ id: string; folio: string; apartado: Apartado }>`update utoh.solicitudes_registro
     set estado = 'cancelada', resuelta_por = ${usuarioId}::uuid, motivo = 'Empresa dada de baja'
-    where empresa_id = ${empresaId}::uuid and estado = 'pendiente' returning id`.execute(trx);
+    where empresa_id = ${empresaId}::uuid and estado = 'pendiente' returning id, folio, apartado`.execute(trx);
   for (const s of canceladas) await sql`select utoh.propuesta_cerrar(${s.id}::uuid)`.execute(trx);
-  await sql`update utoh.importaciones set estado = 'cancelada', resuelta_por = ${usuarioId}::uuid
-    where empresa_id = ${empresaId}::uuid and estado = 'pendiente'`.execute(trx);
+  const { rows: importaciones } = await sql<{ folio: string; apartado: Apartado }>`update utoh.importaciones set estado = 'cancelada', resuelta_por = ${usuarioId}::uuid
+    where empresa_id = ${empresaId}::uuid and estado = 'pendiente' returning folio_solicitud as folio, apartado`.execute(trx);
+  const porFolio = (a: { folio: string }, b: { folio: string }): number => (a.folio < b.folio ? -1 : 1);
+  return [
+    ...canceladas.sort(porFolio).map(({ folio, apartado }): Cancelada => ({ clase: 'registro', folio, apartado })),
+    ...importaciones.sort(porFolio).map(({ folio, apartado }): Cancelada => ({ clase: 'importación', folio, apartado })),
+  ];
 }
 
 /**
@@ -348,6 +375,7 @@ export async function ejecutarAccion(trx: Transaction<BD>, firmador: Firmador, d
   const esBaja = d.accion === 'baja';
   let codigoCorto: string | null = null;
   let usuariosASacar: string[] = [];
+  let canceladas: Cancelada[] = [];
 
   if (o.tipo === 'empresa') {
     const confirmadoMfaEn = d.confirmadoMfaEn;
@@ -371,7 +399,7 @@ export async function ejecutarAccion(trx: Transaction<BD>, firmador: Firmador, d
       usuariosASacar = usuarios.map((u) => u.id);
       await sql`update utoh.empresas set estado = 'baja', activo = false, baja_motivo = ${motivo}, baja_en = now() where id = ${o.id}::uuid`.execute(trx);
       await sql`update utoh.usuarios set activo = false where rol = 'empresa' and empresa_id = ${o.id}::uuid`.execute(trx);
-      await cancelarPendientes(trx, o.id, d.usuarioId);
+      canceladas = await cancelarPendientes(trx, o.id, d.usuarioId);
     } else {
       // Activa si tiene un apartado aprobado; si no, sin_registro (recalcularEmpresa no toca las que están en baja).
       await sql`update utoh.empresas set estado = 'sin_registro', activo = true, baja_motivo = null, baja_en = null where id = ${o.id}::uuid`.execute(trx);
@@ -386,8 +414,14 @@ export async function ejecutarAccion(trx: Transaction<BD>, firmador: Firmador, d
 
   await sql`insert into utoh.bajas (tipo_objeto, objeto_id, accion, motivo, usuario_id, empresa_id, apartado)
     values (${o.tipo}, ${o.id}::uuid, ${d.accion}, ${motivo}, ${d.usuarioId}::uuid, ${o.empresaId}::uuid, ${o.apartado})`.execute(trx);
+  const jefe: ActorBitacora = { usuarioId: d.usuarioId, empresaId: null };
+  for (const x of canceladas) {
+    await bitacora(trx, jefe, 'cancelacion', o.empresaId, x.apartado,
+      `Canceló la solicitud de ${x.clase} [${x.folio}] de "${o.nombre}" porque la empresa se dio de baja`,
+      { folio: x.folio, apartado: x.apartado }, d.idPeticion);
+  }
   const firma = codigoCorto === null ? '' : `. Firma ${codigoCorto}`;
-  await bitacora(trx, { usuarioId: d.usuarioId, empresaId: null }, esBaja ? 'baja' : 'reactivacion', o.empresaId, o.apartado,
+  await bitacora(trx, jefe, esBaja ? 'baja' : 'reactivacion', o.empresaId, o.apartado,
     `${esBaja ? 'Dio de baja' : 'Reactivó'} ${o.etiqueta}. Motivo: ${motivo}${firma}`,
     { tipo: o.tipo, objeto: o.id }, d.idPeticion);
   return { tipo: o.tipo, id: o.id, accion: d.accion, motivo, codigoCorto, usuariosASacar };

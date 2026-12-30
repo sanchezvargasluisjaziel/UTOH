@@ -1,7 +1,5 @@
 # Backend UTOH — Etapa 1: base de datos y cimientos — Plan de implementación
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Dejar en `backend/` una base PostgreSQL 17 que haga cumplir por sí misma las reglas críticas de UTOH (unicidad, cuota, Art. 70, aislamiento por fila, bitácora encadenada que solo se agrega). Junto con ella van los cimientos en TypeScript que usará la API de la Etapa 2: configuración que falla cerrado, conexión con contexto por petición, cifrado por columna, firmador local y semillas.
 
 **Architecture:** Docker local levanta Postgres y Redis solo en 127.0.0.1. Las migraciones son SQL puro, numeradas, ejecutadas como `utoh_dueno` por un proveedor propio sobre el `Migrator` de Kysely. La aplicación se conecta como `utoh_app`, que no es dueño de nada. Cada operación corre en una transacción que fija el contexto (`utoh.usuario`, `utoh.rol`, `utoh.empresa`, `utoh.apartado`) con `set_config(…, true)`, y las políticas RLS leen ese contexto. Sin contexto no se ve ninguna fila.

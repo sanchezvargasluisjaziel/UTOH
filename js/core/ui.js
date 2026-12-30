@@ -105,19 +105,27 @@ window.showToast = function(msg, icon = 'success') {
 // options: lista de motivos sugeridos; se ofrecen en un select más "Otro", que abre un textarea.
 window.askReason = async function(title, { suggested = '', label = 'Motivo', confirmText = 'Confirmar', options = null } = {}) {
     if (window.confirmacionPendiente) await uiEsperarConfirmacion();
-    const validator = v => (!v || !String(v).trim() ? 'Escribe un motivo para continuar.' : undefined);
+    const validator = v => {
+        if (!v || !String(v).trim()) return 'Escribe un motivo para continuar.';
+        return String(v).trim().length > window.MAX_MOTIVO ? window.MENSAJE_MOTIVO_LARGO : undefined;
+    };
+    const etiqueta = `${label} · máximo ${window.MAX_MOTIVO} caracteres`;
 
     if (!window.Swal) {
-        const v = window.prompt(title + '\n\n' + label, suggested);
-        return v && v.trim() ? v.trim() : null;
+        const v = window.prompt(title + '\n\n' + etiqueta, suggested);
+        if (!v || !v.trim()) return null;
+        const error = validator(v);
+        if (error) { window.alert(error); return null; }
+        return v.trim();
     }
 
     const textarea = async () => {
         const r = await window.Swal.fire({
             titleText: title,
             input: 'textarea',
-            inputLabel: label,
+            inputLabel: etiqueta,
             inputValue: suggested,
+            inputAttributes: { maxlength: String(window.MAX_MOTIVO) },
             showCancelButton: true,
             confirmButtonText: confirmText,
             cancelButtonText: 'Cancelar',

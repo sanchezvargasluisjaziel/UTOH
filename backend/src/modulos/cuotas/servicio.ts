@@ -2,7 +2,7 @@ import { sql, type Transaction } from 'kysely';
 import type { BD } from '../../db/tipos.js';
 import { ErrorNegocio } from '../../http/errores.js';
 import { bitacora, etiquetaApartado, type ActorBitacora } from '../comun.js';
-import { conflicto, fmtCO2, fmtNum, invalido, MAX_CANTIDAD, centesimasArriba, round5 } from '../importaciones/validacion.js';
+import { admiteDecimales, conflicto, fmtCO2, fmtNum, invalido, MAX_CANTIDAD, centesimasArriba, round5 } from '../importaciones/validacion.js';
 import type { CuerpoAsignacion, CuerpoCambioCuota, CuerpoCuota, RespuestaAsignacion, RespuestaCuota } from './esquemas.js';
 
 export const MENSAJE_SIN_CUOTA = 'No se encontró la cuota.';
@@ -117,13 +117,14 @@ async function validarLimites(trx: Transaction<BD>, d: DatosLimites): Promise<Li
   if (!Number.isFinite(tm)) throw invalido('Capture una cuota numérica en toneladas.');
   if (tm < 0) throw invalido('La cuota no puede ser negativa.');
   if (tm > MAX_CANTIDAD) throw invalido(`La cuota no puede exceder ${MAX_CANTIDAD.toLocaleString('en-US')} TM.`);
-  if (Math.abs(tm * 100 - Math.round(tm * 100)) > 1e-6) throw invalido('La cuota admite máximo 2 decimales.');
+  if (!admiteDecimales(tm, 2)) throw invalido('La cuota admite máximo 2 decimales.');
   let tco2: number | null = null;
   if (d.limiteTco2 !== null && d.limiteTco2 !== undefined) {
     tco2 = aNumero(d.limiteTco2);
     if (!Number.isFinite(tco2) || tco2 < 0) throw invalido('La cuota en TCO₂eq debe ser un número mayor o igual a cero.');
     // La columna es numeric(14,2): más arriba la base desbordaría.
     if (tco2 > MAX_LIMITE_TCO2) throw invalido(`La cuota en TCO₂eq no puede exceder ${MAX_LIMITE_TCO2.toLocaleString('en-US', { minimumFractionDigits: 2 })}.`);
+    if (!admiteDecimales(tco2, 2)) throw invalido('La cuota en TCO₂eq admite máximo 2 decimales.');
   }
   const { rows } = await sql<FilaSaldoCuota>`select usado_tm::float8 as usado_tm, pendiente_tm::float8 as pendiente_tm,
     usado_tco2::float8 as usado_tco2, pendiente_tco2::float8 as pendiente_tco2
@@ -139,8 +140,24 @@ async function validarLimites(trx: Transaction<BD>, d: DatosLimites): Promise<Li
       throw conflicto(`La cuota en TCO₂eq no puede ser menor a lo ya importado o solicitado (${fmtCO2(comprometidoCo2)}).`);
     }
   }
+  // Sin límite propio, el de TCO₂eq es toneladas × PCG vigente. Lo aprobado conserva el PCG con el que se
+  // aprobó, así que si el PCG bajó puede no alcanzar: la base lo rechaza (validar_cuota_cambio) y aquí se
+  // explica. Se calcula en la base para comparar con los mismos decimales.
+  if (tco2 === null && bal.usado_tco2 !== null) {
+    const { rows: autos } = await sql<{ pcg: number; limite: number; comprometido: number }>`
+      select s.pcg::float8 as pcg, (${String(tm)}::numeric * s.pcg)::float8 as limite, (b.usado_tco2 + b.pendiente_tco2)::float8 as comprometido
+      from utoh.sustancias s, utoh.saldo_cuota(${d.empresaId}::uuid, ${d.sustanciaId}::uuid, ${d.anio}::int) b
+      where s.id = ${d.sustanciaId}::uuid and ${String(tm)}::numeric * s.pcg < b.usado_tco2 + b.pendiente_tco2`.execute(trx);
+    const a = autos[0];
+    if (a) {
+      throw conflicto(`Con el PCG actual (${a.pcg}), ${fmtNum(tm)} TM equivalen a ${fmtCO2(a.limite)}, menos de lo ya importado o solicitado (${fmtCO2(centesimasArriba(a.comprometido))}). Suba más la cuota o capture el límite en TCO₂eq.`);
+    }
+  }
   return { tm, tco2 };
 }
+
+/** Límite de TCO₂eq para la bitácora; sin uno propio se calcula solo (toneladas × PCG). */
+const textoLimiteCo2 = (v: number | null): string => (v === null ? 'automático' : fmtCO2(v));
 
 interface Nombres {
   empresa: string;
@@ -171,7 +188,7 @@ export async function crearCuota(trx: Transaction<BD>, actor: ActorBitacora, c: 
     values (${c.empresaId}::uuid, ${c.sustanciaId}::uuid, ${c.anio}, ${limites.tm}, ${limites.tco2}) returning id`.execute(trx);
   const id = (rows[0] as { id: string }).id;
   await bitacora(trx, actor, 'cuota', c.empresaId, '1',
-    `Asignó nueva cuota a ${empresa.nombre}: ${limites.tm} Ton de ${sustancia.nombre} (AF ${c.anio})`,
+    `Asignó nueva cuota a ${empresa.nombre}: ${limites.tm} Ton de ${sustancia.nombre} (AF ${c.anio})${limites.tco2 === null ? '' : `; límite de TCO₂eq: ${textoLimiteCo2(limites.tco2)}`}`,
     { anio: String(c.anio), cuota: id }, idPeticion);
   return cuotaPorId(trx, id);
 }
@@ -181,6 +198,7 @@ interface FilaCuotaBloqueada {
   sustancia_id: string;
   anio: number;
   activo: boolean;
+  limite_tm: number;
   limite_tco2: number | null;
 }
 
@@ -191,7 +209,7 @@ interface FilaCuotaBloqueada {
  * guardado; con null explícito se borra.
  */
 export async function cambiarCuota(trx: Transaction<BD>, actor: ActorBitacora, id: string, c: CuerpoCambioCuota, idPeticion: string): Promise<RespuestaCuota> {
-  const { rows: filas } = await sql<FilaCuotaBloqueada>`select empresa_id, sustancia_id, anio, activo, limite_tco2::float8 as limite_tco2 from utoh.cuotas
+  const { rows: filas } = await sql<FilaCuotaBloqueada>`select empresa_id, sustancia_id, anio, activo, limite_tm::float8 as limite_tm, limite_tco2::float8 as limite_tco2 from utoh.cuotas
     where id = ${id}::uuid for update`.execute(trx);
   const cuota = filas[0];
   if (!cuota) throw new ErrorNegocio(MENSAJE_SIN_CUOTA, 404);
@@ -205,9 +223,12 @@ export async function cambiarCuota(trx: Transaction<BD>, actor: ActorBitacora, i
     limiteTco2: c.limiteTco2 === undefined ? cuota.limite_tco2 : c.limiteTco2 });
   if (!datos.empresaActiva || !datos.sustanciaActiva) throw conflicto(MENSAJE_BAJA_EMPRESA_O_SUSTANCIA);
   if (!cuota.activo) throw conflicto(MENSAJE_CUOTA_EN_BAJA);
+  // Guardar la misma cuota no escribe ni deja movimiento.
+  if (limites.tm === cuota.limite_tm && limites.tco2 === cuota.limite_tco2) return cuotaPorId(trx, id);
   await sql`update utoh.cuotas set limite_tm = ${limites.tm}, limite_tco2 = ${limites.tco2} where id = ${id}::uuid`.execute(trx);
+  const cambioCo2 = limites.tco2 === cuota.limite_tco2 ? '' : `; límite de TCO₂eq: de ${textoLimiteCo2(cuota.limite_tco2)} a ${textoLimiteCo2(limites.tco2)}`;
   await bitacora(trx, actor, 'cuota', cuota.empresa_id, '1',
-    `Actualizó cuota de ${datos.empresa} (${datos.sustancia}) a ${limites.tm} Ton en AF ${cuota.anio}`,
+    `Actualizó cuota de ${datos.empresa} (${datos.sustancia}) a ${limites.tm} Ton en AF ${cuota.anio}${cambioCo2}`,
     { anio: String(cuota.anio), cuota: id }, idPeticion);
   return cuotaPorId(trx, id);
 }

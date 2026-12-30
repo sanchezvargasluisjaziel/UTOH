@@ -108,6 +108,8 @@ export async function montarEntorno(): Promise<Entorno> {
   const config = cargarConfigApi({ ...process.env, ENTORNO: 'pruebas', DATABASE_URL_APP: urlPruebas('app'), ORIGENES_PERMITIDOS: ORIGEN });
   const redis = crearRedis(config.redisUrl);
   const dueno = dbComo('dueno');
+  // Las pruebas piden importaciones de años lejanos para no mezclarse; una empresa no los abre, la UTOH sí.
+  await sql`insert into utoh.anios_fiscales (anio) values (2077), (2078), (2098), (2099) on conflict do nothing`.execute(dueno);
   const dbApp = dbComo('app');
   const cifrador = crearCifrador(LLAVE_DATOS_PRUEBAS);
   const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });

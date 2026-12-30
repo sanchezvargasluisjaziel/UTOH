@@ -40,6 +40,25 @@ async function conCuotaRetenida<T>(cuotaId: string, fn: () => Promise<T>): Promi
   return resultado;
 }
 
+/** Da de baja a la empresa y retiene la transacción mientras corre fn: la solicitud llega con la baja a medias. */
+async function conBajaEnCurso<T>(empresaId: string, fn: () => Promise<T>): Promise<T> {
+  let soltar!: () => void;
+  let hecha!: () => void;
+  const espera = new Promise<void>((r) => { hecha = r; });
+  const libera = new Promise<void>((r) => { soltar = r; });
+  const baja = conContexto(env.dueno, SISTEMA, async (trx) => {
+    await sql`update utoh.empresas set estado = 'baja', activo = false, baja_motivo = 'prueba', baja_en = now() where id = ${empresaId}::uuid`.execute(trx);
+    hecha();
+    await libera;
+  });
+  await espera;
+  const trabajo = fn();
+  await dormir(600);
+  soltar();
+  const [resultado] = await Promise.all([trabajo, baja]);
+  return resultado;
+}
+
 const cuerpo = (sustanciaId: string, cantidad: number) => conFormulario({ apartado: '1', sustanciaId, cantidad, fechaOrden: `${AF}-06-15` });
 
 const sumaCompromiso = async (empresaId: string, estado: string): Promise<number> => {
@@ -137,5 +156,50 @@ describe('concurrencia de la cuota', () => {
     );
     expect([r1.statusCode, r2.statusCode].sort()).toEqual([200, 409]);
     expect(await sumaCompromiso(emp.empresaId, 'aprobada')).toBe(6);
+  });
+});
+
+describe('solicitudes mientras se da de baja a la empresa', () => {
+  const pendientes = async (empresaId: string) => env.consulta(sql`select 1 from utoh.importaciones where empresa_id = ${empresaId}::uuid and estado = 'pendiente'
+    union all select 1 from utoh.solicitudes_registro where empresa_id = ${empresaId}::uuid and estado = 'pendiente'`);
+
+  it('una importación que llega con la baja a medias se rechaza y no queda pendiente', async () => {
+    for (const apartado of ['1', '2'] as const) {
+      const emp = await env.empresaActiva(apartado);
+      const sus = await env.sustancia(apartado);
+      if (apartado === '1') await env.cuota(emp.empresaId, sus.id, AF, 10);
+      const token = await env.entrar(emp);
+      const r = await conBajaEnCurso(emp.empresaId, () => env.post('/importaciones', { ...cuerpo(sus.id, 1), ...conFormulario({ apartado, sustanciaId: sus.id, cantidad: 1, fechaOrden: `${AF}-06-15` }) }, token));
+      expect(r.statusCode, r.body).toBe(409);
+      expect(r.json()).toEqual({ error: 'Tu empresa no está activa.' });
+      expect(await pendientes(emp.empresaId)).toHaveLength(0);
+    }
+  });
+
+  it('la solicitud de otro apartado que llega con la baja a medias también se rechaza', async () => {
+    const emp = await env.empresaActiva('1');
+    const token = await env.entrar(emp);
+    const r = await conBajaEnCurso(emp.empresaId, () => env.post('/registro/apartados', { apartado: '2' }, token));
+    expect(r.statusCode, r.body).toBe(409);
+    expect(r.json()).toEqual({ error: 'Tu empresa no está activa.' });
+    expect(await pendientes(emp.empresaId)).toHaveLength(0);
+  });
+
+  it('una pendiente de una empresa dada de baja no se aprueba, pero sí se rechaza', async () => {
+    const emp = await env.empresaActiva('1');
+    const sus = await env.sustancia('1');
+    await env.cuota(emp.empresaId, sus.id, AF, 10);
+    const id = await env.sembrar({ empresaId: emp.empresaId, sustanciaId: sus.id, cantidad: 1, anio: AF, estado: 'pendiente' });
+    await conBajaEnCurso(emp.empresaId, () => Promise.resolve());
+    const jefe = await env.crearUsuario('jefe');
+    const token = await env.entrar(jefe);
+    await env.conReloj(async () => {
+      const no = await env.post(`/importaciones/${id}/resolver`, { decision: 'aprobada', motivo: 'ok', codigoTotp: env.codigo(jefe) }, token);
+      expect(no.statusCode, no.body).toBe(409);
+      expect(no.json()).toEqual({ error: 'La empresa está dada de baja: solo se puede rechazar la solicitud.' });
+      // El código no se gastó: la revisión va antes de consumirlo.
+      const si = await env.post(`/importaciones/${id}/resolver`, { decision: 'rechazada', motivo: 'Empresa de baja', codigoTotp: env.codigo(jefe) }, token);
+      expect(si.statusCode, si.body).toBe(200);
+    });
   });
 });

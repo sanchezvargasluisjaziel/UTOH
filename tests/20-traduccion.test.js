@@ -344,8 +344,8 @@ test('COLECCIONES_POR_OPERACION: cada operación pide lo que cambia', () => {
     const { ctx } = cargar();
     const c = plano(ctx.datosApi.COLECCIONES_POR_OPERACION);
     assert.deepStrictEqual(c.registro, ['solicitudes', 'empresas', 'bitacora']);
-    assert.deepStrictEqual(c.solicitudes, ['solicitudes', 'empresas', 'bitacora']);
-    assert.deepStrictEqual(c.importaciones, ['importaciones', 'cuotas', 'bitacora']);
+    assert.deepStrictEqual(c.solicitudes, ['solicitudes', 'empresas', 'cuotas', 'importaciones', 'bitacora']);
+    assert.deepStrictEqual(c.importaciones, ['importaciones', 'cuotas', 'anios', 'bitacora']);
     assert.deepStrictEqual(c.cuotas, ['cuotas', 'bitacora']);
     assert.deepStrictEqual(c.asignaciones, ['asignaciones', 'bitacora']);
     assert.deepStrictEqual(c.sustancias, ['sustancias', 'bitacora']);

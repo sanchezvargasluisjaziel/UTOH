@@ -104,6 +104,24 @@ window.validateV2Backup = function(data) {
     return window.validateBackupFiscalYears(data.fiscalYears);
 };
 
+// Lo mínimo para que las pantallas abran: sustancias, solicitudes de registro y movimientos completos.
+function validateBackupRecords(data) {
+    const texto = v => typeof v === 'string' && v.trim().length > 0;
+    const apartado = v => ['1', '2', '3'].includes(String(v));
+    for (const [i, s] of data.substances.entries()) {
+        if (!texto(s.id) || !texto(s.name)) return `substances[${i}]: faltan "id" o "name".`;
+        if (!apartado(s.module)) return `substances[${i}]: "module" debe ser 1, 2 o 3.`;
+    }
+    for (const [i, r] of data.registrationRequests.entries()) {
+        if (!texto(r.id) || !texto(r.folio) || !texto(r.status)) return `registrationRequests[${i}]: faltan "id", "folio" o "status".`;
+        if (!apartado(r.module)) return `registrationRequests[${i}]: "module" debe ser 1, 2 o 3.`;
+    }
+    for (const [i, a] of data.auditLogs.entries()) {
+        if (!texto(a.timestamp) || !texto(a.action)) return `auditLogs[${i}]: faltan "timestamp" o "action".`;
+    }
+    return null;
+}
+
 // Usuarios del respaldo: id, usuario y rol válidos; al menos un ing y un jefe activos.
 function validateBackupUsers(users) {
     const ids = new Set();
@@ -140,6 +158,8 @@ window.buildStateFromBackup = function(data) {
         if (error) return { error };
         const dbError = window.validateDatabasePayload({ companies: data.companies, quotas: data.quotas, imports: data.imports }, { v2: true });
         if (dbError) return { error: dbError };
+        const recordError = validateBackupRecords(data);
+        if (recordError) return { error: recordError };
         const userError = validateBackupUsers(data.users);
         if (userError) return { error: userError };
         const st = {};

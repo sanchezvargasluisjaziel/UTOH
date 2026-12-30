@@ -55,6 +55,11 @@ window.validateCompanyData = function({ name, rtn, email = '', excludeId = null 
 // ------------------------------------------------------------------ fechas y cantidades
 
 window.MAX_QTY = 10000000;
+window.MAX_MOTIVO = 500;
+window.MENSAJE_MOTIVO_LARGO = `El motivo no puede exceder ${window.MAX_MOTIVO} caracteres.`;
+
+// Igual que la API: el número escrito no trae más decimales de los que se guardan.
+window.admiteDecimales = (n, decimales) => Number(n.toFixed(decimales)) === n;
 
 window.isValidISODate = function(str) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(str || '')) return false;
@@ -71,7 +76,7 @@ window.validateQty = function(qty, mod) {
     if (qty > window.MAX_QTY) return `La cantidad no puede exceder ${fmtNum(window.MAX_QTY, 0)}.`;
     if (String(mod) === '3') {
         if (!Number.isInteger(qty)) return 'Los equipos se capturan en unidades enteras.';
-    } else if (Math.abs(Number(qty.toFixed(5)) - qty) > 1e-9) {
+    } else if (!window.admiteDecimales(qty, 5)) {
         return 'La cantidad admite máximo 5 decimales.';
     }
     return null;
@@ -150,6 +155,14 @@ window.gasOptions = function() {
     return opts;
 };
 
+// Nombre del gas de un equipo: el texto guardado o, si se eligió del catálogo, el de la sustancia
+// (la API manda solo su id). Los registros anteriores lo traen en `contained`.
+window.gasDelEquipo = function(imp) {
+    if (!imp) return '';
+    const sub = imp.gasLabel ? null : window.appState.substances.find(s => s.id === imp.gasSubstanceId);
+    return imp.gasLabel || (sub && sub.name) || imp.contained || '';
+};
+
 // Clasificación deducida del gas; los registros anteriores conservan su texto.
 window.regulatedLabel = function(imp) {
     const id = imp && imp.gasSubstanceId;
@@ -171,8 +184,9 @@ window.validateQuotaData = function({ company, substance, year, limit, limitCO2 
     if (typeof limit !== 'number' || !isFinite(limit)) return 'Capture una cuota numérica en toneladas.';
     if (limit < 0) return 'La cuota no puede ser negativa.';
     if (limit > window.MAX_QTY) return `La cuota no puede exceder ${fmtNum(window.MAX_QTY, 0)} TM.`;
-    if (Math.abs(limit * 100 - Math.round(limit * 100)) > 1e-6) return 'La cuota admite máximo 2 decimales.';
+    if (!window.admiteDecimales(limit, 2)) return 'La cuota admite máximo 2 decimales.';
     if (limitCO2 !== null && (typeof limitCO2 !== 'number' || !isFinite(limitCO2) || limitCO2 < 0)) return 'La cuota en TCO₂eq debe ser un número mayor o igual a cero.';
+    if (limitCO2 !== null && !window.admiteDecimales(limitCO2, 2)) return 'La cuota en TCO₂eq admite máximo 2 decimales.';
     const bal = getQuotaBalance(company, substance, year);
     const committedTM = roundTM(bal.usedTM + bal.pendingTM);
     if (limit < committedTM - 1e-9) return `La cuota (${fmtTM(limit)} TM) no puede ser menor a lo ya importado o solicitado (${fmtTM(committedTM)} TM).`;
@@ -216,6 +230,7 @@ window.validateSubstanceData = function({ name, tariff, module, gwp = null, refr
         return `Ya existe "${cleanName}" en "${moduleName(mod)}".`;
     }
     if (mod !== '3' && gwp !== null && (typeof gwp !== 'number' || !isFinite(gwp) || gwp <= 0)) return 'El factor TCO₂eq debe ser un número mayor a cero.';
+    if (mod !== '3' && gwp !== null && !window.admiteDecimales(gwp, 5)) return 'El factor TCO₂eq admite máximo 5 decimales.';
     if ((refrigerant || '').length > 100) return 'El refrigerante no puede exceder 100 caracteres.';
     return null;
 };

@@ -78,6 +78,7 @@
         if (d.gasChargeKg !== undefined && d.gasChargeKg !== null && txt(d.gasChargeKg) !== '') {
             gasChargeKg = Number(d.gasChargeKg);
             if (!isFinite(gasChargeKg) || gasChargeKg <= 0 || gasChargeKg > 10000) return { error: 'La carga de gas debe ser mayor a 0 y no exceder 10,000 kg.' };
+            if (!window.admiteDecimales(gasChargeKg, 5)) return { error: 'La carga de gas admite máximo 5 decimales.' };
         }
         const rule = window.checkUsedEquipmentRule({ condition, gasSubstanceId: gasId });
         if (rule) return { error: rule };
@@ -108,6 +109,14 @@
     function metadatosDe(d) {
         return { id: regNewId('doc_'), tipo: d.tipo, nombre: F().nombreDe(d.archivo), mime: F().mimeDe(d.archivo), tamano: d.archivo.size, creadoEn: new Date().toISOString() };
     }
+
+    // Motivo de una resolución, anulación, baja o reactivación (ya limpio): mensaje de error o null.
+    function errorMotivo(motivo) {
+        if (!motivo) return 'El motivo es obligatorio.';
+        return motivo.length > window.MAX_MOTIVO ? window.MENSAJE_MOTIVO_LARGO : null;
+    }
+
+    const vacioANulo = v => (v === undefined || v === null || v === '' ? null : Number(v));
 
     function cleanText(v) { return String(v === undefined || v === null ? '' : v).trim(); }
 
@@ -258,7 +267,8 @@
         if (req.status !== 'pendiente') return { ok: false, error: 'La solicitud ya no está pendiente.' };
         if (Date.parse(req.expiresAt) <= Date.now()) return { ok: false, error: 'La solicitud ya venció.' };
         const cleanReason = String(reason === undefined || reason === null ? '' : reason).trim();
-        if (!cleanReason) return { ok: false, error: 'El motivo es obligatorio.' };
+        const malMotivo = errorMotivo(cleanReason);
+        if (malMotivo) return { ok: false, error: malMotivo };
 
         // Marca no enumerable: no se guarda con el estado
         Object.defineProperty(req, '_resolving', { value: true, configurable: true, enumerable: false, writable: true });
@@ -307,7 +317,7 @@
         if (item.review) return { ok: false, error: 'La solicitud ya tiene la revisión del encargado.' };
         const clean = cleanText(reason);
         if (opinion === 'no_recomendada' && !clean) return { ok: false, error: 'El motivo es obligatorio.' };
-        if (clean.length > 500) return { ok: false, error: 'El motivo no puede exceder 500 caracteres.' };
+        if (clean.length > window.MAX_MOTIVO) return { ok: false, error: window.MENSAJE_MOTIVO_LARGO };
         item.review = { opinion, reason: clean, by: user.username, at: new Date().toISOString() };
         const accion = opinion === 'recomendada' ? 'Dio su aprobación como encargado a' : 'Marcó como no recomendada';
         auditReview(kind, item, `${accion} ${reviewLabel(kind, item)} y la envió al Jefe.${clean ? ` Motivo: ${clean}.` : ''}`);
@@ -401,6 +411,9 @@
 
         const fiscalYear = window.calculateFiscalYear(d.orderDate);
         if (!state.fiscalYears.some(y => Number(y.year) === fiscalYear)) {
+            // Una fecha mal escrita no abre un año: solo el que corre y el siguiente se abren solos.
+            const enCurso = window.currentFiscalYear();
+            if (fiscalYear !== enCurso && fiscalYear !== enCurso + 1) return { ok: false, error: `El Año Fiscal ${fiscalYear} no está abierto. Revisa la fecha de orden.` };
             state.fiscalYears.push({ id: 'fy_' + Date.now(), year: fiscalYear });
         }
         // Campos propios del apartado 3 (lista blanca, ya validados)
@@ -480,7 +493,8 @@
         if (imp._resolving) return { ok: false, error: 'La solicitud ya se está resolviendo.' };
         if (imp.status !== 'pendiente') return { ok: false, error: 'La solicitud ya no está pendiente.' };
         const cleanReason = cleanText(reason);
-        if (!cleanReason) return { ok: false, error: 'El motivo es obligatorio.' };
+        const malMotivo = errorMotivo(cleanReason);
+        if (malMotivo) return { ok: false, error: malMotivo };
         if (decision === 'aprobada') {
             const err = validateForApproval(imp);
             if (err) return { ok: false, error: err };
@@ -551,7 +565,8 @@
         if (imp._resolving) return { ok: false, error: 'La importación ya se está resolviendo.' };
         if (imp.status !== 'aprobada') return { ok: false, error: 'Solo se puede anular una importación aprobada.' };
         const cleanReason = cleanText(reason);
-        if (!cleanReason) return { ok: false, error: 'El motivo es obligatorio.' };
+        const malMotivo = errorMotivo(cleanReason);
+        if (malMotivo) return { ok: false, error: malMotivo };
 
         Object.defineProperty(imp, '_resolving', { value: true, configurable: true, enumerable: false, writable: true });
         try {
@@ -601,9 +616,10 @@
             return false;
         }
         if (existing) {
+            const igual = Number(existing.limit) === Number(limit) && vacioANulo(existing.limitCO2) === vacioANulo(limitCO2);
             existing.limit = Number(limit);
             existing.limitCO2 = limitCO2;
-            logAudit(`Actualizó cuota de ${company} (${substance}) a ${limit} Ton en AF ${year}`, 'Asignación de Cuota', { companyId: compObj.id, module: '1', kind: 'cuota' });
+            if (!igual) logAudit(`Actualizó cuota de ${company} (${substance}) a ${limit} Ton en AF ${year}`, 'Asignación de Cuota', { companyId: compObj.id, module: '1', kind: 'cuota' });
         } else {
             window.appState.quotas.push({
                 id: 'q_' + Date.now(),
@@ -649,7 +665,8 @@
         const user = window.currentUser();
         if (!user || !bajaCapability(kind, t)) return { ok: false, error: 'No tienes permiso para esta acción.' };
         const clean = bajaText(reason);
-        if (!clean) return { ok: false, error: 'El motivo es obligatorio.' };
+        const malMotivo = errorMotivo(clean);
+        if (malMotivo) return { ok: false, error: malMotivo };
         if (!window.isActive(t.obj)) return { ok: false, error: 'Ya está dado de baja.' };
         const blocker = window.deactivationBlocker(kind, id);
         if (blocker) return { ok: false, error: blocker };
@@ -686,13 +703,19 @@
             company.baja = { at, by: user.username, reason: clean };
             state.users.forEach(u => { if (u.role === 'empresa' && u.companyId === company.id) u.active = false; });
             const note = { by: user.username, at, reason: 'Empresa dada de baja' };
+            const cancelada = (clase, folio, module, area) => window.logAudit(`Canceló la solicitud de ${clase} [${folio}] de "${company.name}" porque la empresa se dio de baja`,
+                area, { companyId: company.id, module, kind: 'cancelacion' });
             state.registrationRequests.forEach(r => {
-                if (r.companyId === company.id && r.status === 'pendiente') { r.status = 'cancelada'; r.cancelacion = { ...note }; }
+                if (r.companyId !== company.id || r.status !== 'pendiente') return;
+                r.status = 'cancelada';
+                r.cancelacion = { ...note };
+                cancelada('registro', r.folio, r.module, 'Empresas');
             });
             state.imports.forEach(i => {
                 if (i.status === 'pendiente' && (i.companyId === company.id || (!i.companyId && i.company === company.name))) {
                     i.status = 'cancelada';
                     i.cancelacion = { ...note };
+                    cancelada('importación', i.requestFolio, i.module, window.moduleName(i.module));
                 }
             });
             if (state.selectedPortalCompany === company.name) state.selectedPortalCompany = null;
@@ -712,7 +735,8 @@
         const user = window.currentUser();
         if (!user || !bajaCapability(kind, t)) return { ok: false, error: 'No tienes permiso para esta acción.' };
         const clean = bajaText(reason);
-        if (!clean) return { ok: false, error: 'El motivo es obligatorio.' };
+        const malMotivo = errorMotivo(clean);
+        if (malMotivo) return { ok: false, error: malMotivo };
         if (window.isActive(t.obj)) return { ok: false, error: 'No está dado de baja.' };
         const at = new Date().toISOString();
 
@@ -770,14 +794,14 @@
             return { ok: false, error: `El correo "${email}" ya está registrado.` };
         }
         const oldName = c.name;
-        c.name = name;
-        c.rtn = window.formatRTN(rtn);
+        const cambios = { name, rtn: window.formatRTN(rtn) };
+        ['legalRep', 'phone', 'address'].forEach(k => { if (f[k] !== undefined) cambios[k] = bajaText(f[k]); });
+        if (f.email !== undefined) cambios.email = email;
+        if (!c.rtnInvalid && Object.keys(cambios).every(k => cambios[k] === bajaText(c[k]))) return { ok: true, company: c, sinCambio: true };
+        // El correo de acceso sigue al de la empresa, también cuando se borra; si no cambió, no se toca.
+        if (user && f.email !== undefined && email !== bajaText(c.email).toLowerCase()) user.email = email;
+        Object.assign(c, cambios);
         delete c.rtnInvalid;
-        ['legalRep', 'phone', 'address'].forEach(k => { if (f[k] !== undefined) c[k] = bajaText(f[k]); });
-        if (f.email !== undefined) {
-            c.email = email;
-            if (user && email) user.email = email;
-        }
         if (oldName !== name) {
             state.quotas.forEach(q => { if (q.company === oldName) q.company = name; });
             state.imports.forEach(i => { if (i.company === oldName) i.company = name; });
@@ -807,7 +831,7 @@
 
         // En memoria a propósito: solo sirve para los avisos de esta pestaña
         window.previousLoginAt = window.previousLoginAt || {};
-        delete window.appState.inboxFilter; // el filtro de la bandeja no pasa de un usuario a otro
+        window.quitarFiltros();
         window.previousLoginAt[user.id] = user.lastLoginAt || null;
         user.lastLoginAt = new Date().toISOString();
         window.setSession(user.id);
@@ -822,7 +846,7 @@
         if (!user) return false;
         // En memoria a propósito: solo sirve para los avisos de esta pestaña
         window.previousLoginAt = window.previousLoginAt || {};
-        delete window.appState.inboxFilter; // el filtro de la bandeja no pasa de un usuario a otro
+        window.quitarFiltros();
         window.previousLoginAt[user.id] = user.lastLoginAt || null;
         user.lastLoginAt = new Date().toISOString();
         window.setSession(user.id);
@@ -833,6 +857,7 @@
 
     ops.logout = function() {
         try { sessionStorage.removeItem(window.SESSION_KEY); } catch (e) { /* sin acceso */ }
+        window.quitarFiltros();
     };
 
     // Borra lo guardado y recarga con los datos de demostración.
@@ -958,12 +983,20 @@
         if (!q) return { ok: true, sinCambio: true };
         const error = validateQuotaData({ company: q.company, substance: q.substance, year: q.year, limit, limitCO2 });
         if (error) return { ok: false, error, titulo: 'No se pudo guardar la cuota' };
+        if (Number(q.limit) === limit && vacioANulo(q.limitCO2) === vacioANulo(limitCO2)) return { ok: true, sinCambio: true };
         q.limit = limit;
         q.limitCO2 = limitCO2;
         const qComp = window.appState.companies.find(c => c.name === q.company);
         logAudit(`Modificó cuota de ${q.company} (${q.substance}) a ${q.limit} Ton`, 'Asignación de Cuota', { companyId: qComp ? qComp.id : undefined, module: '1', kind: 'cuota' });
         return { ok: true };
     };
+
+    // Decisión 2.9: solo el jefe confirma un PCG; el que captura otro queda por confirmar.
+    function marcaPcg(module, gwp) {
+        if (window.can(window.currentUser(), 'decide')) return { gwpConfirmed: true, gwpPending: false, gwpNote: '' };
+        const pendiente = String(module) === '1' && gwp !== null && gwp !== undefined;
+        return { gwpConfirmed: false, gwpPending: pendiente, gwpNote: pendiente ? 'Capturado por el encargado; falta que el Jefe lo confirme.' : '' };
+    }
 
     // campos: { name, tariff, module, refrigerant, gwp } ya limpios por la vista.
     ops.addSubstance = function(campos) {
@@ -976,7 +1009,8 @@
             tariff,
             module,
             refrigerant,
-            gwp
+            gwp,
+            ...marcaPcg(module, gwp)
         });
         logAudit(`Agregó sustancia/equipo ${name} (${tariff}) en "${moduleName(module)}"`, 'Catálogo');
         return { ok: true };
@@ -998,6 +1032,10 @@
         if (newModule !== String(s.module) && (usedBy.quotas > 0 || usedBy.imports > 0 || usedBy.assignments > 0)) {
             return { ok: false, titulo: 'No se puede cambiar la clasificación', error: `"${oldName}" ya tiene ${usedBy.quotas} cuota(s), ${usedBy.assignments} asignación(es) y ${usedBy.imports} importación(es) registradas.` };
         }
+        const oldGwp = vacioANulo(s.gwp);
+        const confirmedNow = !!campos.confirmed;
+        if (newName === oldName && newModule === String(s.module) && newTariff === s.tariff && (newRefrigerant || '') === (s.refrigerant || '') &&
+            newGwp === oldGwp && !(confirmedNow && newGwp !== null)) return { ok: true, sinCambio: true };
         // Si cambia el nombre, se actualiza en cuotas, importaciones y empresas para no perder la relación
         if (newName !== oldName) {
             window.appState.quotas.forEach(q => { if (q.substance === oldName && String(s.module) === '1') q.substance = newName; });
@@ -1006,16 +1044,10 @@
                 if (a.substance === oldName && a.module === String(s.module)) a.substance = newName;
             }));
         }
-        // Capturar a mano un factor distinto confirma el PCG (quita la marca "por confirmar")
-        const oldGwp = (s.gwp === null || s.gwp === undefined || s.gwp === '') ? null : Number(s.gwp);
-        const confirmedNow = !!campos.confirmed;
-        if (newGwp !== oldGwp || (confirmedNow && newGwp !== null)) {
-            s.gwpConfirmed = true;
-            s.gwpPending = false;
-            s.gwpNote = '';
-        }
+        if (newGwp !== oldGwp || (confirmedNow && newGwp !== null)) Object.assign(s, marcaPcg(newModule, newGwp));
         s.name = newName;
         s.module = newModule;
+        if (newModule !== '3') delete s.kind;
         s.tariff = newTariff;
         s.refrigerant = newRefrigerant;
         s.gwp = newGwp;

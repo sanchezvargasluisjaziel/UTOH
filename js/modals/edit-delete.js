@@ -86,7 +86,7 @@ window.openEditSubstanceModal = function(subId) {
     // El valor actual lo confirma solo el Jefe con el botón "Confirmar PCG" del catálogo (en los dos
     // modos): sin casilla aquí, con una pista.
     casilla.parentElement.classList.add('hidden');
-    document.getElementById('edit-modal-gwp-note').innerText = `${nota} El Jefe confirma el valor actual con "Confirmar PCG" en el catálogo; capturar un factor distinto también lo confirma.`;
+    document.getElementById('edit-modal-gwp-note').innerText = `${nota} El Jefe confirma el valor actual con "Confirmar PCG" en el catálogo; ${window.can(window.currentUser(), 'decide') ? 'capturar un factor distinto también lo confirma' : 'si capturas otro factor, queda por confirmar'}.`;
     toggleEditRefrigerantField();
 
     document.getElementById('edit-modal-limit-container').classList.add('hidden');
@@ -140,7 +140,18 @@ window.canSaveEdit = function(type, id, newModule) {
     return false;
 };
 
+let guardandoEdicion = false;
 window.saveEdit = async function() {
+    if (guardandoEdicion) return;
+    guardandoEdicion = true;
+    try {
+        await guardarEdicion();
+    } finally {
+        guardandoEdicion = false;
+    }
+};
+
+async function guardarEdicion() {
     const id = document.getElementById('edit-modal-id').value;
     const type = document.getElementById('edit-modal-type').value;
 
@@ -203,7 +214,7 @@ window.saveEdit = async function() {
 
     closeEditModal();
     window.renderAll();
-};
+}
 
 // ---- Bajas lógicas (spec §6.6): solo piden el motivo; la lógica vive en services/db.js ----
 const COMPANY_BAJA_REASONS = ['Suspensión 6 meses (Art. 79 d)', 'Cancelación definitiva (Art. 79 f)', 'A solicitud de la empresa'];
@@ -289,6 +300,7 @@ window.annulImportPrompt = async function(impId) {
         const r = await window.annulImport(impId, reason);
         if (!r.ok) {
             customAlert('No se pudo anular', r.error === 'sin_crypto' ? 'Este navegador no permite firmar en una página sin conexión segura (HTTPS o localhost).' : r.error, 'error');
+            window.renderAll();
             return;
         }
         window.renderAll();

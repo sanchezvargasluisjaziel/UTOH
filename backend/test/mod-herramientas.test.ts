@@ -252,7 +252,7 @@ describe('POST /herramientas/usuarios/:id/restablecer-totp', () => {
 
     const r = await restablecerTotp(admin.u.id, ing.token);
     expect(r.statusCode).toBe(200);
-    expect(r.json()).toEqual({ ok: true });
+    expect(r.json()).toEqual({ ok: true, sesionesCerradas: true });
     expect(await tieneTotp(admin.u.id)).toBe(false);
     expect(await filaDe(admin.u.id)).toEqual(antes);
     expect(await leerSesion(env.redis, admin.token)).toBeNull();
@@ -327,7 +327,7 @@ describe('cerrarSesionesConReintento', () => {
       },
     });
     let avisos = 0;
-    await expect(cerrarSesionesConReintento(siempreFalla, randomUUID(), () => (avisos += 1))).resolves.toBeUndefined();
+    await expect(cerrarSesionesConReintento(siempreFalla, randomUUID(), () => (avisos += 1))).resolves.toBe(false);
     expect(avisos).toBe(1);
   });
 });
@@ -449,5 +449,24 @@ describe('GET /herramientas/usuarios', () => {
     const r = await listar((await nuevo('ing')).token);
     expect(r.body).not.toMatch(/hash_contrasena|secreto_cifrado|\$argon2/);
     for (const f of r.json<Record<string, unknown>[]>()) expect(Object.keys(f).sort()).toEqual(['activo', 'empresaNombre', 'id', 'rol', 'usuario']);
+  });
+});
+
+describe('restablecer el segundo factor cuando Redis no responde', () => {
+  it('avisa que las sesiones abiertas no se pudieron cerrar', async () => {
+    const ing = await nuevo('ing');
+    const admin = await nuevo('admin1');
+    const original = env.redis.eval.bind(env.redis) as (...a: unknown[]) => Promise<unknown>;
+    // La API usa el mismo cliente que la prueba: solo falla la purga (un KEYS, el set de sesiones del usuario).
+    env.redis.eval = ((...args: unknown[]) =>
+      String(args[2]).includes(admin.u.id) ? Promise.reject(new Error('Redis caído')) : original(...args));
+    try {
+      const r = await restablecerTotp(admin.u.id, ing.token);
+      expect(r.statusCode, r.body).toBe(200);
+      expect(r.json()).toEqual({ ok: true, sesionesCerradas: false });
+    } finally {
+      env.redis.eval = original;
+    }
+    expect(await tieneTotp(admin.u.id)).toBe(false);
   });
 });

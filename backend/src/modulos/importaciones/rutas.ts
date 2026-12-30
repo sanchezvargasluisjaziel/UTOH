@@ -228,6 +228,8 @@ function registrarSubida(app: FastifyInstance): void {
     const token = new Map(Object.entries(req.cookies)).get(NOMBRE_COOKIE_SESION);
     const { redis, reloj } = app.deps;
     const sesion = token ? await leerSesion(redis, token, reloj ? () => reloj().getTime() : Date.now) : null;
+    // Si el cliente cortó mientras se leía la sesión, 'close' ya pasó y nadie liberaría el lugar.
+    if (reply.raw.destroyed) throw new ErrorNegocio('Se cortó la conexión.', 400);
     if (!sesion) throw new ErrorNegocio(MENSAJE_SIN_SESION, 401);
     if (sesion.estado !== 'completa') throw new ErrorNegocio(MENSAJE_SESION_INCOMPLETA, 403);
     if (sesion.rol !== 'empresa') throw new ErrorNegocio(MENSAJE_SIN_PERMISO, 403);
@@ -237,7 +239,7 @@ function registrarSubida(app: FastifyInstance): void {
     if (suyas >= MAX_SUBIDAS_POR_EMPRESA || total >= MAX_SUBIDAS) throw demasiadas(MENSAJE_MUCHAS_SUBIDAS, ESPERA_SUBIDA_S);
     enCurso.set(quien, suyas + 1);
     total += 1;
-    // 'close' llega siempre una vez, también si el cliente corta la conexión.
+    // 'close' llega una vez, también si el cliente corta la conexión de aquí en adelante.
     reply.raw.once('close', () => {
       total -= 1;
       const quedan = (enCurso.get(quien) ?? 1) - 1;

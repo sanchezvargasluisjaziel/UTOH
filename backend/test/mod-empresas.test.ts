@@ -689,3 +689,77 @@ describe('POST /bajas y /reactivaciones de una empresa: firmadas con el segundo 
     expect((await reactivar({ tipo: 'empresa', id: e.empresaId, motivo: 'x' }, 'x')).statusCode).toBe(401);
   });
 });
+
+describe('detalles de la edición y la baja de una empresa', () => {
+  it('quitar el correo de la empresa lo quita también de su usuario', async () => {
+    const e = await emp();
+    const { token } = await jefeListo();
+    const correo = `q.${hex(6)}@ejemplo.hn`;
+    expect((await patch(`/empresas/${e.empresaId}`, { correo }, token)).statusCode).toBe(200);
+    expect((await usuarioDe(e.empresaId)).correo).toBe(correo);
+    const r = await patch(`/empresas/${e.empresaId}`, { correo: ' ' }, token);
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json<{ correo: string | null }>().correo).toBeNull();
+    expect((await usuarioDe(e.empresaId)).correo).toBeNull();
+  });
+
+  it('guardar los mismos datos no deja movimiento ni vuelve a cifrar', async () => {
+    const e = await emp();
+    const { token } = await jefeListo();
+    const datos = { nombre: e.nombre, correo: `s.${hex(6)}@ejemplo.hn`, representante: 'Ana Ñáñez', telefono: '9999-0000', direccion: 'Col. Palmira' };
+    expect((await patch(`/empresas/${e.empresaId}`, datos, token)).statusCode).toBe(200);
+    const antes = await empresaDe(e.empresaId);
+    const movimientos = await bitacoraDe(e.empresaId, 'edicion');
+    expect(movimientos).toHaveLength(1);
+    for (const cuerpo of [{}, { ...datos, correo: datos.correo.toUpperCase(), rtn: antes.rtn.replaceAll('-', '') }]) {
+      const r = await patch(`/empresas/${e.empresaId}`, cuerpo, token);
+      expect(r.statusCode, r.body).toBe(200);
+      expect(r.json()).toMatchObject({ nombre: e.nombre, representante: 'Ana Ñáñez' });
+    }
+    expect(await empresaDe(e.empresaId)).toEqual(antes);
+    expect(await bitacoraDe(e.empresaId, 'edicion')).toEqual(movimientos);
+    // Un solo dato personal distinto sí es un cambio.
+    expect((await patch(`/empresas/${e.empresaId}`, { telefono: '9999-0001' }, token)).statusCode).toBe(200);
+    expect(await bitacoraDe(e.empresaId, 'edicion')).toHaveLength(2);
+  });
+
+  it('el motivo de una baja o reactivación no pasa de 500 caracteres', async () => {
+    const e = await emp();
+    const { jefe, token } = await jefeListo();
+    for (const url of ['/bajas', '/reactivaciones']) {
+      const r = await env.post(url, { tipo: 'empresa', id: e.empresaId, motivo: 'm'.repeat(501), codigoTotp: env.codigo(jefe) }, token);
+      expect(r.statusCode).toBe(400);
+      expect(r.json()).toEqual({ error: 'El motivo no puede exceder 500 caracteres.' });
+    }
+    const s = await env.sustancia('2');
+    expect((await env.post('/bajas', { tipo: 'sustancia', id: s.id, motivo: 'm'.repeat(500) }, token)).statusCode).toBe(200);
+  });
+
+  it('medio emoji en el motivo es 400: no se firma algo que después no se podría verificar', async () => {
+    const e = await emp();
+    const { jefe, token } = await jefeListo();
+    const r = await env.post('/bajas', { tipo: 'empresa', id: e.empresaId, motivo: 'Cierre \ud83d', codigoTotp: env.codigo(jefe) }, token);
+    expect(r.statusCode).toBe(400);
+    expect(await resolucionesDe(e.empresaId)).toHaveLength(0);
+  });
+
+  it('la baja deja un movimiento por cada solicitud que cancela, antes del de la baja', async () => {
+    const e = await emp();
+    await pendienteDeRegistro(e.empresaId, '2');
+    const s = await env.sustancia('1');
+    await env.cuota(e.empresaId, s.id, AF, 100);
+    await env.sembrar({ empresaId: e.empresaId, sustanciaId: s.id, cantidad: 1, anio: AF, estado: 'pendiente' });
+    const folioReg = (await env.consulta<{ folio: string }>(sql`select folio from utoh.solicitudes_registro where empresa_id = ${e.empresaId}::uuid and estado = 'pendiente'`))[0]!.folio;
+    const folioImp = (await env.consulta<{ folio: string }>(sql`select folio_solicitud as folio from utoh.importaciones where empresa_id = ${e.empresaId}::uuid`))[0]!.folio;
+    const { jefe, token } = await jefeListo();
+    const r = await env.conReloj(() => env.post('/bajas', { tipo: 'empresa', id: e.empresaId, motivo: 'Cierre', codigoTotp: env.codigo(jefe) }, token));
+    expect(r.statusCode, r.body).toBe(200);
+    const filas = await env.consulta<{ tipo: string; accion: string; apartado: string | null; usuario_id: string }>(
+      sql`select tipo, accion, apartado, usuario_id from utoh.bitacora where empresa_id = ${e.empresaId}::uuid and tipo in ('cancelacion', 'baja') order by n`);
+    expect(filas).toEqual([
+      { tipo: 'cancelacion', apartado: '2', usuario_id: jefe.id, accion: `Canceló la solicitud de registro [${folioReg}] de "${e.nombre}" porque la empresa se dio de baja` },
+      { tipo: 'cancelacion', apartado: '1', usuario_id: jefe.id, accion: `Canceló la solicitud de importación [${folioImp}] de "${e.nombre}" porque la empresa se dio de baja` },
+      { tipo: 'baja', apartado: null, usuario_id: jefe.id, accion: expect.stringContaining('Dio de baja la empresa') as string },
+    ]);
+  });
+});

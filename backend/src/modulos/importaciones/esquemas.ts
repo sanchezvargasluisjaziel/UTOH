@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import { cuerpoCodigoOpcional } from '../../auth/esquemas.js';
 import { esquemaAnulacion, esquemaResolucion } from '../../firma/lectura.js';
+import { texto } from '../../http/texto.js';
 import { esquemaRevision, revisionVista } from '../revision.js';
 import { MEDIOS_TRANSPORTE, TIPOS_ENVASE, TIPOS_SUSTANCIA } from './formulario.js';
 
 // Las reglas de contenido (mensajes del frontend) las aplica el servicio; aquí solo se acota el
 // tamaño y el tipo de lo que llega. Un campo de más es 400.
-const texto = (max: number) => z.string().max(max).refine((t) => !t.includes('\0'));
 // El frontend hace Number(...) del campo: una cadena numérica vale, otra da "Capture una cantidad numérica.".
 const numero = z.union([z.number(), z.string().max(40)]);
 

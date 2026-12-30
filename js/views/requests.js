@@ -280,6 +280,16 @@ function resolutionBlock(res) {
             : `<div class="text-xs font-mono text-gray-700">Firma ${escapeHtml(res.short)}</div>`}</div>`;
 }
 
+// Anulación de una importación aprobada: quién, cuándo y por qué.
+function anulacionBlock(a) {
+    if (!a) return '';
+    return `<div class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm">
+        <div class="font-bold text-red-800 mb-1">Anulada</div>
+        <div class="text-xs text-gray-700">Motivo: ${escapeHtml(a.reason)}</div>
+        <div class="text-xs text-gray-700">Por ${escapeHtml(a.by)} · ${escapeHtml(reqDate(a.at))}</div>
+        ${a.short ? `<div class="text-xs font-mono text-gray-700">Firma ${escapeHtml(a.short)}</div>` : ''}</div>`;
+}
+
 // Revisión del encargado en el detalle. Sin ella, al jefe se le avisa que puede decidir de todos modos.
 function reviewBlock(x) {
     const r = x.review;
@@ -299,11 +309,29 @@ function findRequest(kind, id) {
     return kind === 'registro' ? (s.registrationRequests || []).find(r => r.id === id) : (s.imports || []).find(i => i.id === id);
 }
 
+const DATOS_REGISTRO = [['nombre', 'Empresa'], ['rtn', 'RTN'], ['correo', 'Correo'], ['representante', 'Representante legal'], ['telefono', 'Teléfono'], ['direccion', 'Dirección']];
+
+// Registro de una empresa que ya existe sin registro vigente: aprobarlo reemplaza sus datos y su acceso.
+// La API manda los datos nuevos solo al jefe; el encargado recibe nada más el aviso.
+function registroRepetidoHtml(r) {
+    if (!r.reutiliza || r.status !== 'pendiente') return '';
+    const aviso = t => `<div role="alert" class="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800"><b>Esta empresa ya existe en el sistema.</b> ${t}</div>`;
+    if (!r.anterior || !r.propuesta) return aviso('Pidió registrarse de nuevo y pudo cambiar sus datos; solo el Jefe ve los datos nuevos.');
+    const valor = v => escapeHtml(v || '—');
+    return `${aviso('Al aprobar se reemplazan sus datos por los nuevos y su contraseña por la que eligió quien hizo esta solicitud. Confirma con la empresa que la solicitud es suya.')}
+        <div><table class="w-full table-fixed text-xs border border-gray-200 rounded">
+            <thead><tr class="bg-gray-50 text-gray-500"><th class="p-2 text-left">Dato</th><th class="p-2 text-left">Actual</th><th class="p-2 text-left">Nuevo</th></tr></thead>
+            <tbody>${DATOS_REGISTRO.map(([k, etiqueta]) => {
+                const cambia = (r.anterior[k] || '') !== (r.propuesta[k] || '');
+                return `<tr${cambia ? ` data-cambia="${k}" class="bg-amber-50"` : ''}><td class="p-2 font-semibold">${etiqueta}</td><td class="p-2 break-words">${valor(r.anterior[k])}</td><td class="p-2 break-words${cambia ? ' font-bold' : ''}">${valor(r.propuesta[k])}</td></tr>`;
+            }).join('')}</tbody></table></div>`;
+}
+
 function registroDetailHtml(r) {
     const c = window.appState.companies.find(x => x.id === r.companyId) || {};
     const remaining = r.status === 'pendiente' ? window.formatRemaining(Date.parse(r.expiresAt) - Date.now()) : '';
     return `
-        ${reviewBlock(r)}
+        ${registroRepetidoHtml(r)}${reviewBlock(r)}
         <div class="grid grid-cols-2 gap-3">
             ${detailRow('Folio', r.folio)}${detailRow('Estado', REQ_STATUS_LABEL[r.status] || r.status)}
             ${detailRow('Apartado', window.moduleName(r.module))}${detailRow('Solicitada', reqDate(r.createdAt))}
@@ -314,8 +342,10 @@ function registroDetailHtml(r) {
 }
 
 function importacionDetailHtml(imp) {
-    const checks = window.importRuleChecks(imp);
-    const impact = window.quotaImpact(imp);
+    // Ya resuelta, "Después de aprobar" y las reglas de hoy no dicen nada de la decisión que se tomó.
+    const pendiente = imp.status === 'pendiente';
+    const checks = pendiente ? window.importRuleChecks(imp) : [];
+    const impact = pendiente ? window.quotaImpact(imp) : null;
     const mod3 = String(imp.module) === '3';
     const impactHtml = impact ? `
         <div><div class="text-xs font-bold text-gray-700 mb-1">Impacto en la cuota (TM)</div>
@@ -332,14 +362,15 @@ function importacionDetailHtml(imp) {
             ${detailRow(mod3 ? 'Equipo' : 'Sustancia', imp.type)}${detailRow('Posición arancelaria', imp.tariff)}${detailRow(mod3 ? 'Unidades' : 'Cantidad (TM)', mod3 ? fmtNum(imp.qty, 0) : fmtTM(imp.qty))}
             ${detailRow('Fecha de orden', imp.orderDate)}${detailRow('Llegada prevista', imp.arrivalDate)}
             ${detailRow('Año fiscal', imp.fiscalYear)}${detailRow('Solicitada', reqDate(imp.requestedAt))}
-            ${mod3 ? detailRow('Descripción', imp.productDescription) + detailRow('Estado del equipo', imp.condition) + detailRow('Tipo', imp.itemKind === 'parte' ? 'Parte o repuesto' : 'Equipo completo') + detailRow('Marca', imp.brand) + detailRow('Origen', imp.origin) + detailRow('Gas', imp.gasLabel) + detailRow('Carga de gas por unidad (kg)', imp.gasChargeKg) + detailRow('Clasificación', window.regulatedLabel(imp)) : ''}
+            ${mod3 ? detailRow('Descripción', imp.productDescription) + detailRow('Estado del equipo', imp.condition) + detailRow('Tipo', imp.itemKind === 'parte' ? 'Parte o repuesto' : 'Equipo completo') + detailRow('Marca', imp.brand) + detailRow('Origen', imp.origin) + detailRow('Gas', window.gasDelEquipo(imp)) + detailRow('Carga de gas por unidad (kg)', imp.gasChargeKg) + detailRow('Clasificación', window.regulatedLabel(imp)) : ''}
         </div>
         ${window.renderAvisoDocumentos(imp)}
         ${window.renderFormularioDetalle(imp)}
         ${window.renderDocumentos(imp)}
         ${impactHtml}
-        <div><div class="text-xs font-bold text-gray-700 mb-1">Reglas</div><ul class="space-y-1">${rules}</ul></div>
-        ${resolutionBlock(imp.resolution)}`;
+        ${pendiente ? `<div><div class="text-xs font-bold text-gray-700 mb-1">Reglas</div><ul class="space-y-1">${rules}</ul></div>` : ''}
+        ${resolutionBlock(imp.resolution)}
+        ${anulacionBlock(imp.anulacion)}`;
 }
 
 window.openRequestDetail = function(kind, id) {
@@ -407,9 +438,11 @@ window.decideRequest = async function(kind, id, decision) {
             setDecisionButtons(false);
             const msg = res.error === 'sin_crypto' ? 'Este navegador no permite firmar en esta dirección. Abre el sistema desde localhost o HTTPS.' : res.error;
             await window.customAlert('No se pudo resolver', msg, 'error');
-            // Si mientras tanto llegó la revisión del encargado, el detalle se vuelve a dibujar con ella.
+            // Lo que cambió mientras tanto (revisión, cuota, otra decisión) se dibuja en la lista y en el detalle.
+            window.renderAll();
             const ahora = findRequest(kind, id);
-            if (!revisionVista && ahora && ahora.review) window.openRequestDetail(kind, id);
+            if (ahora && ahora.status === 'pendiente') window.openRequestDetail(kind, id);
+            else window.closeRequestDetail();
             return;
         }
         const rec = kind === 'registro' ? res.request : res.imp;

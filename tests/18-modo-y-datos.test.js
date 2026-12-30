@@ -227,8 +227,14 @@ async function secuencia(ctx) {
     await ctx.reactivateEntity('company', 'c2', 'Regresa');
     await ctx.logout();
     await ctx.switchDemoUser('u_ing_sistemas');
-    return huella(ctx.appState);
+    return huella(comoAntes(ctx.appState));
 }
+// Dos cambios posteriores que no son de los datos: la pestaña inicial ya no es 'quotas' (la pone el rol al dibujar) y
+// los movimientos migrados llevan la hora local, que depende del equipo. Se regresan a como estaban.
+const comoAntes = estado => ({
+    ...estado, activeTab: 'quotas',
+    auditLogs: estado.auditLogs.map(a => (a.id.startsWith('aud_mig_') ? { ...a, timestamp: new Date(NOW).toISOString().slice(0, 16).replace('T', ' ') } : a))
+});
 const huella = estado => nodeCrypto.createHash('sha256').update(JSON.stringify(estado)).digest('hex');
 
 test('datosDemo conserva la lógica: el estado final coincide con el calculado antes del traslado', async () => {
@@ -243,7 +249,7 @@ test('datosDemo conserva la lógica: el estado final coincide con el calculado a
     assert.ok(revisiones.every(t => t.startsWith('Decidió sin la revisión del encargado')));
     // Con el formulario oficial cada importación guarda además `form` y `adjuntos`; sin esos dos campos el
     // estado sigue dando la huella anterior.
-    const sinFormulario = JSON.parse(JSON.stringify(ctx.appState));
+    const sinFormulario = JSON.parse(JSON.stringify(comoAntes(ctx.appState)));
     sinFormulario.imports.forEach(i => { delete i.form; delete i.adjuntos; });
     assert.strictEqual(huella(sinFormulario), '38f1669ae7d355228e9ffe39db83fae0b5ca6e07d291cfbcf7467db9e13be233');
     assert.strictEqual(hash, 'fdb347ccc2f2824a4afa4c24abc8bb6d810e3a9615f10389dc77e490917569d5');

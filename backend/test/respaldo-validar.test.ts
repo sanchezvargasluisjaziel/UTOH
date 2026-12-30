@@ -27,6 +27,7 @@ function reglasFrontend(): { validar(data: unknown): string | null } {
   const ctx: Record<string, unknown> = { console };
   ctx['window'] = ctx;
   ctx['registrarAccionesSimples'] = () => undefined;
+  ctx['addEventListener'] = () => undefined;
   vm.createContext(ctx);
   for (const archivo of ['js/core/storage.js', 'js/core/validators.js', 'js/modals/import-db.js']) {
     const ruta = resolve(RAIZ_REPO, archivo);
@@ -182,6 +183,24 @@ describe('analizarRespaldo: lo que la base exigiría al importar', () => {
     expect(analizarRespaldo(r).errores).toEqual([]);
   });
 
+  it('el PCG aplicado y el TCO₂eq de una aprobada viajan en el plan, y se rechazan si no son números válidos', () => {
+    const r = fresco();
+    Object.assign(r.imports[0]!, { pcgAplicado: 1700, tco2: 204_000 });
+    expect(analizarRespaldo(r).plan?.importaciones[0]).toMatchObject({ pcgAplicado: 1700, tco2: 204_000 });
+    expect(analizarRespaldo(fresco()).plan?.importaciones[0]).toMatchObject({ pcgAplicado: null, tco2: null });
+    // En los apartados 2 y 3 no aplican: se ignoran, porque la base no los admite.
+    const otro = fresco();
+    Object.assign(otro.imports[2]!, { pcgAplicado: 3, tco2: 135 });
+    expect(analizarRespaldo(otro).plan?.importaciones[2]).toMatchObject({ pcgAplicado: null, tco2: null });
+    for (const [campo, malo] of [['pcgAplicado', 0], ['pcgAplicado', '1700'], ['tco2', -1], ['tco2', 'x']] as const) {
+      const m = fresco();
+      Object.assign(m.imports[0]!, { [campo]: malo });
+      const { errores, plan } = analizarRespaldo(m);
+      expect(errores, `${campo} ${String(malo)}`).toEqual([`imports[0]: "${campo}" no es un número válido.`]);
+      expect(plan).toBeNull();
+    }
+  });
+
   it('un RTN que no tiene 14 dígitos es un error (la base lo rechazaría)', () => {
     const r = fresco();
     r.companies[0]!['rtn'] = '0801-1990';
@@ -221,5 +240,26 @@ describe('analizarRespaldo: lo que la base exigiría al importar', () => {
     imp['condition'] = 'usado';
     imp['gasSubstanceId'] = 's4'; // R-22, apartado 1
     expect(analizarRespaldo(r).errores.some((e) => e.includes('Art. 70'))).toBe(true);
+  });
+});
+
+describe('texto que la base no puede guardar', () => {
+  it('el carácter nulo y medio emoji se avisan al simular, en cualquier parte del respaldo', () => {
+    const a = fresco();
+    (a['auditLogs'] as Record<string, unknown>[])[0]!['action'] = 'Editó\0algo';
+    expect(analizarRespaldo(a)).toMatchObject({ plan: null, errores: ['auditLogs[0].action: tiene un carácter que no se puede guardar. Corrige ese texto en el archivo.'] });
+    const b = fresco();
+    b.imports[1]!['form'] = { proveedor: { nombre: 'Uno \ud83d' } };
+    expect(analizarRespaldo(b).errores).toEqual(['imports[1].form.proveedor.nombre: tiene un carácter que no se puede guardar. Corrige ese texto en el archivo.']);
+    const c = fresco();
+    c.companies[0]!['address'] = 'Colonia 😀';
+    expect(analizarRespaldo(c).errores).toEqual([]);
+  });
+
+  it('la carga de gas admite máximo 5 decimales, como en la API', () => {
+    const r = fresco();
+    const imp = r.imports.find((x) => x['module'] === '3')!;
+    imp['gasChargeKg'] = 1.1234567;
+    expect(analizarRespaldo(r).errores).toEqual([`imports[${r.imports.indexOf(imp)}]: la carga de gas admite máximo 5 decimales.`]);
   });
 });

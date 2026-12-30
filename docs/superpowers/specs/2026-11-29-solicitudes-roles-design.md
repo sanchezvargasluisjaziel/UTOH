@@ -53,7 +53,7 @@ El marco legal coincide con este flujo (Acuerdo Ejecutivo 006-2012, Reglamento G
 - Las librerías nuevas entran por CDN con versión fija: SweetAlert2 v11 y SheetJS (xlsx).
 - Todo texto capturado se escapa (`escapeHtml`, `jsArg`), como ya se hace.
 - Internamente los apartados siguen siendo `'1'`, `'2'` y `'3'`, con nombres en `MODULE_NAMES`.
-- Git: ramas `tipo/area/descripcion`, commits separados por unidad, en tercera persona y **sin ninguna mención a Claude**. Julián hace el push.
+- Git: ramas `tipo/area/descripcion`, commits separados por unidad, en tercera persona. Julián hace el push.
 
 ## 4. Enfoques considerados (simulación de usuarios sin backend)
 

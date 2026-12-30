@@ -1,5 +1,7 @@
 # Prueba de humo en el navegador (29 de noviembre de 2026)
 
+> **Documento histórico.** Describe la demostración como era ese día y no se actualiza. Desde entonces cambió, entre otras cosas: el registro pide un solo apartado (paso 2), el encargado del apartado revisa cada solicitud antes que el Jefe (paso 17), Tailwind ya no se carga de internet y los archivos llevan otra versión en `?v=`. La prueba vigente es `backend/e2e/`.
+
 Servidor: `python -m http.server 8765` en la raíz del repositorio. Navegador: Playwright (Chromium). Antes de empezar se vació `localStorage` y `sessionStorage` solo en la página de prueba. Las capturas están en `.superpowers/sdd/2026-11-29-solicitudes-y-roles/shots/` (son evidencia, no se suben al repositorio).
 
 Consola: sin errores del sistema en ningún paso. Solo aparece el aviso habitual de `cdn.tailwindcss.com` ("no usar en producción"). Aparecieron errores de carga (`ERR_CONNECTION_REFUSED`) y un `window.login is not a function` que vienen de una sesión anterior del mismo navegador (servidor apagado y página vieja `?v=7001`), no de esta ejecución.

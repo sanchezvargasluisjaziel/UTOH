@@ -3,6 +3,15 @@
 // Apartado elegido por última vez en el formulario (se conserva entre re-renderizados).
 window.assignFormModule = window.assignFormModule || '1';
 
+// Celdas de las tablas de cuotas (también las usa el apartado 1): TM y, debajo, TCO₂eq. Juntas para que
+// "Disponible" y las acciones quepan en una laptop.
+function celdaTmCo2(tm, co2, clase, claseCo2) {
+    return `<td class="px-2.5 py-3.5 text-right whitespace-nowrap"><span class="${clase}">${fmtTM(tm)} TM</span><span class="block text-xs ${claseCo2 || 'text-gray-500'}">${fmtCO2Num(co2)} TCO₂eq</span></td>`;
+}
+function celdaTm(tm, clase) {
+    return `<td class="px-2.5 py-3.5 text-right whitespace-nowrap ${clase}">${fmtTM(tm)} TM</td>`;
+}
+
 // =========================================================================
 // 1. PESTAÑA INICIAL: ASIGNACIÓN DE CUOTA
 // =========================================================================
@@ -100,25 +109,21 @@ function renderQuotas() {
                 <table class="w-full text-left border-collapse">
                     <thead>
                         <tr class="bg-gray-50 border-b border-gray-200 text-xs uppercase text-gray-500">
-                            <th class="p-3.5 font-semibold">Empresa</th>
-                            <th class="p-3.5 font-semibold">Sustancia</th>
-                            <th class="p-3.5 font-semibold">Fracción Arancelaria</th>
-                            <th class="p-3.5 font-semibold text-right">Cuota (TM)</th>
-                            <th class="p-3.5 font-semibold text-right">Cuota (TCO₂eq)</th>
-                            <th class="p-3.5 font-semibold text-right">Importado (TM)</th>
-                            <th class="p-3.5 font-semibold text-right">Importado (TCO₂eq)</th>
-                            <th class="p-3.5 font-semibold text-right">Comprometido (pendiente)</th>
-                            <th class="p-3.5 font-semibold text-right">Restante (TM)</th>
-                            <th class="p-3.5 font-semibold text-right">Restante (TCO₂eq)</th>
-                            <th class="p-3.5 font-semibold text-right">Disponible (TM)</th>
-                            <th class="p-3.5 font-semibold text-right">Acciones</th>
+                            <th class="px-2.5 py-3.5 font-semibold">Empresa</th>
+                            <th class="px-2.5 py-3.5 font-semibold">Sustancia / Fracción</th>
+                            <th class="px-2.5 py-3.5 font-semibold text-right">Cuota</th>
+                            <th class="px-2.5 py-3.5 font-semibold text-right">Importado</th>
+                            <th class="px-2.5 py-3.5 font-semibold text-right">Comprometido (pendiente)</th>
+                            <th class="px-2.5 py-3.5 font-semibold text-right">Restante</th>
+                            <th class="px-2.5 py-3.5 font-semibold text-right">Disponible</th>
+                            <th class="px-2.5 py-3.5 font-semibold text-right">Acciones</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-100 text-sm">
     `;
 
     if (quotasList.length === 0) {
-        quotaHtml += `<tr><td colspan="12" class="p-8 text-center text-gray-400">Sin cuotas registradas en el AF ${currentFY}.</td></tr>`;
+        quotaHtml += `<tr><td colspan="8" class="p-8 text-center text-gray-400">Sin cuotas registradas en el AF ${currentFY}.</td></tr>`;
     } else {
         quotasList.forEach(q => {
             const subObj = window.appState.substances.find(s => s.name === q.substance && String(s.module) === '1');
@@ -129,20 +134,16 @@ function renderQuotas() {
 
             quotaHtml += `
                 <tr class="${bajaRowClass(q)}">
-                    <td class="p-3.5 font-bold text-gray-900">${escapeHtml(q.company)} ${isActive(q) ? '' : bajaBadge(q)}</td>
-                    <td class="p-3.5 font-semibold text-indigo-700">${escapeHtml(q.substance)}</td>
-                    <td class="p-3.5 font-mono text-xs text-gray-600">${escapeHtml(tariff)}</td>
-                    <td class="p-3.5 text-right font-bold">${fmtTM(bal.limitTM)}</td>
-                    <td class="p-3.5 text-right font-bold">${fmtCO2Num(bal.limitCO2)}</td>
-                    <td class="p-3.5 text-right text-gray-700">${fmtTM(bal.usedTM)}</td>
-                    <td class="p-3.5 text-right text-gray-700">${fmtCO2Num(bal.usedCO2)}</td>
-                    <td class="p-3.5 text-right text-sky-700 font-bold">${fmtTM(bal.pendingTM)}</td>
-                    <td class="p-3.5 text-right ${remClass}">${fmtTM(bal.remTM)}</td>
-                    <td class="p-3.5 text-right ${remCO2Class}">${fmtCO2Num(bal.remCO2)}</td>
-                    <td class="p-3.5 text-right ${bal.availTM < 0 ? 'text-red-600' : 'text-emerald-700'} font-bold">${fmtTM(bal.availTM)}</td>
-                    <td class="p-3.5 text-right whitespace-nowrap">
+                    <td class="px-2.5 py-3.5 font-bold text-gray-900">${escapeHtml(q.company)} ${isActive(q) ? '' : bajaBadge(q)}</td>
+                    <td class="px-2.5 py-3.5 font-semibold text-indigo-700">${escapeHtml(q.substance)}<span class="block font-mono font-normal text-xs text-gray-600">${escapeHtml(tariff)}</span></td>
+                    ${celdaTmCo2(bal.limitTM, bal.limitCO2, 'font-bold')}
+                    ${celdaTmCo2(bal.usedTM, bal.usedCO2, 'text-gray-700')}
+                    ${celdaTm(bal.pendingTM, 'text-sky-700 font-bold')}
+                    ${celdaTmCo2(bal.remTM, bal.remCO2, remClass, remCO2Class)}
+                    ${celdaTm(bal.availTM, bal.availTM < 0 ? 'text-red-600 font-bold' : 'text-emerald-700 font-bold')}
+                    <td class="px-2.5 py-3.5 text-right whitespace-nowrap">
                         ${window.can(user, 'editQuotas', '1') ? (isActive(q)
-                            ? `<button data-accion="openEditQuotaModal" data-id="${escapeHtml(q.id)}" class="px-2.5 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded font-bold text-xs mr-1.5">Editar Cuota</button>
+                            ? `<button data-accion="openEditQuotaModal" data-id="${escapeHtml(q.id)}" class="px-2.5 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded font-bold text-xs mr-1.5">Editar</button>
                         <button data-accion="deactivateQuota" data-id="${escapeHtml(q.id)}" class="px-2.5 py-1 bg-red-50 text-red-600 hover:bg-red-100 rounded font-bold text-xs">Dar de baja</button>`
                             : `<button data-accion="reactivateQuota" data-id="${escapeHtml(q.id)}" class="px-2.5 py-1 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 rounded font-bold text-xs">Reactivar</button>`) : ''}
                     </td>
@@ -228,8 +229,19 @@ function onAssignModuleChange() {
     document.getElementById('quota_form_hint').classList.toggle('hidden', isQuota);
 }
 
+let cuotaEnVuelo = false;
 async function handleQuotaSubmit(e) {
     e.preventDefault();
+    if (cuotaEnVuelo) return;
+    cuotaEnVuelo = true;
+    try {
+        await guardarAsignacion();
+    } finally {
+        cuotaEnVuelo = false;
+    }
+}
+
+async function guardarAsignacion() {
     const company = document.getElementById('quota_company').value;
     const mod = document.getElementById('quota_module').value;
     const substance = document.getElementById('quota_substance').value;

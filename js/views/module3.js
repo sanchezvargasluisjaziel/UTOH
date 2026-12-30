@@ -145,7 +145,7 @@ function renderModule3(activeImports) {
                     <td class="p-3.5 text-xs">${escapeHtml(imp.brand || '—')}</td>
                     <td class="p-3.5 text-xs">${escapeHtml(imp.origin || '—')}</td>
                     <td class="p-3.5 text-xs">
-                        <span class="font-bold">${escapeHtml(imp.gasLabel || imp.contained || 'N/A')}</span>
+                        <span class="font-bold">${escapeHtml(gasDelEquipo(imp) || 'N/A')}</span>
                         ${imp.gasChargeKg ? `<span class="block text-[10px] text-gray-500">${escapeHtml(imp.gasChargeKg)} kg/unidad</span>` : ''}
                     </td>
                     <td class="p-3.5 text-xs text-gray-700">${escapeHtml(regulatedLabel(imp))}</td>

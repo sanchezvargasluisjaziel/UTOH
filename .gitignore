@@ -8,4 +8,8 @@ playwright-report/
 .env.*
 !.env.example
 secretos/
+# Respaldos descargados del sistema o de la demostración: traen datos de las empresas
+UTOH_respaldo_*.xlsx
+respaldo*.json
+!backend/test/fixtures/respaldo-*.json
 *.pem

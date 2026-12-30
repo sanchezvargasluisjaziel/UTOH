@@ -1,7 +1,5 @@
 # Backend UTOH — Etapa 2: API — Plan de implementación
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Construir sobre la base de la Etapa 1 la API REST `/api/v1` que reproduce cada operación del frontend con sus mismas reglas, ahora del lado del servidor. Incluye autenticación (Argon2id, sesiones en Redis, TOTP), permisos `can()` iguales a `permissions.js`, firma de resoluciones con confirmación TOTP, exportar a Excel y herramientas del `ing`.
 
 **Architecture:** Fastify 5 + TypeScript. Cada ruta declara con Zod su capacidad, su entrada y su salida. Un envoltorio propio (`ruta()`) valida la entrada, revisa `can()` y pasa la salida por su esquema, de modo que un campo que no está en el esquema nunca sale. Cada petición autenticada corre en `conContexto(db, ctx, fn)` como `utoh_app`, así que la RLS de la Etapa 1 repite la revisión de permisos. Lo que no tiene sesión (registro público, vencimientos, inicio de sesión) usa funciones `security definer` de semántica fija, nunca el contexto `sistema`: la API no puede declararse `sistema` (Etapa 1, I-1).

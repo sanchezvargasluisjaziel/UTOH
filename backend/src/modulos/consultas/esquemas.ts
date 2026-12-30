@@ -5,10 +5,10 @@ const TIPOS_BITACORA = [
   'cuota', 'asignacion', 'edicion', 'sesion', 'seguridad', 'general',
 ] as const;
 
-// 'AAAA-MM-DD' real: el mes y el día deben existir.
+// 'AAAA-MM-DD' real: el mes y el día deben existir. El año 0000 no existe para la base.
 const fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((t) => {
   const d = new Date(`${t}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(t);
+  return !t.startsWith('0000') && !Number.isNaN(d.getTime()) && d.toISOString().startsWith(t);
 });
 
 const filtrosComunes = {

@@ -368,3 +368,14 @@ describe('GET /historial/empresas/:id', () => {
     expect(propias.firmas).toHaveLength(1);
   });
 });
+
+describe('fechas de los filtros', () => {
+  it('el año 0000 es 400, no un error del servidor', async () => {
+    const e = await env.empresaActiva('1');
+    const jefe = await personal('jefe');
+    for (const url of ['/bitacora', `/historial/empresas/${e.empresaId}`]) {
+      for (const q of ['desde=0000-01-01', 'hasta=0000-12-31']) expect((await env.get(`${url}?${q}`, jefe)).statusCode, url).toBe(400);
+      expect((await env.get(`${url}?desde=0001-01-01`, jefe)).statusCode).toBe(200);
+    }
+  });
+});

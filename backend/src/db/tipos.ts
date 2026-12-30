@@ -16,7 +16,7 @@ interface DatosBaja {
 export interface TablaEmpresas extends DatosBaja {
   id: Generated<string>;
   nombre: string;
-  rtn: string | null;
+  rtn: string;
   correo: string | null;
   representante_cifrado: string | null;
   telefono_cifrado: string | null;
@@ -48,7 +48,7 @@ export interface TablaMfaTotp {
 export interface TablaSustancias extends DatosBaja {
   id: Generated<string>;
   apartado: Apartado;
-  fraccion: string | null;
+  fraccion: string;
   nombre: string;
   pcg: NumericoNulo;
   pcg_confirmado: Generated<boolean>;
@@ -96,6 +96,24 @@ export interface TablaSolicitudesRegistro {
   resuelta_en: Date | null;
   resuelta_por: string | null;
   motivo: string | null;
+  propuesta_id: string | null;
+}
+
+/** Datos propuestos al volver a registrar una empresa (0008). Solo se tocan con las funciones propuesta_*. */
+export interface TablaPropuestasRegistro {
+  id: Generated<string>;
+  empresa_id: string;
+  nombre: string;
+  rtn: string;
+  correo: string;
+  usuario: string;
+  representante_cifrado: string | null;
+  telefono_cifrado: string | null;
+  direccion_cifrado: string | null;
+  hash_contrasena: string | null;
+  creada_en: Generated<Date>;
+  cerrada_en: Date | null;
+  aplicada: Generated<boolean>;
 }
 
 export interface TablaImportaciones {
@@ -248,6 +266,7 @@ export interface BD {
   'utoh.asignaciones': TablaAsignaciones;
   'utoh.consecutivos': TablaConsecutivos;
   'utoh.solicitudes_registro': TablaSolicitudesRegistro;
+  'utoh.propuestas_registro': TablaPropuestasRegistro;
   'utoh.importaciones': TablaImportaciones;
   'utoh.adjuntos': TablaAdjuntos;
   'utoh.revisiones': TablaRevisiones;

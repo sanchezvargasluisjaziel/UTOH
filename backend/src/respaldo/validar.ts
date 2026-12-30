@@ -7,7 +7,9 @@
 // insertar (RTN de 14 dígitos, folios, cuotas del apartado 1, fechas…) y arma el plan que usa
 // importarRespaldo. Si hay errores no hay plan: no se importa nada.
 
+import { guardable } from '../http/texto.js';
 import { validarFormulario, type FormularioValidado } from '../modulos/importaciones/formulario.js';
+import { admiteDecimales } from '../modulos/importaciones/validacion.js';
 
 export const MOTIVO_PERSONAL = 'Usuario del personal: créalo con usuario:crear.';
 export const MOTIVO_REVISIONES = 'La opinión del encargado no se importa; sus movimientos quedan en la bitácora anterior, fuera del historial de la empresa.';
@@ -158,6 +160,9 @@ export interface ImportacionPlan {
   resueltaEn: string | null;
   anuladaEn: string | null;
   motivoAnulacion: string | null;
+  /** Los del momento de aprobar (apartado 1); nulos si el respaldo no los trae. */
+  pcgAplicado: number | null;
+  tco2: number | null;
   /** Formulario oficial ya validado; nulo si la importación es anterior al formulario. */
   formulario: FormularioValidado | null;
 }
@@ -321,6 +326,18 @@ const CONTEOS_VACIOS: ConteosImportables = {
   resolucionesHistoricas: 0, entradasBitacora: 0,
 };
 
+/** Ruta del primer texto del respaldo que la base no puede guardar (carácter nulo o medio emoji), o null. */
+function textoNoGuardable(json: Obj): string | null {
+  const porVer: [string, unknown][] = Object.entries(json).reverse();
+  for (let par = porVer.pop(); par !== undefined; par = porVer.pop()) {
+    const [ruta, valor] = par;
+    if (typeof valor === 'string' && !guardable(valor)) return ruta;
+    if (Array.isArray(valor)) porVer.push(...valor.map((v, i): [string, unknown] => [`${ruta}[${i}]`, v]).reverse());
+    else if (esObjeto(valor)) porVer.push(...Object.entries(valor).map(([k, v]): [string, unknown] => [`${ruta}.${k}`, v]).reverse());
+  }
+  return null;
+}
+
 /** Analiza el contenido de un respaldo (ya leído como JSON). Pura. */
 export function analizarRespaldo(json: unknown): AnalisisRespaldo {
   const soloError = (mensaje: string): AnalisisRespaldo => ({ errores: [mensaje], importable: { ...CONTEOS_VACIOS }, omitidos: [], plan: null });
@@ -331,6 +348,8 @@ export function analizarRespaldo(json: unknown): AnalisisRespaldo {
   }
   const formaV2 = validarV2(json);
   if (formaV2) return soloError(formaV2);
+  const malo = textoNoGuardable(json);
+  if (malo !== null) return soloError(`${malo}: tiene un carácter que no se puede guardar. Corrige ese texto en el archivo.`);
   const d = {
     companies: lista(json['companies']),
     substances: lista(json['substances']),
@@ -660,6 +679,7 @@ export function analizarRespaldo(json: unknown): AnalisisRespaldo {
       if (m['gasChargeKg'] !== undefined && m['gasChargeKg'] !== null && m['gasChargeKg'] !== '') {
         const carga = Number(m['gasChargeKg']);
         if (!Number.isFinite(carga) || carga <= 0 || carga > 10000) error(`${at}: la carga de gas debe ser mayor a 0 y no exceder 10,000 kg.`);
+        else if (!admiteDecimales(carga, 5)) error(`${at}: la carga de gas admite máximo 5 decimales.`);
         else cargaGasKg = carga;
       }
       equipo = {
@@ -691,6 +711,17 @@ export function analizarRespaldo(json: unknown): AnalisisRespaldo {
       motivoAnulacion = textoONulo(anulacion?.['reason']);
       if (anuladaEn === null || motivoAnulacion === null) error(`${at}: una importación anulada necesita la fecha y el motivo de la anulación.`);
     }
+    // Lo aprobado conserva el PCG y el TCO₂eq con los que se aprobó, aunque el catálogo haya cambiado.
+    const historico = (campo: 'pcgAplicado' | 'tco2', valido: (n: number) => boolean): number | null => {
+      // eslint-disable-next-line security/detect-object-injection -- solo los dos campos de arriba
+      const v = m[campo];
+      if (!resuelta || apartado !== '1' || v === undefined || v === null) return null;
+      if (isNum(v) && valido(v)) return v;
+      error(`${at}: "${campo}" no es un número válido.`);
+      return null;
+    };
+    const pcgAplicado = historico('pcgAplicado', (n) => n > 0);
+    const tco2 = historico('tco2', (n) => n >= 0);
     if (!sustancia) continue;
     const plan: ImportacionPlan = {
       clave, folio, folioUtoh, codigo, empresaClave: empresa.clave, apartado, sustanciaClave: sustancia.clave, fraccion, cantidad: round5(cantidad),
@@ -699,7 +730,7 @@ export function analizarRespaldo(json: unknown): AnalisisRespaldo {
       estado,
       creadaEn,
       resueltaEn: estado === 'pendiente' ? null : instante(resolucion?.['at']) ?? instante(cancelacion?.['at']) ?? creadaEn,
-      anuladaEn, motivoAnulacion, formulario,
+      anuladaEn, motivoAnulacion, pcgAplicado, tco2, formulario,
     };
     importaciones.push(plan);
     indice.set(plan, i);

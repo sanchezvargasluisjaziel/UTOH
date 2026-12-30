@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { cuerpoCodigoOpcional } from '../auth/esquemas.js';
 import type { BD } from '../db/tipos.js';
 import { ErrorNegocio } from '../http/errores.js';
+import { texto } from '../http/texto.js';
 import { bitacora, etiquetaApartado } from './comun.js';
 
 // Revisión del encargado (el administrador del apartado) antes de la decisión del jefe. No cambia el estado
@@ -19,7 +20,6 @@ export const MENSAJE_YA_REVISADA = 'La solicitud ya tiene la revisión del encar
 export const MENSAJE_REVISION_NUEVA = 'El encargado acaba de enviar su revisión. Léela antes de decidir.';
 const MAX_MOTIVO = 500;
 
-const texto = (max: number) => z.string().max(max).refine((t) => !t.includes('\0'));
 
 export const cuerpoRevisar = z.strictObject({
   dictamen: texto(20),
