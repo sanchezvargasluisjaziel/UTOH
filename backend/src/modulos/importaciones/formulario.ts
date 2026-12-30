@@ -2,6 +2,8 @@
 // Reglas puras, con los mismos mensajes y el mismo orden que js/core/formulario-importacion.js. Las
 // comparten la API (solicitarImportacion) y la importación de respaldos (src/respaldo/validar.ts).
 
+import { guardable } from '../../http/texto.js';
+
 export const TIPOS_SUSTANCIA = ['pura', 'mezcla'] as const;
 export const TIPOS_ENVASE = ['lata', 'cilindro', 'barril', 'otro'] as const;
 export const MEDIOS_TRANSPORTE = ['maritimo', 'terrestre', 'aereo'] as const;
@@ -69,9 +71,6 @@ function limpio(v: unknown): string {
   if (typeof v === 'string') return v.trim();
   return typeof v === 'number' ? String(v) : '';
 }
-
-/** Ni el carácter nulo ni un sustituto suelto (medio emoji) caben en un jsonb. */
-const guardable = (t: string): boolean => !t.includes('\0') && !/\p{Cs}/u.test(t);
 
 function texto(v: unknown, etiqueta: string, max: number): string {
   const t = limpio(v);
