@@ -261,6 +261,19 @@ async function mensajeDeCarrera(trx: Transaction<BD>, o: ObjetoCuota, excluir: s
 
 // ─── Solicitar ──────────────────────────────────────────────────────────────────────────────
 
+/**
+ * El año fiscal vigente y el siguiente se abren solos con la primera solicitud. Cualquier otro lo abre la
+ * UTOH: una fecha mal escrita no debe agregar un año al catálogo de todos.
+ */
+async function abrirAnioFiscal(trx: Transaction<BD>, anio: number): Promise<void> {
+  const { rows } = await sql<{ abierto: boolean; cercano: boolean }>`select exists (select 1 from utoh.anios_fiscales where anio = ${anio}) as abierto,
+    ${anio}::int - utoh.anio_fiscal((now() at time zone 'America/Tegucigalpa')::date) in (0, 1) as cercano`.execute(trx);
+  const a = rows[0] as { abierto: boolean; cercano: boolean };
+  if (a.abierto) return;
+  if (!a.cercano) throw invalido(`El Año Fiscal ${anio} no está abierto. Revisa la fecha de orden.`);
+  await sql`insert into utoh.anios_fiscales (anio) values (${anio}) on conflict do nothing`.execute(trx);
+}
+
 /** Alta de una solicitud de importación (submitImportRequest, requests.js:312-377). */
 export async function solicitarImportacion(
   trx: Transaction<BD>,
@@ -312,8 +325,7 @@ export async function solicitarImportacion(
   if (!revision.ok) throw invalido(revision.error);
   const { persona, publico } = revision.formulario;
 
-  // Un año fiscal nuevo se agrega al catálogo, como hace el frontend.
-  await sql`insert into utoh.anios_fiscales (anio) values (${comunes.anioFiscal}) on conflict do nothing`.execute(trx);
+  await abrirAnioFiscal(trx, comunes.anioFiscal);
   const clave = `SOL-IMP-${comunes.anioFiscal}-M${c.apartado}`;
   const { rows: numero } = await sql<{ n: string }>`select utoh.siguiente_numero(${clave}) as n`.execute(trx);
   const folio = `${clave}-${String(numero[0]?.n).padStart(6, '0')}`;
