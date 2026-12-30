@@ -280,6 +280,16 @@ function resolutionBlock(res) {
             : `<div class="text-xs font-mono text-gray-700">Firma ${escapeHtml(res.short)}</div>`}</div>`;
 }
 
+// Anulación de una importación aprobada: quién, cuándo y por qué.
+function anulacionBlock(a) {
+    if (!a) return '';
+    return `<div class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm">
+        <div class="font-bold text-red-800 mb-1">Anulada</div>
+        <div class="text-xs text-gray-700">Motivo: ${escapeHtml(a.reason)}</div>
+        <div class="text-xs text-gray-700">Por ${escapeHtml(a.by)} · ${escapeHtml(reqDate(a.at))}</div>
+        ${a.short ? `<div class="text-xs font-mono text-gray-700">Firma ${escapeHtml(a.short)}</div>` : ''}</div>`;
+}
+
 // Revisión del encargado en el detalle. Sin ella, al jefe se le avisa que puede decidir de todos modos.
 function reviewBlock(x) {
     const r = x.review;
@@ -332,8 +342,10 @@ function registroDetailHtml(r) {
 }
 
 function importacionDetailHtml(imp) {
-    const checks = window.importRuleChecks(imp);
-    const impact = window.quotaImpact(imp);
+    // Ya resuelta, "Después de aprobar" y las reglas de hoy no dicen nada de la decisión que se tomó.
+    const pendiente = imp.status === 'pendiente';
+    const checks = pendiente ? window.importRuleChecks(imp) : [];
+    const impact = pendiente ? window.quotaImpact(imp) : null;
     const mod3 = String(imp.module) === '3';
     const impactHtml = impact ? `
         <div><div class="text-xs font-bold text-gray-700 mb-1">Impacto en la cuota (TM)</div>
@@ -356,8 +368,9 @@ function importacionDetailHtml(imp) {
         ${window.renderFormularioDetalle(imp)}
         ${window.renderDocumentos(imp)}
         ${impactHtml}
-        <div><div class="text-xs font-bold text-gray-700 mb-1">Reglas</div><ul class="space-y-1">${rules}</ul></div>
-        ${resolutionBlock(imp.resolution)}`;
+        ${pendiente ? `<div><div class="text-xs font-bold text-gray-700 mb-1">Reglas</div><ul class="space-y-1">${rules}</ul></div>` : ''}
+        ${resolutionBlock(imp.resolution)}
+        ${anulacionBlock(imp.anulacion)}`;
 }
 
 window.openRequestDetail = function(kind, id) {
@@ -425,9 +438,11 @@ window.decideRequest = async function(kind, id, decision) {
             setDecisionButtons(false);
             const msg = res.error === 'sin_crypto' ? 'Este navegador no permite firmar en esta dirección. Abre el sistema desde localhost o HTTPS.' : res.error;
             await window.customAlert('No se pudo resolver', msg, 'error');
-            // Si mientras tanto llegó la revisión del encargado, el detalle se vuelve a dibujar con ella.
+            // Lo que cambió mientras tanto (revisión, cuota, otra decisión) se dibuja en la lista y en el detalle.
+            window.renderAll();
             const ahora = findRequest(kind, id);
-            if (!revisionVista && ahora && ahora.review) window.openRequestDetail(kind, id);
+            if (ahora && ahora.status === 'pendiente') window.openRequestDetail(kind, id);
+            else window.closeRequestDetail();
             return;
         }
         const rec = kind === 'registro' ? res.request : res.imp;

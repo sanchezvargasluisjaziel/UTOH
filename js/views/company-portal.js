@@ -54,12 +54,19 @@ window.portalCancelRegistration = function(requestId) {
     }, { danger: true, confirmText: 'Cancelar solicitud' });
 };
 
+let portalCancelacionEnVuelo = false;
 window.portalCancelImport = function(impId) {
     customConfirm('Cancelar solicitud de importación', '¿Desea cancelar esta solicitud pendiente?', async () => {
-        const res = await window.cancelImportRequest(impId);
-        if (res.ok) showToast('Solicitud cancelada.', 'info');
-        else customAlert('No se pudo cancelar', res.error, 'error');
-        window.renderAll();
+        if (portalCancelacionEnVuelo) return;
+        portalCancelacionEnVuelo = true;
+        try {
+            const res = await window.cancelImportRequest(impId);
+            if (res.ok) showToast('Solicitud cancelada.', 'info');
+            else customAlert('No se pudo cancelar', res.error, 'error');
+        } finally {
+            portalCancelacionEnVuelo = false;
+            window.renderAll();
+        }
     }, { danger: true, confirmText: 'Cancelar solicitud' });
 };
 
