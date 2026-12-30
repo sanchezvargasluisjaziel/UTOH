@@ -7,6 +7,9 @@ import { anulacionDe, COLUMNAS_RESOLUCION, resolucionDe, unionResoluciones, type
 import { registrarResolucion } from '../../firma/resoluciones.js';
 import { ErrorNegocio } from '../../http/errores.js';
 import { bitacora, etiquetaApartado, type ActorBitacora, type RegistroAdvertencias } from '../comun.js';
+import {
+  asentarDecisionSinRevision, COLUMNAS_REVISION, registrarRevision, revisionDe, unionRevision, type DatosRevisar, type FilaRevision, type SolicitudRevisada,
+} from '../revision.js';
 import { nombreReservado } from './adjuntos.js';
 import type { CuerpoSolicitud, RespuestaAdjunto, RespuestaImportacion } from './esquemas.js';
 import { validarFormulario, type FormularioPublico } from './formulario.js';
@@ -37,7 +40,7 @@ const MAX_INTENTOS_FOLIO = 5;
 
 // ─── Lectura ────────────────────────────────────────────────────────────────────────────────
 
-interface FilaImportacion extends FilaResolucion {
+interface FilaImportacion extends FilaResolucion, FilaRevision {
   id: string;
   folio_solicitud: string;
   folio_utoh: string | null;
@@ -91,19 +94,19 @@ const COLUMNAS = sql`i.id, i.folio_solicitud, i.folio_utoh, i.codigo_autorizacio
   i.estado_equipo, i.tipo_articulo, i.marca, i.origen, i.gas_sustancia_id, i.gas_texto,
   i.carga_gas_kg::float8 as carga_gas_kg, i.pcg_aplicado::float8 as pcg_aplicado, i.tco2::float8 as tco2,
   i.vigencia::text as vigencia, i.estado, i.creada_en, i.resuelta_en, i.resuelta_por, i.anulada_en, i.anulada_por,
-  i.motivo_anulacion, i.formulario, i.persona_autorizada_cifrado, i.dni_autorizada_cifrado, adj.adjuntos, ${COLUMNAS_RESOLUCION}`;
+  i.motivo_anulacion, i.formulario, i.persona_autorizada_cifrado, i.dni_autorizada_cifrado, adj.adjuntos, ${COLUMNAS_RESOLUCION}, ${COLUMNAS_REVISION}`;
 const DESDE_BASE = sql`utoh.importaciones i join utoh.empresas e on e.id = i.empresa_id join utoh.sustancias s on s.id = i.sustancia_id`;
 // Los documentos salen en la misma consulta y solo sus datos: el contenido nunca se lee aquí.
 const UNION_ADJUNTOS = sql`cross join lateral (select coalesce(jsonb_agg(jsonb_build_object('id', a.id, 'tipo', a.tipo, 'nombre', a.nombre,
   'mime', a.mime, 'tamano', a.tamano, 'creadoEn', to_char(a.creado_en at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')) order by a.creado_en, a.id), '[]'::jsonb) as adjuntos
   from utoh.adjuntos a where a.importacion_id = i.id) adj`;
-const DESDE = sql`${DESDE_BASE} ${unionResoluciones('importacion', sql`i.id`)} ${UNION_ADJUNTOS}`;
+const DESDE = sql`${DESDE_BASE} ${unionResoluciones('importacion', sql`i.id`)} ${unionRevision('importacion', sql`i.id`)} ${UNION_ADJUNTOS}`;
 
 const iso = (f: Date | null): string | null => (f === null ? null : f.toISOString());
 
 function aSalida(f: FilaImportacion, lector: Lector): RespuestaImportacion {
-  // Misma regla que los datos sensibles de la empresa (empresas/servicio.ts): el jefe y la propia empresa.
-  const veDatos = lector.rol === 'jefe' || (lector.rol === 'empresa' && lector.empresaId === f.empresa_id);
+  // El jefe, la propia empresa y el encargado del apartado (los necesita para revisar): la misma regla que utoh.leer_adjunto (0024).
+  const veDatos = lector.rol === 'jefe' || (lector.rol === 'empresa' && lector.empresaId === f.empresa_id) || lector.rol === `admin${f.apartado}`;
   const claro = (cifrado: string | null, campo: string): string | null => {
     if (!veDatos || cifrado === null) return null;
     try {
@@ -149,6 +152,7 @@ function aSalida(f: FilaImportacion, lector: Lector): RespuestaImportacion {
     motivoAnulacion: f.motivo_anulacion,
     resolucion: resolucionDe(f),
     anulacion: anulacionDe(f),
+    revision: revisionDe(f),
     formulario: f.formulario === null ? null : {
       personaAutorizada: claro(f.persona_autorizada_cifrado, 'persona_autorizada'),
       dniAutorizada: claro(f.dni_autorizada_cifrado, 'dni_autorizada'),
@@ -363,6 +367,19 @@ export async function cancelarImportacion(
   return (await importacionPorId(trx, id, lector)) as RespuestaImportacion;
 }
 
+// ─── Revisión del encargado ─────────────────────────────────────────────────────────────────
+
+const paraRevision = (i: RespuestaImportacion): SolicitudRevisada =>
+  ({ id: i.id, folio: i.folioSolicitud, empresaId: i.empresaId, empresaNombre: i.empresaNombre, apartado: i.apartado });
+
+/** El encargado del apartado opina; la solicitud sigue pendiente hasta que decida el jefe. */
+export async function revisarImportacion(trx: Transaction<BD>, id: string, d: DatosRevisar, lector: Lector): Promise<RespuestaImportacion> {
+  const actual = await importacionPorId(trx, id, lector);
+  if (!actual) throw new ErrorNegocio(MENSAJE_SIN_IMPORTACION, 404);
+  await registrarRevision(trx, 'importacion', paraRevision(actual), d);
+  return (await importacionPorId(trx, id, lector)) as RespuestaImportacion;
+}
+
 // ─── Resolver y anular ──────────────────────────────────────────────────────────────────────
 
 interface FilaBloqueada {
@@ -515,6 +532,7 @@ export async function resolverImportacion(
       where id = ${d.id}::uuid and estado = 'pendiente'`.execute(trx);
   }
   // La bitácora va al final: su cadena es el candado más concurrido.
+  await asentarDecisionSinRevision(trx, 'importacion', paraRevision(actual), actual.revision, d.usuarioId, d.idPeticion);
   await bitacora(trx, { usuarioId: d.usuarioId, empresaId: null }, 'resolucion', actual.empresaId, actual.apartado,
     `${decision === 'aprobada' ? 'Aprobó' : 'Rechazó'} la solicitud de importación [${actual.folioSolicitud}] de "${actual.empresaNombre}" en "${etiquetaApartado(actual.apartado)}"${folioUtoh ? ` (folio ${folioUtoh})` : ''}. Motivo: ${motivo}. Firma ${firma.codigoCorto}`,
     { folio: actual.folioSolicitud, apartado: actual.apartado, decision }, d.idPeticion);

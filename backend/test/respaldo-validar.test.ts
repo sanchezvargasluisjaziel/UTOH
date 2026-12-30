@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import { analizarRespaldo, MOTIVO_ADJUNTOS, MOTIVO_PERSONAL } from '../src/respaldo/validar.js';
+import { analizarRespaldo, MOTIVO_ADJUNTOS, MOTIVO_PERSONAL, MOTIVO_REVISIONES } from '../src/respaldo/validar.js';
 import { formularioPrueba } from './ayuda-importaciones.js';
 
 const RAIZ_REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -147,6 +147,18 @@ describe('analizarRespaldo: lo que la base exigiría al importar', () => {
     expect(analizarRespaldo(r).errores).toEqual([expect.stringContaining('suman 300.00001 TM')]);
     extra['qty'] = 0.000001;
     expect(analizarRespaldo(r).errores).toContain('imports[4]: la cantidad admite máximo 5 decimales.');
+  });
+
+  it('la revisión del encargado no se importa y sus movimientos no quedan en la fila de la empresa', () => {
+    const r = fresco();
+    r.imports[0]!['review'] = { opinion: 'no_recomendada', reason: 'Interna', by: 'admin.cuota', at: '2026-12-01T12:00:00.000Z' };
+    const movimiento = { timestamp: '2026-12-01 12:00', user: 'admin.cuota', module: 'x', action: 'Interna', companyId: 'c1' };
+    (r['auditLogs'] as Record<string, unknown>[]).push({ ...movimiento, kind: 'revision' }, { ...movimiento, action: 'Normal', kind: 'solicitud' });
+    const a = analizarRespaldo(r);
+    expect(a.errores).toEqual([]);
+    expect(a.omitidos).toContainEqual({ elemento: 'Revisiones del encargado (1)', motivo: MOTIVO_REVISIONES });
+    const de = (accion: string) => a.plan?.bitacora.find((x) => x.accion === accion)?.empresaClave;
+    expect([de('Interna'), de('Normal')]).toEqual([null, 'c1']);
   });
 
   it('valida el formulario (form) si viene, y cuenta los documentos como omitidos', () => {

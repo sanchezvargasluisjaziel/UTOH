@@ -16,6 +16,11 @@ function guardar(usuario: string, cambios: Partial<EstadoUsuario>): void {
   escribirUsuarios(todos);
 }
 
+/** Recuerda la contraseña temporal que dejó una prueba, para que las siguientes puedan entrar con ese usuario. */
+export function recordarContrasena(usuario: string, contrasena: string): void {
+  guardar(usuario, { contrasena });
+}
+
 /** Contraseña con la que el usuario puede entrar ahora (la de semilla o la que cambió en una prueba). */
 export function contrasenaDe(usuario: string): string {
   return estadoDe(usuario).contrasena;

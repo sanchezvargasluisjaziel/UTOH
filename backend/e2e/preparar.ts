@@ -13,11 +13,9 @@ import { sembrarDemo } from '../src/db/semillas/sembrar.js';
 import { generarLlaves } from '../scripts/generar-llaves.js';
 import { cargarEnv } from '../test/ayuda.js';
 import { asegurarSuperLocal } from '../test/global.js';
-import { BASE_E2E, CARPETA_ESTADO, CONTRASENA_DEMO_E2E, PUERTO_E2E, URL_E2E, escribirUsuarios } from './estado.js';
+import { BASE_E2E, CARPETA_ESTADO, CONTRASENA_DEMO_E2E, INDICE_REDIS, PUERTO_E2E, URL_E2E, escribirUsuarios } from './estado.js';
 
 const RAIZ_BACKEND = resolve(fileURLToPath(new URL('..', import.meta.url)));
-// Índice de Redis propio del e2e: así no se mezclan sesiones ni límites con los de desarrollo.
-const INDICE_REDIS = '/1';
 
 function conBase(valor: string | undefined, nombre: string): URL {
   if (!valor) throw new Error(`Falta ${nombre} en backend/.env`);
@@ -30,7 +28,7 @@ async function recrearBase(urlSuper: string): Promise<void> {
   const admin = new pg.Client({ connectionString: urlSuper });
   await admin.connect();
   try {
-    // Solo utoh_e2e: nunca la base utoh ni utoh_pruebas.
+    // Solo utoh_e2e (o utoh_e2e_N): nunca la base utoh ni utoh_pruebas.
     await admin.query(`drop database if exists ${BASE_E2E} with (force)`);
     await admin.query(`create database ${BASE_E2E} owner utoh_dueno`);
     // Los mismos permisos que da docker/postgres/00-roles.sh a la base utoh.

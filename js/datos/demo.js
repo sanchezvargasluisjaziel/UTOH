@@ -281,6 +281,7 @@
             req.status = decision;
             window.refreshCompanyRegistrationStatus(req.companyId);
             const company = state.companies.find(c => c.id === req.companyId);
+            if (!req.review) auditReview('registro', req, `Decidió sin la revisión del encargado ${reviewLabel('registro', req)}`);
             window.logAudit(`${decision === 'aprobada' ? 'Aprobó' : 'Rechazó'} la solicitud de registro [${req.folio}] de "${company ? company.name : ''}" en "${regModuleLabel(req.module)}". Motivo: ${cleanReason}. Firma ${sig.short}`,
                 'Empresas', { companyId: req.companyId, module: req.module, kind: 'resolucion' });
             regPersist();
@@ -289,6 +290,41 @@
             delete req._resolving;
         }
     };
+
+    // El encargado del apartado revisa una solicitud pendiente (kind: 'registro' | 'importacion'). No la resuelve: deja su
+    // opinión y la decisión sigue siendo del jefe. Mismas reglas y mensajes que la API.
+    ops.reviewRequest = function(kind, id, opinion, reason) {
+        const state = window.appState;
+        const registro = kind === 'registro';
+        const user = window.currentUser();
+        if (!window.can(user, 'review')) return { ok: false, error: 'No tienes permiso para esta acción.' };
+        const item = (registro ? state.registrationRequests : state.imports).find(x => x.id === id);
+        if (!item || !window.can(user, 'review', item.module)) return { ok: false, error: 'No se encontró la solicitud.' };
+        if (opinion !== 'recomendada' && opinion !== 'no_recomendada') return { ok: false, error: 'Dictamen no válido.' };
+        const vencida = item.status === 'vencida' || (registro && item.status === 'pendiente' && Date.parse(item.expiresAt) <= Date.now());
+        if (vencida) return { ok: false, error: 'La solicitud ya venció.' };
+        if (item.status !== 'pendiente' || item._resolving) return { ok: false, error: 'La solicitud ya no está pendiente.' };
+        if (item.review) return { ok: false, error: 'La solicitud ya tiene la revisión del encargado.' };
+        const clean = cleanText(reason);
+        if (opinion === 'no_recomendada' && !clean) return { ok: false, error: 'El motivo es obligatorio.' };
+        if (clean.length > 500) return { ok: false, error: 'El motivo no puede exceder 500 caracteres.' };
+        item.review = { opinion, reason: clean, by: user.username, at: new Date().toISOString() };
+        const accion = opinion === 'recomendada' ? 'Dio su aprobación como encargado a' : 'Marcó como no recomendada';
+        auditReview(kind, item, `${accion} ${reviewLabel(kind, item)} y la envió al Jefe.${clean ? ` Motivo: ${clean}.` : ''}`);
+        regPersist();
+        return { ok: true };
+    };
+
+    function reviewLabel(kind, item) {
+        const company = window.appState.companies.find(c => c.id === item.companyId);
+        const nombre = kind === 'registro' ? (company ? company.name : '') : item.company;
+        return `la solicitud de ${kind === 'registro' ? 'registro' : 'importación'} [${kind === 'registro' ? item.folio : item.requestFolio}] de "${nombre}" en "${regModuleLabel(item.module)}"`;
+    }
+
+    // Movimientos de tipo 'revision': la empresa no los ve en su historial (companyHistory).
+    function auditReview(kind, item, texto) {
+        window.logAudit(texto, kind === 'registro' ? 'Empresas' : window.moduleName(item.module), { companyId: item.companyId, module: item.module, kind: 'revision' });
+    }
 
     // Vence las solicitudes pendientes cuyo plazo terminó. Barata e idempotente; guarda solo si cambió algo.
     ops.expireRegistrationRequests = function(nowMs = Date.now()) {
@@ -482,6 +518,7 @@
             }
             imp.resolution = { folio: imp.requestFolio, requestId: imp.id, decision, reason: cleanReason, by: user.username, at, signature: sig.signature, prev: sig.prev, short: sig.short };
             imp.status = decision;
+            if (!imp.review) auditReview('importacion', imp, `Decidió sin la revisión del encargado ${reviewLabel('importacion', imp)}`);
             window.logAudit(`${decision === 'aprobada' ? 'Aprobó' : 'Rechazó'} la solicitud de importación [${imp.requestFolio}] de "${imp.company}" en "${window.moduleName(imp.module)}"${imp.trackingNumber ? ` (folio ${imp.trackingNumber})` : ''}. Motivo: ${cleanReason}. Firma ${sig.short}`,
                 window.moduleName(imp.module), { companyId: imp.companyId, module: imp.module, kind: 'resolucion' });
             regPersist();

@@ -29,7 +29,7 @@ Las preguntas pendientes para el responsable del proyecto están en [DECISIONES.
 
 - **Doble clic** en `index.html`. Funciona, pero el QR de los comprobantes solo abre la página de verificación cuando el sistema está publicado en internet.
 - **Servidor local** (recomendado para probar): desde esta carpeta ejecutar `python -m http.server 8765` y abrir `http://localhost:8765/index.html`.
-- **GitHub Pages:** publicar la rama y abrir la dirección que da GitHub. Los archivos `.js` y `.css` llevan `?v=20261222` para evitar que el navegador use copias viejas; al cambiar código, cambiar ese número en `index.html` y `verificar.html` (la prueba `tests/24-version-recursos.test.js` exige el mismo valor en todas las etiquetas locales). Nunca fusionar la rama de integración a `dev`: `dev` es la que publica Pages.
+- **GitHub Pages:** publicar la rama y abrir la dirección que da GitHub. Los archivos `.js` y `.css` llevan `?v=20261229` para evitar que el navegador use copias viejas; al cambiar código, cambiar ese número en `index.html` y `verificar.html` (la prueba `tests/24-version-recursos.test.js` exige el mismo valor en todas las etiquetas locales). Nunca fusionar la rama de integración a `dev`: `dev` es la que publica Pages.
 
 ## Usuarios de demostración
 
@@ -37,16 +37,24 @@ Todos usan la contraseña `Demo2026!`.
 
 | Usuario | Rol | Qué puede hacer |
 |---|---|---|
-| `jefe` | Jefe UTOH | Aprueba y rechaza solicitudes, anula y administra todo |
-| `admin.cuota` | Admin · Sujetas a cuota | Ve y administra ese apartado; consulta solicitudes |
-| `admin.sincuota` | Admin · Sin cuota | Ve y administra ese apartado; consulta solicitudes |
-| `admin.equipos` | Admin · Equipos | Ve y administra ese apartado; consulta solicitudes |
+| `jefe` | Jefe UTOH | Decide las solicitudes (con o sin la revisión del encargado), anula y administra todo |
+| `admin.cuota` | Admin · Sujetas a cuota | Ve y administra ese apartado; revisa sus solicitudes antes que el Jefe |
+| `admin.sincuota` | Admin · Sin cuota | Ve y administra ese apartado; revisa sus solicitudes antes que el Jefe |
+| `admin.equipos` | Admin · Equipos | Ve y administra ese apartado; revisa sus solicitudes antes que el Jefe |
 | `ing.sistemas` | Ing. en Sistemas | Consulta todo salvo la bandeja de solicitudes; carga respaldos y restaura la demostración |
 | `friomax.sa` | Empresa (FrioMax S.A.) | Portal de empresa: solicita importaciones |
 | `ecogas.honduras` | Empresa (EcoGas Honduras) | Portal de empresa |
 | `climacorp.equipos.sa` | Empresa (ClimaCorp Equipos S.A.) | Portal de empresa (equipos) |
 
 Una empresa nueva se registra desde "Solicita tu registro" en la pantalla de entrada; el Jefe aprueba cada apartado.
+
+### Cómo avanza una solicitud
+
+1. La empresa solicita un registro o una importación.
+2. El encargado del apartado (su administrador) la ve como "por revisar" y la **aprueba y envía al Jefe**, o la marca **no recomendada** con un motivo. En los dos casos llega al Jefe.
+3. El Jefe aprueba o rechaza. Solo el Jefe decide, y puede hacerlo sin esperar al encargado; en ese caso queda anotado en la bitácora.
+
+La empresa solo ve la decisión del Jefe, no la opinión del encargado. Los avisos aparecen dentro del sistema, al entrar y en el contador de "Solicitudes"; no se mandan correos.
 
 ## CSS y `vendor/`
 
@@ -64,4 +72,4 @@ Requiere Node 22. Desde la raíz del repositorio, **sin argumento**:
 npm test
 ```
 
-Usa `npm test` y no `node --test` a secas: este último también recoge los archivos `.ts` del backend. (`node --test tests/` no funciona en esta versión de Node.) Las pruebas conectadas de extremo a extremo viven en `backend/e2e/`: con los contenedores arriba, `cd backend && npm run e2e` (usa la base `utoh_e2e` y Redis 1; en equipos con poca memoria, un archivo a la vez). Nunca `docker compose down -v`: borra los datos. La prueba de humo manual en el navegador está descrita en `tests/e2e-smoke.md`.
+Usa `npm test` y no `node --test` a secas: este último también recoge los archivos `.ts` del backend. (`node --test tests/` no funciona en esta versión de Node.) Las pruebas conectadas de extremo a extremo viven en `backend/e2e/`: con los contenedores arriba, `cd backend && npm run e2e` (usa la base `utoh_e2e` y Redis 1; en equipos con poca memoria, un archivo a la vez, y para ir más rápido, varias partes con `E2E_PARTE`: ver `backend/README.md`). Nunca `docker compose down -v`: borra los datos. La prueba de humo manual en el navegador está descrita en `tests/e2e-smoke.md`.

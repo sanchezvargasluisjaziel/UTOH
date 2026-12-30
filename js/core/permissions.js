@@ -27,10 +27,10 @@ window.userModules = function(user) {
     return [];
 };
 
-const JEFE_DENIED = new Set(['techTools', 'requestImport']);
-const ADMIN_MODULE_CAPS = new Set(['viewRequests', 'viewModule', 'editCatalog', 'editQuotas', 'viewAudit', 'export']);
-const ADMIN_ANY_SCOPE_CAPS = new Set(['viewRequests', 'viewAudit', 'export']);
-const ALL_CAPS = ['decide', 'viewRequests', 'viewModule', 'editCatalog', 'editQuotas', 'editCompanies', 'editYears', 'viewAudit', 'export', 'techTools', 'requestImport', 'annul'];
+const JEFE_DENIED = new Set(['review', 'techTools', 'requestImport']);
+const ADMIN_MODULE_CAPS = new Set(['viewRequests', 'review', 'viewModule', 'editCatalog', 'editQuotas', 'viewAudit', 'export']);
+const ADMIN_ANY_SCOPE_CAPS = new Set(['viewRequests', 'review', 'viewAudit', 'export']);
+const ALL_CAPS = ['decide', 'review', 'viewRequests', 'viewModule', 'editCatalog', 'editQuotas', 'editCompanies', 'editYears', 'viewAudit', 'export', 'techTools', 'requestImport', 'annul'];
 
 window.can = function(user, capability, module) {
     if (!user || ALL_CAPS.indexOf(capability) === -1) return false;

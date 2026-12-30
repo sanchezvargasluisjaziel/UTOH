@@ -37,18 +37,22 @@ window.approvedModules = function(companyId) {
 
 
 
-// Solicitudes pendientes que le toca atender al usuario (registro + importaciones del apartado).
-window.pendingRequestsCount = function(user) {
-    if (!user) return 0;
+// Solicitudes pendientes (registro + importaciones) según el paso en que van: las que espera el encargado del
+// apartado y las que ya tienen su revisión. El jefe cuenta todas; cada administrador, las de su apartado.
+window.pendingBySteps = function(user) {
     const state = window.appState;
-    let scope = null;
-    if (user.role === 'jefe') scope = null;
-    else if (window.ROLE_MODULE && window.ROLE_MODULE[user.role]) scope = window.ROLE_MODULE[user.role];
-    else return 0;
-    const inScope = x => scope === null || String(x.module) === scope;
-    const regs = state.registrationRequests.filter(r => r.status === 'pendiente' && inScope(r)).length;
-    const imps = (state.imports || []).filter(i => i.status === 'pendiente' && inScope(i)).length;
-    return regs + imps;
+    const scope = user && window.ROLE_MODULE ? window.ROLE_MODULE[user.role] : undefined;
+    if (!user || (user.role !== 'jefe' && !scope)) return { porRevisar: 0, revisadas: 0 };
+    const pendientes = [...state.registrationRequests, ...(state.imports || [])]
+        .filter(x => x.status === 'pendiente' && (!scope || String(x.module) === scope));
+    const revisadas = pendientes.filter(x => x.review).length;
+    return { porRevisar: pendientes.length - revisadas, revisadas };
+};
+
+// Lo que le toca atender al usuario: al encargado, lo que falta revisar; al jefe, lo que ya le pasó el encargado.
+window.pendingRequestsCount = function(user) {
+    const { porRevisar, revisadas } = window.pendingBySteps(user);
+    return user && user.role === 'jefe' ? revisadas : porRevisar;
 };
 
 // =========================================================================
@@ -73,6 +77,7 @@ window.submitRegistration = (...a) => window.datos.submitRegistration(...a);
 window.requestAdditionalModule = (...a) => window.datos.requestAdditionalModule(...a);
 window.cancelRegistrationRequest = (...a) => window.datos.cancelRegistrationRequest(...a);
 window.resolveRegistration = (...a) => window.datos.resolveRegistration(...a);
+window.reviewRequest = (...a) => window.datos.reviewRequest(...a);
 window.expireRegistrationRequests = (...a) => window.datos.expireRegistrationRequests(...a);
 window.submitImportRequest = (...a) => window.datos.submitImportRequest(...a);
 window.addImportDocuments = (...a) => window.datos.addImportDocuments(...a);

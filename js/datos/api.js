@@ -225,11 +225,23 @@
         return r.ok ? { ok: true, request: T().solicitud(r.datos) } : { ok: false, error: r.error };
     }
 
-    async function resolveRegistration(requestId, decision, reason) {
+    // revisionVista: si en la pantalla ya estaba la revisión del encargado; la API avisa (409) si llegó una después.
+    async function resolveRegistration(requestId, decision, reason, revisionVista) {
         return window.clienteApi.unaVez('registro:' + requestId, async () => {
-            const r = await window.clienteApi.pedir('POST', `/registro/solicitudes/${encodeURIComponent(requestId)}/resolver`, { decision, motivo: reason });
+            const r = await window.clienteApi.pedir('POST', `/registro/solicitudes/${encodeURIComponent(requestId)}/resolver`, { decision, motivo: reason, revisionVista });
             await recargarRegistro(COLECCIONES_POR_OPERACION.solicitudes, r);
             return r.ok ? { ok: true, codigoCorto: r.datos.codigoCorto } : { ok: false, error: r.error };
+        });
+    }
+
+    // El encargado del apartado revisa (kind: 'registro' | 'importacion'); la solicitud sigue pendiente para el jefe.
+    async function reviewRequest(kind, id, opinion, reason) {
+        const registro = kind === 'registro';
+        return window.clienteApi.unaVez(`${kind}:${id}`, async () => {
+            const r = await window.clienteApi.pedir('POST', `/${registro ? 'registro/solicitudes' : 'importaciones'}/${encodeURIComponent(id)}/revisar`,
+                { dictamen: opinion, motivo: textoONulo(reason) });
+            await recargarTras([registro ? 'solicitudes' : 'importaciones', 'bitacora'], r);
+            return r.ok ? { ok: true } : { ok: false, error: r.error };
         });
     }
 
@@ -363,7 +375,7 @@
         });
     }
 
-    const resolveImportRequest = (impId, decision, reason) => firmarImportacion(impId, 'resolver', { decision, motivo: reason });
+    const resolveImportRequest = (impId, decision, reason, revisionVista) => firmarImportacion(impId, 'resolver', { decision, motivo: reason, revisionVista });
     const annulImport = (impId, reason) => firmarImportacion(impId, 'anular', { motivo: reason });
 
     // ---- Cuotas, asignaciones, catálogo y años fiscales ----
@@ -726,7 +738,7 @@
     window.datosApi = {
         iniciar, cargarTodo, recargar, vaciar, COLECCIONES_POR_OPERACION,
         login, enviarCodigoTotp, inscribirTotp, activarTotp, cambiarContrasena, logout, estadoPendiente,
-        submitRegistration, requestAdditionalModule, cancelRegistrationRequest, resolveRegistration, expireRegistrationRequests,
+        submitRegistration, requestAdditionalModule, cancelRegistrationRequest, resolveRegistration, reviewRequest, expireRegistrationRequests,
         submitImportRequest, addImportDocuments, downloadImportDocument, cancelImportRequest, resolveImportRequest, annulImport,
         saveQuotaToDB, editQuota, saveAssignmentToDB, addSubstance, editSubstance, confirmSubstancePcg, addFiscalYear, editFiscalYear,
         updateCompany, deactivateEntity, reactivateEntity,

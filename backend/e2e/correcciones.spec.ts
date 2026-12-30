@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { confirmarSiLoPide, entrarComo } from './ayuda.js';
+import { confirmarSiLoPide, entrarComo, recordarContrasena } from './ayuda.js';
 
 function digitos(n: number): string {
   return Array.from({ length: n }, () => String(randomInt(0, 10))).join('');
@@ -76,5 +76,6 @@ test('el jefe ve solo "Restablecer acceso" en Herramientas y restablece la contr
   const aviso = page.locator('.swal2-popup', { hasText: 'Contraseña restablecida' });
   await expect(aviso).toBeVisible();
   await expect(aviso.locator('code')).toHaveText(/\S{8,}/);
+  recordarContrasena('admin.equipos', ((await aviso.locator('code').textContent()) ?? '').trim());
   await aviso.locator('.swal2-cancel').click();
 });

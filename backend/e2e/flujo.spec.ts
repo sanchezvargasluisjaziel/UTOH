@@ -6,6 +6,7 @@ import { PDF_PRUEBA, confirmarSiLoPide, elegirOpcion, entrarComo, llenarFormular
 
 const ANIO = '2026';
 const SUSTANCIA = 'R-134a';
+const OBSERVACION = 'Observación interna del encargado';
 const CONTRASENA_EMPRESA = 'Registro2026!e2e';
 
 function digitos(n: number): string {
@@ -18,7 +19,7 @@ async function cerrarAviso(page: Page): Promise<void> {
   await expect(page.locator('.swal2-popup')).toHaveCount(0);
 }
 
-test('registro, cuota, solicitud, aprobación, comprobante verificable y anulación', async ({ browser }) => {
+test('registro, revisión del encargado, cuota, solicitud, aprobación, comprobante verificable y anulación', async ({ browser }) => {
   test.setTimeout(8 * 60_000);
   const sufijo = digitos(6);
   const nombre = `Empresa E2E ${sufijo}`;
@@ -45,6 +46,21 @@ test('registro, cuota, solicitud, aprobación, comprobante verificable y anulaci
   const usuarioEmpresa = /usuario es (\S+?)\.?$/.exec(textoAviso)?.[1] ?? correo;
   await cerrarAviso(empresa);
 
+  // --- El encargado del apartado 1 revisa y da su aprobación; la solicitud sigue pendiente para el jefe. ---
+  const ctxEncargado = await browser.newContext();
+  const encargado = await ctxEncargado.newPage();
+  await entrarComo(encargado, 'admin.cuota');
+  await encargado.locator('#tab-requests').click();
+  const registroEncargado = encargado.locator('tr', { hasText: nombre });
+  await registroEncargado.getByRole('button', { name: 'Revisar' }).click();
+  await expect(encargado.locator('#request-detail-approve')).toHaveCount(0);
+  await encargado.locator('#request-detail-recommend').click();
+  await encargado.locator('.swal2-popup .swal2-confirm').click();
+  await confirmarSiLoPide(encargado, 'admin.cuota');
+  await expect(encargado.locator('#request-detail-modal')).toBeHidden();
+  await expect(registroEncargado).toContainText('Aprobada por el encargado');
+  await expect(registroEncargado).toContainText('Pendiente');
+
   // --- El jefe aprueba el apartado 1 con el código en el diálogo de confirmación. ---
   const ctxJefe = await browser.newContext();
   const jefe = await ctxJefe.newPage();
@@ -52,6 +68,7 @@ test('registro, cuota, solicitud, aprobación, comprobante verificable y anulaci
   await jefe.locator('#tab-requests').click();
   const filaRegistro = jefe.locator('tr', { hasText: nombre }).filter({ hasText: 'sujetas a cuota' });
   await filaRegistro.getByRole('button', { name: 'Revisar' }).click();
+  await expect(jefe.locator('#request-detail-modal')).toContainText('Encargado del apartado: Aprobada');
   await jefe.locator('#request-detail-approve').click();
   await responderMotivo(jefe, 'Cumple los requisitos del Art. 8');
   await confirmarSiLoPide(jefe, 'jefe');
@@ -85,12 +102,30 @@ test('registro, cuota, solicitud, aprobación, comprobante verificable y anulaci
   await expect(empresa.locator('#import-modal')).toBeHidden();
   await expect(empresa.locator('tr', { hasText: SUSTANCIA }).filter({ hasText: 'Pendiente' })).toHaveCount(1);
 
-  // --- El jefe hace doble clic en "Aprobar": queda una sola resolución. ---
+  // --- El encargado ve a la persona, descarga la factura y la marca como no recomendada. ---
+  await encargado.reload();
+  await entrarComo(encargado, 'admin.cuota');
+  await encargado.locator('#tab-requests').click();
+  await encargado.locator('tr', { hasText: nombre }).getByRole('button', { name: 'Revisar' }).click();
+  await expect(encargado.locator('#request-detail-modal')).toContainText('Persona Autorizada de Prueba');
+  const [descargaEncargado] = await Promise.all([
+    encargado.waitForEvent('download'),
+    encargado.getByRole('button', { name: 'Descargar factura.pdf' }).click(),
+  ]);
+  expect(readFileSync(await descargaEncargado.path()).equals(PDF_PRUEBA)).toBe(true);
+  await encargado.locator('#request-detail-not-recommended').click();
+  await responderMotivo(encargado, OBSERVACION);
+  await confirmarSiLoPide(encargado, 'admin.cuota');
+  await expect(encargado.locator('#request-detail-modal')).toBeHidden();
+  await ctxEncargado.close();
+
+  // --- La opinión no detiene al jefe, que hace doble clic en "Aprobar": queda una sola resolución. ---
   await jefe.reload();
   await entrarComo(jefe, 'jefe');
   await jefe.locator('#tab-requests').click();
   const filaImportacion = jefe.locator('tr', { hasText: nombre }).filter({ hasText: 'sujetas a cuota' }).filter({ has: jefe.locator('button', { hasText: 'Revisar' }) });
   await filaImportacion.getByRole('button', { name: 'Revisar' }).click();
+  await expect(jefe.locator('#request-detail-modal')).toContainText(OBSERVACION);
   // El detalle muestra el formulario oficial y el jefe descarga la factura tal como se subió.
   await expect(jefe.locator('#request-detail-modal')).toContainText('Proveedor de Prueba');
   await expect(jefe.locator('#request-detail-modal')).toContainText('Persona Autorizada de Prueba');
@@ -122,6 +157,16 @@ test('registro, cuota, solicitud, aprobación, comprobante verificable y anulaci
   const { movimientos } = (await bitacora.json()) as { movimientos: Array<{ accion: string }> };
   const firmas = movimientos.filter((m) => m.accion.includes(`solicitud de importación [${importacion.folioSolicitud}]`) && m.accion.includes('Firma FD-'));
   expect(firmas).toHaveLength(1);
+
+  // --- La empresa no recibe la observación interna, ni en sus importaciones ni en su historial. ---
+  const { empresaId } = (await (await empresa.request.get('/api/v1/importaciones')).json() as Array<{ empresaId: string }>)[0]!;
+  for (const ruta of ['importaciones', 'registro/solicitudes', `historial/empresas/${empresaId}`]) {
+    const respuesta = await empresa.request.get(`/api/v1/${ruta}`);
+    expect(respuesta.ok(), ruta).toBe(true);
+    expect(await respuesta.text(), ruta).not.toContain(OBSERVACION);
+  }
+  // El jefe sí la encuentra en ese mismo historial.
+  expect(await (await jefe.request.get(`/api/v1/historial/empresas/${empresaId}`)).text()).toContain(OBSERVACION);
 
   // --- La empresa ve el comprobante con la firma FD-… y la liga del QR muestra "Firma válida". ---
   await empresa.reload();

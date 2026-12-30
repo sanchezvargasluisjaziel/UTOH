@@ -9,6 +9,7 @@ type Rol = 'jefe' | 'admin1' | 'admin2' | 'admin3' | 'ing' | 'empresa';
 const ROLES: Rol[] = ['jefe', 'admin1', 'admin2', 'admin3', 'ing', 'empresa'];
 const TODOS: Rol[] = ROLES;
 const JEFE: Rol[] = ['jefe'];
+const ADMINS: Rol[] = ['admin1', 'admin2', 'admin3'];
 const PERSONAL: Rol[] = ['jefe', 'admin1', 'admin2', 'admin3', 'ing'];
 
 interface Esperada {
@@ -48,6 +49,7 @@ const ESPERADAS: Record<string, Esperada> = {
   'POST /registro/solicitudes/:id/cancelar': { cap: '"sesion"', pasan: TODOS, peticion: () => ({ url: `/registro/solicitudes/${id()}/cancelar`, cuerpo: {} }) },
   'GET /registro/solicitudes': { cap: '"sesion"', pasan: ['jefe', 'admin1', 'admin2', 'admin3', 'empresa'], peticion: () => ({ url: '/registro/solicitudes' }) },
   'POST /registro/solicitudes/:id/resolver': { cap: '"decide"', pasan: JEFE, peticion: () => ({ url: `/registro/solicitudes/${id()}/resolver`, cuerpo: { decision: 'aprobada', motivo: 'x' } }) },
+  'POST /registro/solicitudes/:id/revisar': { cap: '"review"', pasan: ADMINS, peticion: () => ({ url: `/registro/solicitudes/${id()}/revisar`, cuerpo: { dictamen: 'recomendada' } }) },
   'GET /importaciones': { cap: '"sesion"', pasan: TODOS, peticion: () => ({ url: '/importaciones' }) },
   'POST /importaciones': {
     cap: '"requestImport"',
@@ -56,6 +58,7 @@ const ESPERADAS: Record<string, Esperada> = {
   },
   'POST /importaciones/:id/cancelar': { cap: '"sesion"', pasan: TODOS, peticion: () => ({ url: `/importaciones/${id()}/cancelar`, cuerpo: {} }) },
   'POST /importaciones/:id/resolver': { cap: '"decide"', pasan: JEFE, peticion: () => ({ url: `/importaciones/${id()}/resolver`, cuerpo: { decision: 'aprobada', motivo: 'x' } }) },
+  'POST /importaciones/:id/revisar': { cap: '"review"', pasan: ADMINS, peticion: () => ({ url: `/importaciones/${id()}/revisar`, cuerpo: { dictamen: 'recomendada' } }) },
   'POST /importaciones/:id/anular': { cap: '"annul"', pasan: JEFE, peticion: () => ({ url: `/importaciones/${id()}/anular`, cuerpo: { motivo: 'x' } }) },
   'POST /importaciones/:id/adjuntos': { cap: '"sesion"', pasan: ['empresa'], peticion: () => ({ url: `/importaciones/${id()}/adjuntos?tipo=factura&nombre=a.pdf` }) },
   'GET /importaciones/:id/adjuntos/:adjuntoId': { cap: '"sesion"', pasan: TODOS, peticion: () => ({ url: `/importaciones/${id()}/adjuntos/${id()}` }) },
@@ -160,8 +163,10 @@ describe('matriz rol x ruta', () => {
       'POST /herramientas/usuarios/:id/restablecer-totp',
       'POST /importaciones/:id/anular',
       'POST /importaciones/:id/resolver',
+      'POST /importaciones/:id/revisar',
       'POST /reactivaciones',
       'POST /registro/solicitudes/:id/resolver',
+      'POST /registro/solicitudes/:id/revisar',
       'POST /sustancias/:id/confirmar-pcg',
     ]);
   });

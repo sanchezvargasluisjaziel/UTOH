@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { cuerpoCodigoOpcional } from '../../auth/esquemas.js';
 import { esquemaResolucion } from '../../firma/lectura.js';
+import { esquemaRevision, revisionVista } from '../revision.js';
 
 // Las reglas de contenido (mensajes del frontend) las aplica el servicio; aquí solo se acota el
 // tamaño y el tipo de lo que llega. Un campo de más es 400.
@@ -32,6 +33,7 @@ export const paramsSolicitud = z.object({ id: z.uuid() });
 export const cuerpoResolver = z.strictObject({
   decision: texto(20),
   motivo: texto(2000),
+  revisionVista,
   codigoTotp: cuerpoCodigoOpcional.shape.codigoTotp,
 });
 
@@ -71,6 +73,7 @@ export const respuestaSolicitud = z.object({
   propuesta: bloqueEmpresaRegistro.nullable(),
   // La firma de aprobar o rechazar (null mientras no se resuelva): quién firmó y con qué código.
   resolucion: esquemaResolucion.nullable(),
+  revision: esquemaRevision.nullable(),
 });
 
 export const respuestaListaSolicitudes = z.array(respuestaSolicitud);
