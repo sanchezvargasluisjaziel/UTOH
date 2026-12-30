@@ -131,9 +131,10 @@ window.onDemoUserChange = async function(userId) {
 };
 
 window.doLogout = async function() {
-    await window.logout();
-    window.appState.activeTab = 'quotas';
-    window.renderAll();
+    await window.cerrarSesion(() => {
+        window.appState.activeTab = null; // al entrar, cada rol empieza en su pestaña
+        window.renderAll();
+    });
 };
 
 // Pantallas que dependen del año fiscal activo. En las demás (catálogos, años, auditoría) el selector se oculta;

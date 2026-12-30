@@ -173,8 +173,7 @@ window.registrarAccion('enviarActivarTotp', async () => {
 
 window.registrarAccion('salirDeSesion', async () => {
     sesionVoluntaria = false;
-    await window.datos.logout();
-    window.renderAuthScreen('login');
+    await window.cerrarSesion(() => window.renderAuthScreen('login'));
 });
 
 window.registrarAccion('abrirCambioContrasena', () => window.renderPantallaSesion('cambiar_contrasena', { voluntaria: true }));

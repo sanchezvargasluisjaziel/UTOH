@@ -178,6 +178,7 @@ window.restablecerTotpUI = async function(id) {
     if (!ok) return;
     const r = await window.datos.restablecerTotp(id);
     if (!r.ok) await window.customAlert('No se pudo restablecer', r.error, 'error');
+    else if (r.sesionesCerradas === false) await window.customAlert('Segundo factor restablecido', `Se borró el segundo factor de ${fila.usuario}, pero sus sesiones siguen abiertas. Espera unos minutos y restablécelo otra vez para cerrarlas.`, 'warning');
     else window.showToast(`Segundo factor de ${fila.usuario} restablecido`);
 };
 

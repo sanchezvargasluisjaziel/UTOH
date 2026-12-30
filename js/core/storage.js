@@ -8,7 +8,19 @@ window.DEMO_RESET_KEY = 'utoh_demo_reset';
 window.PERSISTED_KEYS = ['companies', 'substances', 'fiscalYears', 'quotas', 'imports', 'auditLogs', 'users', 'registrationRequests', 'counters', 'signatureChain'];
 window.PERSISTED_OBJECT_KEYS = ['counters', 'signatureChain'];
 
+// Copia de lo guardado cuando no se puede leer: la demostración vuelve a empezar y guarda encima.
+window.DAMAGED_STORAGE_KEY = 'utoh_state_v2_danado';
+
 const isPlainObject = v => !!v && typeof v === 'object' && !Array.isArray(v);
+
+// El estado guardado si se puede leer y tiene la forma esperada; si no, null.
+function estadoLegible(raw) {
+    let data;
+    try { data = JSON.parse(raw); } catch (err) { return null; }
+    const completo = isPlainObject(data) &&
+        window.PERSISTED_KEYS.every(k => (window.PERSISTED_OBJECT_KEYS.includes(k) ? isPlainObject(data[k]) : Array.isArray(data[k])));
+    return completo ? data : null;
+}
 
 // Lee el estado guardado. Devuelve null si no existe, está dañado o no tiene la forma esperada.
 window.loadPersistedState = function() {
@@ -16,10 +28,10 @@ window.loadPersistedState = function() {
     try {
         const raw = localStorage.getItem(window.STORAGE_KEY);
         if (!raw) return null;
-        const data = JSON.parse(raw);
-        if (!data || typeof data !== 'object') return null;
-        for (const k of window.PERSISTED_KEYS) {
-            if (window.PERSISTED_OBJECT_KEYS.includes(k) ? !isPlainObject(data[k]) : !Array.isArray(data[k])) return null;
+        const data = estadoLegible(raw);
+        if (!data) {
+            window._estadoDanado = true;
+            localStorage.setItem(window.DAMAGED_STORAGE_KEY, raw);
         }
         return data;
     } catch (err) {

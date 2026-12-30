@@ -39,3 +39,16 @@ window.currentUserLabel = function() {
 window.login = (...a) => window.datos.login(...a);
 window.switchDemoUser = (...a) => window.datos.switchDemoUser(...a);
 window.logout = (...a) => window.datos.logout(...a);
+
+// Sale y dibuja la pantalla de entrar enseguida. Si el servidor no confirmó el cierre, la sesión puede
+// seguir abierta en este equipo: se avisa y se ofrece reintentar.
+window.cerrarSesion = async function(dibujar) {
+    let r = await window.logout();
+    dibujar();
+    while (r && r.ok === false) {
+        const reintentar = await window.customConfirm('No se pudo cerrar la sesión en el servidor',
+            'Tu sesión puede seguir abierta en este equipo. Revisa tu conexión y vuelve a intentarlo.', null, { confirmText: 'Reintentar' });
+        if (!reintentar) return;
+        r = await window.logout();
+    }
+};

@@ -417,7 +417,7 @@ window.onOrderDateOrCompanyChange = function() {
         if (quotas.length === 0) {
             sel1.innerHTML = `<option value="" disabled selected>Sin cuota asignada en AF ${computedFY}</option>`;
             document.getElementById('modal_tariff').value = '';
-            document.getElementById('mod1_quota_available_text').innerText = 'Asigne primero una cuota a esta empresa en Asignación de Cuota o en el Balance de cuotas.';
+            document.getElementById('mod1_quota_available_text').innerText = 'Tu empresa no tiene cuota asignada en ese año fiscal. Pide a la UTOH que te asigne una.';
         } else {
             const nueva = llenarSustancias(sel1, quotas.map(q => ({ valor: q.substance, texto: `${q.substance} (Cuota: ${q.limit} Ton)` })), previa);
             if (nueva) autoFillTariffAndDetails('1');
@@ -470,7 +470,7 @@ window.updateQtyCO2Preview = function() {
     if (mod === '3' || !sel || !sel.value || isNaN(qty)) { el.innerText = ''; return; }
     const co2 = calcCO2(qty, sel.value);
     el.innerText = co2 === null
-        ? 'Esta sustancia no tiene factor TCO₂eq (se captura en el Catálogo de Sustancias).'
+        ? 'Esta sustancia todavía no tiene factor TCO₂eq registrado.'
         : `Equivale a ${fmtCO2(co2)}`;
 };
 
@@ -529,7 +529,7 @@ window.handleImportSubmit = async function(e) {
     const fallidos = res.documentosFallidos || [];
     // La sesión pudo terminar mientras se subían los documentos: la pantalla de entrar ya está puesta.
     if (window.currentUser()) {
-        document.getElementById('global-fiscal-year').value = res.imp.fiscalYear;
+        window.elegirAnioFiscal(res.imp.fiscalYear);
         window.renderAll();
     }
     if (fallidos.length) {
@@ -538,7 +538,7 @@ window.handleImportSubmit = async function(e) {
             `La solicitud ${res.imp.requestFolio} sí se envió; no la captures de nuevo. No se subieron estos documentos: ${window.textoDocumentosFallidos(fallidos)} Agrégalos con "Agregar documentos" en Mis solicitudes.`, 'warning');
         return;
     }
-    showToast(`Solicitud ${res.imp.requestFolio} enviada. El Jefe UTOH la revisará.`);
+    showToast(`Solicitud ${res.imp.requestFolio} enviada. La UTOH la revisará.`);
 };
 
 // Acciones de index.html (modal de importación).

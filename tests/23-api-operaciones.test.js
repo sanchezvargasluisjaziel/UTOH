@@ -206,6 +206,7 @@ function cargarImp(rutas = {}, rol = 'empresa') {
     const r = cargar(Object.assign({
         [`GET ${A}/importaciones`]: { estado: 200, cuerpo: [impApi()] },
         [`GET ${A}/cuotas`]: lista,
+        [`GET ${A}/anios`]: lista,
         [`GET ${A}/sustancias`]: { estado: 200, cuerpo: sustancias }
     }, rutas), rol);
     r.ctx.appState.substances = sustancias.map(r.ctx.traduccion.sustancia);

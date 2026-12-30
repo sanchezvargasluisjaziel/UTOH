@@ -6,8 +6,8 @@
     // Qué colecciones se vuelven a pedir después de cada operación de escritura.
     const COLECCIONES_POR_OPERACION = {
         registro: ['solicitudes', 'empresas', 'bitacora'],
-        solicitudes: ['solicitudes', 'empresas', 'bitacora'],
-        importaciones: ['importaciones', 'cuotas', 'bitacora'],
+        solicitudes: ['solicitudes', 'empresas', 'cuotas', 'importaciones', 'bitacora'],
+        importaciones: ['importaciones', 'cuotas', 'anios', 'bitacora'],
         documentos: ['importaciones', 'bitacora'],
         cuotas: ['cuotas', 'bitacora'],
         asignaciones: ['asignaciones', 'bitacora'],
@@ -71,6 +71,7 @@
         s.usuariosHerramientasError = null;
         s.usuarioSesion = null;
         pendiente = null;
+        window.quitarFiltros();
     }
 
     // Vuelve a dibujar solo si sigue habiendo sesión: tras un 401 la pantalla de entrar ya está puesta.
@@ -168,9 +169,11 @@
     }
 
     // Se vacía el estado aunque la petición falle; un 401 aquí no es "sesión terminada" (ya se quería salir).
+    // Si el servidor no confirmó el cierre, la sesión sigue abierta allá: se devuelve el error para avisar.
     async function logout() {
         try {
-            await window.clienteApi.pedir('POST', '/auth/salir', {}, { sinSesion: true });
+            const r = await window.clienteApi.pedir('POST', '/auth/salir', {}, { sinSesion: true });
+            return r.ok || r.estado === 401 ? { ok: true } : { ok: false, error: r.error };
         } finally {
             vaciar();
         }
@@ -731,7 +734,7 @@
             const r = await window.clienteApi.pedir('POST', `/herramientas/usuarios/${encodeURIComponent(userId)}/restablecer-totp`, {});
             if (!r.ok) return { ok: false, error: r.error };
             await recargar(['bitacora']);
-            return { ok: true };
+            return { ok: true, sesionesCerradas: r.datos && r.datos.sesionesCerradas };
         });
     }
 
