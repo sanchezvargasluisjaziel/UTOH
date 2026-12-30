@@ -18,7 +18,8 @@ export const cuerpoRestablecer = cuerpoCodigoOpcional;
 
 export const respuestaTemporal = z.object({ temporal: z.string() });
 
-export const respuestaOk = z.object({ ok: z.literal(true) });
+// sesionesCerradas: false si Redis no respondió. El segundo factor ya se borró, pero las sesiones abiertas siguen.
+export const respuestaOk = z.object({ ok: z.literal(true), sesionesCerradas: z.boolean() });
 
 export const respuestaUsuarios = z.array(
   z.object({ id: z.uuid(), usuario: z.string(), rol: z.enum(['jefe', 'admin1', 'admin2', 'admin3', 'ing', 'empresa']), empresaNombre: z.string().nullable(), activo: z.boolean() }),

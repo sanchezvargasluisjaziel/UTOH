@@ -31,9 +31,9 @@ export function registrarRutasHerramientas(app: FastifyInstance): void {
 
   // Ya confirmada la base: se cierran las sesiones del usuario. Para la contraseña, la huella ya
   // invalida las viejas aunque Redis falle; para el TOTP la huella no cambia, así que la purga se
-  // reintenta y, si no se logra, queda 'purga_fallida' en el registro.
-  const cerrarSesiones = async (req: { log: { error: (o: object, m: string) => void } }, usuarioId: string): Promise<void> => {
-    await cerrarSesionesConReintento(redis, usuarioId, () => {
+  // reintenta y, si no se logra, queda 'purga_fallida' en el registro y la respuesta lo dice.
+  const cerrarSesiones = async (req: { log: { error: (o: object, m: string) => void } }, usuarioId: string): Promise<boolean> => {
+    return cerrarSesionesConReintento(redis, usuarioId, () => {
       req.log.error({ evento: 'purga_fallida', usuarioId }, 'No se pudieron cerrar las sesiones del usuario restablecido');
     });
   };
@@ -77,8 +77,7 @@ export function registrarRutasHerramientas(app: FastifyInstance): void {
     respuesta: respuestaOk,
     manejar: (req, trx) => restablecerTotp(trx as Transaction<BD>, actor(req.sesion as Sesion), req.params.id, req.id),
     despues: async (req, resultado) => {
-      await cerrarSesiones(req, (resultado as { usuarioId: string }).usuarioId);
-      return { ok: true };
+      return { ok: true, sesionesCerradas: await cerrarSesiones(req, (resultado as { usuarioId: string }).usuarioId) };
     },
   });
 }
