@@ -76,7 +76,7 @@ window.openReceiptById = function(impId, mode = 'both') {
     const resolvio = (annulled && imp.anulacion && imp.anulacion.by) || (imp.resolution && imp.resolution.by) || '';
     document.getElementById('rec_user').textContent = resolvio || 'Sin registro de quién resolvió';
     document.getElementById('rec_company_recipient').innerText = imp.company;
-    document.getElementById('rec_auth_hash').innerText = imp.authCode || (rejected ? '---' : generateAuthHash());
+    document.getElementById('rec_auth_hash').innerText = imp.authCode || '---';
 
     const qBreakdown = document.getElementById('rec_quota_breakdown');
     if (String(imp.module) === '1' && status === 'aprobada') {
@@ -291,7 +291,10 @@ window.verifyTrackingFolio = function() {
     }
     const found = window.appState.imports.find(i => (i.trackingNumber || '').toUpperCase() === val && puedeVerComprobante(i));
     if (!found) {
-        resDiv.innerHTML = `<div class="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 font-bold">❌ No se encontró ningún movimiento con el folio "${escapeHtml(val)}".</div>`;
+        const user = window.currentUser();
+        const propio = user && window.ROLE_MODULE[user.role];
+        const alcance = propio ? `<div class="mt-1 font-normal">Solo se buscan los folios de tu apartado (${escapeHtml(moduleName(propio))}).</div>` : '';
+        resDiv.innerHTML = `<div class="p-3 bg-red-50 border border-red-200 rounded-lg text-xs text-red-700 font-bold">❌ No se encontró ningún movimiento con el folio "${escapeHtml(val)}".${alcance}</div>`;
     } else {
         const anulada = window.importStatus(found) === 'anulada';
         resDiv.innerHTML = `

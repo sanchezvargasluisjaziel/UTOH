@@ -169,6 +169,14 @@
         document.getElementById('details').classList.remove('hidden');
     }
 
+    // La decisión ya no es la vigente (por ejemplo, se anuló): se avisa aparte del resultado de la firma.
+    function avisarCambioDeEstado(c) {
+        if (!c || c.estadoActual === c.decision) return;
+        const warn = document.getElementById('status-warning');
+        warn.textContent = 'El estado cambió después de emitirse. Estado al firmar: ' + stLabel(c.decision) + '. Estado actual: ' + stLabel(c.estadoActual) + '.';
+        warn.classList.remove('hidden');
+    }
+
     async function verificarConApi(codigo) {
         if (!CODIGO_CORTO.test(String(codigo))) {
             setStatus('error', 'QR no válido', MENSAJE_QR_NO_VALIDO);
@@ -200,6 +208,7 @@
         if (resp.importada) {
             setStatus('info', 'Comprobante histórico', 'Comprobante histórico importado, sin firma verificable.');
             mostrarVigente(resp);
+            avisarCambioDeEstado(resp.comprobante);
             return;
         }
         const cuerpoLlave = await leerJson(resLlave);
@@ -209,12 +218,7 @@
         }
         const llave = { pem: cuerpoLlave.pem, idLlave: cuerpoLlave.idLlave };
         mostrarVigente(resp);
-        if (resp.comprobante && resp.comprobante.estadoActual !== resp.comprobante.decision) {
-            const warn = document.getElementById('status-warning');
-            warn.textContent = 'El estado cambió después de emitirse. Estado al firmar: ' + stLabel(resp.comprobante.decision) +
-                '. Estado actual: ' + stLabel(resp.comprobante.estadoActual) + '.';
-            warn.classList.remove('hidden');
-        }
+        avisarCambioDeEstado(resp.comprobante);
         if (resp.codigoCorto !== codigo) {
             setStatus('error', 'Firma no válida', 'El código de la dirección no coincide con el de la resolución recibida.');
             return;

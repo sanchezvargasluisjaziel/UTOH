@@ -6,14 +6,14 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%236366f1'/%3E%3Ctext x='16' y='23' font-size='20' font-family='Arial' font-weight='bold' text-anchor='middle' fill='white'%3EU%3C/text%3E%3C/svg%3E">
     <title>UTOH - Sistema de Control de Importaciones (Protocolo de Montreal)</title>
     <!-- Tailwind compilado y fuentes Inter locales -->
-    <link rel="stylesheet" href="css/app.css?v=20261230">
+    <link rel="stylesheet" href="css/app.css?v=20261231">
     <!-- SweetAlert2: diálogos y notificaciones -->
-    <link rel="stylesheet" href="vendor/sweetalert2/sweetalert2.min.css?v=20261230">
+    <link rel="stylesheet" href="vendor/sweetalert2/sweetalert2.min.css?v=20261231">
     <!-- qrcode-generator: códigos QR de los comprobantes -->
-    <script src="vendor/qrcode-generator/qrcode.js?v=20261230"></script>
-    <script src="vendor/sweetalert2/sweetalert2.min.js?v=20261230"></script>
-    <script src="vendor/xlsx/xlsx.full.min.js?v=20261230"></script>
-    <link rel="stylesheet" href="css/styles.css?v=20261230">
+    <script src="vendor/qrcode-generator/qrcode.js?v=20261231"></script>
+    <script src="vendor/sweetalert2/sweetalert2.min.js?v=20261231"></script>
+    <script src="vendor/xlsx/xlsx.full.min.js?v=20261231"></script>
+    <link rel="stylesheet" href="css/styles.css?v=20261231">
 </head>
 <body class="h-screen flex flex-col overflow-hidden text-slate-800">
 
@@ -297,7 +297,7 @@
                             </div>
                             <div>
                                 <label for="modal_gas_charge" class="block text-xs font-bold text-gray-700 mb-1">Carga de gas por unidad (kg, opcional)</label>
-                                <input type="number" id="modal_gas_charge" placeholder="Ej. 1.2" step="0.001" min="0.001" max="10000" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
+                                <input type="number" id="modal_gas_charge" placeholder="Ej. 1.2" step="0.00001" min="0.00001" max="10000" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white outline-none focus:ring-2 focus:ring-indigo-500">
                             </div>
                         </div>
                             <div id="modal_gas_other_wrap" class="hidden">
@@ -544,11 +544,11 @@
     </div>
 
     <!-- 3. MODAL DE EDICIÓN COMPACTO (EMPRESAS, SUSTANCIAS, CUOTAS, AÑOS, IMPORTACIONES) -->
-    <div id="edit-modal" class="fixed inset-0 bg-gray-900 bg-opacity-60 hidden z-[65] flex items-center justify-center p-4 backdrop-blur-sm">
+    <div id="edit-modal" data-escape="closeEditModal" role="dialog" aria-modal="true" aria-labelledby="edit-modal-title" class="fixed inset-0 bg-gray-900 bg-opacity-60 hidden z-[65] flex items-center justify-center p-4 backdrop-blur-sm">
         <div class="bg-white rounded-xl shadow-2xl max-w-lg w-full max-h-[88vh] flex flex-col overflow-hidden text-left">
             <div class="px-5 py-3.5 border-b border-gray-100 flex justify-between items-center bg-gray-50 shrink-0">
                 <h3 class="text-base font-bold text-gray-900" id="edit-modal-title">Editar</h3>
-                <button type="button" data-accion="closeEditModal" class="text-gray-400 hover:text-red-500">✕</button>
+                <button type="button" data-accion="closeEditModal" aria-label="Cerrar" class="text-gray-400 hover:text-red-500">✕</button>
             </div>
 
             <div class="p-5 overflow-y-auto flex-1 space-y-3.5">
@@ -619,7 +619,7 @@
 
                 <div id="edit-modal-gwp-container" class="hidden">
                     <label class="block text-xs font-bold text-gray-700 mb-1">PCG (TCO₂eq por Tonelada Métrica)</label>
-                    <input type="number" step="0.01" min="0" id="edit-modal-gwp" class="w-full p-2 border border-gray-300 rounded-lg text-sm outline-none" placeholder="Ej. 1810">
+                    <input type="number" step="any" min="0" id="edit-modal-gwp" class="w-full p-2 border border-gray-300 rounded-lg text-sm outline-none" placeholder="Ej. 1810">
                     <div id="edit-modal-gwp-pending" class="hidden mt-2 p-2 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
                         <div id="edit-modal-gwp-note" class="mb-1"></div>
                         <label class="flex items-center gap-1.5 font-semibold cursor-pointer">
@@ -643,7 +643,7 @@
     </div>
 
     <!-- 4. MODAL DE COMPROBANTE DIGITAL BANCARIO CON QR Y ENTREGA DUAL (EMPRESA + ADMIN) -->
-    <div id="receipt-modal" class="fixed inset-0 bg-gray-900 bg-opacity-70 hidden z-[70] flex items-center justify-center p-4 backdrop-blur-sm">
+    <div id="receipt-modal" data-escape="closeReceiptModal" role="dialog" aria-modal="true" aria-labelledby="rec_title" class="fixed inset-0 bg-gray-900 bg-opacity-70 hidden z-[70] flex items-center justify-center p-4 backdrop-blur-sm">
         <div class="bg-white rounded-2xl shadow-2xl max-w-xl w-full max-h-[94vh] flex flex-col overflow-hidden text-left border border-gray-200">
             <!-- Encabezado del Comprobante -->
             <div class="bg-slate-900 text-white px-6 py-4 flex justify-between items-center">
@@ -656,7 +656,7 @@
                         <p class="text-[11px] text-slate-300" id="rec_timestamp">Emitido por Sistema SARAH / UTOH</p>
                     </div>
                 </div>
-                <button data-accion="closeReceiptModal" class="text-slate-400 hover:text-white">
+                <button type="button" data-accion="closeReceiptModal" aria-label="Cerrar" class="text-slate-400 hover:text-white">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                 </button>
             </div>
@@ -681,7 +681,7 @@
                         </span>
                     </div>
                     <!-- Selector de Ejemplar (Administrador vs Empresa vs Ambos) -->
-                    <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-emerald-200/70 text-xs">
+                    <div class="solo-pantalla flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-emerald-200/70 text-xs">
                         <span class="text-[11px] font-semibold text-emerald-900">Visualizando ejemplar:</span>
                         <div class="inline-flex rounded-lg bg-white p-0.5 border border-emerald-300 shadow-sm">
                             <button type="button" id="btn_copy_both" data-accion="switchReceiptCopyMode" data-modo="both" class="px-2.5 py-1 rounded-md text-[11px] font-bold bg-emerald-600 text-white transition-colors">
@@ -713,7 +713,7 @@
                     <div id="rec_qr_box" class="flex flex-col items-center justify-center bg-white p-3 rounded-xl border border-gray-200 shadow-sm">
                         <canvas id="receipt-qr-canvas" width="180" height="180" class="w-full max-w-[160px] h-auto"></canvas>
                         <span class="text-[10px] font-bold text-gray-500 mt-1.5 uppercase tracking-wider">QR de Consulta</span>
-                        <a id="rec_qr_link" href="#" target="_blank" rel="noopener" class="text-[10px] font-semibold text-indigo-600 hover:underline mt-0.5">Abrir liga del QR</a>
+                        <a id="rec_qr_link" href="#" target="_blank" rel="noopener" class="solo-pantalla text-[10px] font-semibold text-indigo-600 hover:underline mt-0.5">Abrir liga del QR</a>
                         <span id="rec_qr_note" class="hidden text-[10px] text-amber-700 text-center mt-1 leading-tight">El QR abre en el celular solo cuando el sistema está publicado en internet.</span>
                     </div>
                     <div class="sm:col-span-2 space-y-2 text-xs">
@@ -849,11 +849,11 @@
     </div>
 
     <!-- 6. MODAL PARA IMPORTAR BASE DE DATOS REAL (CSV / JSON) -->
-    <div id="import-db-modal" class="fixed inset-0 bg-gray-900 bg-opacity-60 hidden z-[70] flex items-center justify-center p-4 backdrop-blur-sm">
+    <div id="import-db-modal" data-escape="closeImportDBModal" role="dialog" aria-modal="true" aria-labelledby="import-db-title" class="fixed inset-0 bg-gray-900 bg-opacity-60 hidden z-[70] flex items-center justify-center p-4 backdrop-blur-sm">
         <div class="bg-white rounded-xl shadow-2xl max-w-lg w-full p-6 text-left space-y-4">
             <div class="flex justify-between items-center border-b pb-3">
-                <h3 class="text-lg font-bold text-gray-900">Cargar respaldo (JSON)</h3>
-                <button data-accion="closeImportDBModal" class="text-gray-400 hover:text-red-500">✕</button>
+                <h3 id="import-db-title" class="text-lg font-bold text-gray-900">Cargar respaldo (JSON)</h3>
+                <button type="button" data-accion="closeImportDBModal" aria-label="Cerrar" class="text-gray-400 hover:text-red-500">✕</button>
             </div>
             <p class="text-xs text-gray-600">Suba un respaldo en formato JSON (versión actual o anterior) para reemplazar los datos, o restaure el listado oficial UTOH.</p>
             <input type="file" id="db_file_input" accept=".json" class="w-full text-xs border border-gray-300 rounded-lg p-2 bg-gray-50">
@@ -873,52 +873,52 @@
     <div id="printable-report"></div>
 
     <!-- Scripts de la aplicación (el orden importa: datos → núcleo → vistas → modales → inicio) -->
-    <script src="js/data/substances-catalog.js?v=20261230"></script>
-    <script src="js/data/pcg-honduras.js?v=20261230"></script>
-    <script src="js/data/demo-data.js?v=20261230"></script>
-    <script src="js/core/acciones.js?v=20261230"></script>
-    <script src="js/core/storage.js?v=20261230"></script>
-    <script src="js/core/migrate.js?v=20261230"></script>
-    <script src="js/core/state.js?v=20261230"></script>
-    <script src="js/core/helpers.js?v=20261230"></script>
-    <script src="js/core/qr.js?v=20261230"></script>
-    <script src="js/core/auth.js?v=20261230"></script>
-    <script src="js/core/permissions.js?v=20261230"></script>
-    <script src="js/core/signature.js?v=20261230"></script>
-    <script src="js/core/tco2.js?v=20261230"></script>
-    <script src="js/core/receipt-link.js?v=20261230"></script>
-    <script src="js/core/validators.js?v=20261230"></script>
-    <script src="js/core/formulario-importacion.js?v=20261230"></script>
-    <script src="js/core/reports.js?v=20261230"></script>
-    <script src="js/core/ui.js?v=20261230"></script>
-    <script src="js/datos/modo.js?v=20261230"></script>
-    <script src="js/datos/demo.js?v=20261230"></script>
-    <script src="js/datos/cliente.js?v=20261230"></script>
-    <script src="js/datos/traduccion.js?v=20261230"></script>
-    <script src="js/datos/api.js?v=20261230"></script>
-    <script src="js/services/db.js?v=20261230"></script>
-    <script src="js/services/requests.js?v=20261230"></script>
-    <script src="js/services/export-xlsx.js?v=20261230"></script>
-    <script src="js/views/quotas.js?v=20261230"></script>
-    <script src="js/views/module1.js?v=20261230"></script>
-    <script src="js/views/module2.js?v=20261230"></script>
-    <script src="js/views/module3.js?v=20261230"></script>
-    <script src="js/views/company-portal.js?v=20261230"></script>
-    <script src="js/views/companies.js?v=20261230"></script>
-    <script src="js/views/substances.js?v=20261230"></script>
-    <script src="js/views/years.js?v=20261230"></script>
-    <script src="js/views/audit.js?v=20261230"></script>
-    <script src="js/views/login.js?v=20261230"></script>
-    <script src="js/views/sesion.js?v=20261230"></script>
-    <script src="js/views/documentos.js?v=20261230"></script>
-    <script src="js/views/requests.js?v=20261230"></script>
-    <script src="js/views/history.js?v=20261230"></script>
-    <script src="js/views/tools.js?v=20261230"></script>
-    <script src="js/modals/import-modal.js?v=20261230"></script>
-    <script src="js/modals/edit-delete.js?v=20261230"></script>
-    <script src="js/modals/receipt.js?v=20261230"></script>
-    <script src="js/modals/confirmar-firma.js?v=20261230"></script>
-    <script src="js/modals/import-db.js?v=20261230"></script>
-    <script src="js/core/app.js?v=20261230"></script>
+    <script src="js/data/substances-catalog.js?v=20261231"></script>
+    <script src="js/data/pcg-honduras.js?v=20261231"></script>
+    <script src="js/data/demo-data.js?v=20261231"></script>
+    <script src="js/core/acciones.js?v=20261231"></script>
+    <script src="js/core/storage.js?v=20261231"></script>
+    <script src="js/core/migrate.js?v=20261231"></script>
+    <script src="js/core/state.js?v=20261231"></script>
+    <script src="js/core/helpers.js?v=20261231"></script>
+    <script src="js/core/qr.js?v=20261231"></script>
+    <script src="js/core/auth.js?v=20261231"></script>
+    <script src="js/core/permissions.js?v=20261231"></script>
+    <script src="js/core/signature.js?v=20261231"></script>
+    <script src="js/core/tco2.js?v=20261231"></script>
+    <script src="js/core/receipt-link.js?v=20261231"></script>
+    <script src="js/core/validators.js?v=20261231"></script>
+    <script src="js/core/formulario-importacion.js?v=20261231"></script>
+    <script src="js/core/reports.js?v=20261231"></script>
+    <script src="js/core/ui.js?v=20261231"></script>
+    <script src="js/datos/modo.js?v=20261231"></script>
+    <script src="js/datos/demo.js?v=20261231"></script>
+    <script src="js/datos/cliente.js?v=20261231"></script>
+    <script src="js/datos/traduccion.js?v=20261231"></script>
+    <script src="js/datos/api.js?v=20261231"></script>
+    <script src="js/services/db.js?v=20261231"></script>
+    <script src="js/services/requests.js?v=20261231"></script>
+    <script src="js/services/export-xlsx.js?v=20261231"></script>
+    <script src="js/views/quotas.js?v=20261231"></script>
+    <script src="js/views/module1.js?v=20261231"></script>
+    <script src="js/views/module2.js?v=20261231"></script>
+    <script src="js/views/module3.js?v=20261231"></script>
+    <script src="js/views/company-portal.js?v=20261231"></script>
+    <script src="js/views/companies.js?v=20261231"></script>
+    <script src="js/views/substances.js?v=20261231"></script>
+    <script src="js/views/years.js?v=20261231"></script>
+    <script src="js/views/audit.js?v=20261231"></script>
+    <script src="js/views/login.js?v=20261231"></script>
+    <script src="js/views/sesion.js?v=20261231"></script>
+    <script src="js/views/documentos.js?v=20261231"></script>
+    <script src="js/views/requests.js?v=20261231"></script>
+    <script src="js/views/history.js?v=20261231"></script>
+    <script src="js/views/tools.js?v=20261231"></script>
+    <script src="js/modals/import-modal.js?v=20261231"></script>
+    <script src="js/modals/edit-delete.js?v=20261231"></script>
+    <script src="js/modals/receipt.js?v=20261231"></script>
+    <script src="js/modals/confirmar-firma.js?v=20261231"></script>
+    <script src="js/modals/import-db.js?v=20261231"></script>
+    <script src="js/core/app.js?v=20261231"></script>
 </body>
 </html>
