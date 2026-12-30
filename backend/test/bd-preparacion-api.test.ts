@@ -3,6 +3,7 @@ import { sql, type Transaction } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { conContexto, type Contexto } from '../src/db/contexto.js';
 import type { BD } from '../src/db/tipos.js';
+import { recalcularEmpresa } from '../src/modulos/registro/servicio.js';
 import { empresa, enTx, falla, folioReg, siguiente, sustancia, usuario } from './ayuda-bd.js';
 import { cerrarTodas, dbComo, type RolPrueba } from './ayuda.js';
 
@@ -277,6 +278,12 @@ describe('registro_preparar y registrar_empresa', () => {
 });
 
 describe('vencer_solicitudes', () => {
+  // La función vence las de toda la base: otro archivo pudo dejar alguna con el plazo cumplido (el orden de
+  // los archivos cambia entre corridas) y aquí se cuentan.
+  beforeAll(async () => {
+    await sql`select utoh.vencer_solicitudes()`.execute(dbComo('app'));
+  });
+
   // Envejece las solicitudes: la base fija las fechas, así que se apagan los disparadores un momento.
   async function envejecer(trx: Transaction<BD>, ids: string[]): Promise<void> {
     await sql`alter table utoh.solicitudes_registro disable trigger user`.execute(trx);
@@ -386,6 +393,29 @@ describe('vencer_solicitudes', () => {
     for (const r of rows) expect(r.n).toBe('1');
     const { rows: est } = await sql<{ estado: string }>`select distinct estado from utoh.empresas where id = any(${empresas}::uuid[])`.execute(dbComo('dueno'));
     expect(est).toEqual([{ estado: 'sin_registro' }]);
+  });
+
+  it('vencer una solicitud mientras el jefe resuelve otra no deja a la empresa pendiente sin solicitudes', async () => {
+    const dueno = dbComo('dueno');
+    const { id, ids } = await conContexto(dueno, SISTEMA, async (trx) => {
+      const r = await sinRegistro(trx, `Carrera Vence ${SUF}`, ['1', '2']);
+      await sql`update utoh.empresas set estado = 'pendiente' where id = ${r.id}::uuid`.execute(trx);
+      return r;
+    });
+    await dbComo('super').transaction().execute(async (trx) => {
+      await sql`set local session_replication_role = replica`.execute(trx);
+      await sql`update utoh.solicitudes_registro set creada_en = now() - interval '6 days', vence_en = now() - interval '1 day' where id = ${ids[1]}::uuid`.execute(trx);
+    });
+    let vence: Promise<unknown> | undefined;
+    await conContexto(dueno, SISTEMA, async (trx) => {
+      await sql`update utoh.solicitudes_registro set estado = 'rechazada' where id = ${ids[0]}::uuid`.execute(trx);
+      await recalcularEmpresa(trx, id);
+      vence = sql`select utoh.vencer_solicitudes()`.execute(dbComo('app'));
+      await new Promise((resolver) => setTimeout(resolver, 500));
+    });
+    await vence;
+    const { rows } = await sql<{ estado: string }>`select estado from utoh.empresas where id = ${id}::uuid`.execute(dueno);
+    expect(rows).toEqual([{ estado: 'sin_registro' }]);
   });
 });
 
