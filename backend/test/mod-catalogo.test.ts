@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { conContexto } from '../src/db/contexto.js';
-import { COOKIE, hex, montarEntorno, NO_PERMISO, ORIGEN, type Entorno } from './ayuda-importaciones.js';
+import { conFormulario, COOKIE, hex, montarEntorno, NO_PERMISO, ORIGEN, type Entorno } from './ayuda-importaciones.js';
 
 let env: Entorno;
 
@@ -463,5 +463,68 @@ describe('años fiscales', () => {
     }
     expect(await env.consulta(sql`select 1 from utoh.anios_fiscales where anio = ${anio}`)).toHaveLength(0);
     expect((await env.get('/anios')).statusCode).toBe(401);
+  });
+});
+
+describe('detalles del catálogo', () => {
+  let jefe: string;
+  beforeAll(async () => {
+    jefe = await personal('jefe');
+  });
+  const crear = async (extra: Cuerpo = {}): Promise<Sustancia> => {
+    const r = await env.post('/sustancias', base(extra), jefe);
+    expect(r.statusCode, r.body).toBe(201);
+    return r.json<Sustancia>();
+  };
+
+  it('el carácter nulo y medio emoji son 400, no un error del servidor', async () => {
+    const s = await crear();
+    for (const malo of ['Gas\0oculto', 'Gas \ud83d']) {
+      for (const campo of ['nombre', 'fraccion', 'refrigerante', 'apartado']) {
+        expect((await env.post('/sustancias', base({ [campo]: malo }), jefe)).statusCode, campo).toBe(400);
+        expect((await patch(`/sustancias/${s.id}`, { [campo]: malo }, jefe)).statusCode, campo).toBe(400);
+      }
+    }
+  });
+
+  it('un equipo con tipo que pasa a otro apartado pierde el tipo', async () => {
+    const s = await crear({ apartado: '3' });
+    await env.consulta(sql`update utoh.sustancias set tipo = 'equipo' where id = ${s.id}::uuid`);
+    const r = await patch(`/sustancias/${s.id}`, { apartado: '2' }, jefe);
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.json()).toMatchObject({ apartado: '2', tipo: null });
+  });
+
+  it('un gas que ya trae un equipo importado no cambia de apartado: 409 con el conteo', async () => {
+    const e = await env.empresaActiva('3');
+    const equipo = await env.sustancia('3');
+    const gas = await crear({ apartado: '2' });
+    const alta = await env.post('/importaciones', conFormulario({
+      apartado: '3', sustanciaId: equipo.id, cantidad: 1, fechaOrden: '2098-06-15', descripcion: 'Split', estadoEquipo: 'nuevo',
+      tipoArticulo: 'equipo', marca: 'Carrier', origen: 'México', gasSustanciaId: gas.id,
+    }), await env.entrar(e));
+    expect(alta.statusCode, alta.body).toBe(201);
+    const r = await patch(`/sustancias/${gas.id}`, { apartado: '3' }, jefe);
+    expect(r.statusCode, r.body).toBe(409);
+    expect(r.json()).toEqual({ error: `"${gas.nombre}" ya tiene 0 cuota(s), 0 asignación(es) y 1 importación(es) registradas.` });
+  });
+
+  it('guardar sin cambiar nada no deja movimiento en la bitácora', async () => {
+    const s = await crear({ pcg: 1810, refrigerante: 'R-22' });
+    const antes = await bitacoraDe(s.id);
+    const r = await patch(`/sustancias/${s.id}`, { nombre: ` ${s.nombre} `, fraccion: s.fraccion, apartado: '1', pcg: 1810, refrigerante: 'R-22' }, jefe);
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual(s);
+    expect((await patch(`/sustancias/${s.id}`, {}, jefe)).statusCode).toBe(200);
+    expect(await bitacoraDe(s.id)).toEqual(antes);
+  });
+
+  it('el PCG admite máximo 5 decimales', async () => {
+    const s = await crear({ pcg: 1810.12345 });
+    expect(s.pcg).toBe(1810.12345);
+    for (const r of [await env.post('/sustancias', base({ pcg: 1.123456 }), jefe), await patch(`/sustancias/${s.id}`, { pcg: 0.000001 }, jefe)]) {
+      expect(r.statusCode).toBe(400);
+      expect(r.json()).toEqual({ error: 'El factor TCO₂eq admite máximo 5 decimales.' });
+    }
   });
 });

@@ -2,7 +2,7 @@ import { sql, type Transaction } from 'kysely';
 import type { BD } from '../../db/tipos.js';
 import { ErrorNegocio } from '../../http/errores.js';
 import { bitacora, etiquetaApartado, type ActorBitacora } from '../comun.js';
-import { conflicto, invalido } from '../importaciones/validacion.js';
+import { admiteDecimales, conflicto, invalido } from '../importaciones/validacion.js';
 import type { CuerpoCambioSustancia, CuerpoSustancia, RespuestaSustancia } from './esquemas.js';
 
 export const MENSAJE_SIN_SUSTANCIA = 'No se encontró la sustancia.';
@@ -90,6 +90,7 @@ async function validarSustancia(trx: Transaction<BD>, d: DatosSustancia, excluir
   if (d.apartado !== '3' && typeof d.pcg === 'number' && d.pcg > MAX_PCG) {
     throw invalido(`El factor TCO₂eq no puede ser mayor a ${MAX_PCG.toLocaleString('en-US')}.`);
   }
+  if (d.apartado !== '3' && typeof d.pcg === 'number' && !admiteDecimales(d.pcg, 5)) throw invalido('El factor TCO₂eq admite máximo 5 decimales.');
   if (d.refrigerante.length > 100) throw invalido('El refrigerante no puede exceder 100 caracteres.');
 }
 
@@ -172,7 +173,7 @@ export async function cambiarSustancia(
     const { rows } = await sql<{ cuotas: number; asignaciones: number; importaciones: number }>`select
       (select count(*)::int from utoh.cuotas where sustancia_id = ${id}::uuid) as cuotas,
       (select count(*)::int from utoh.asignaciones where sustancia_id = ${id}::uuid) as asignaciones,
-      (select count(*)::int from utoh.importaciones where sustancia_id = ${id}::uuid) as importaciones`.execute(trx);
+      (select count(*)::int from utoh.importaciones where sustancia_id = ${id}::uuid or gas_sustancia_id = ${id}::uuid) as importaciones`.execute(trx);
     const uso = rows[0] as { cuotas: number; asignaciones: number; importaciones: number };
     if (uso.cuotas > 0 || uso.asignaciones > 0 || uso.importaciones > 0) {
       throw conflicto(`"${actual.nombre}" ya tiene ${uso.cuotas} cuota(s), ${uso.asignaciones} asignación(es) y ${uso.importaciones} importación(es) registradas.`);
@@ -186,7 +187,12 @@ export async function cambiarSustancia(
   const confirmado = !cambioPcg ? sql`pcg_confirmado` : confirmaPcg && pcg !== null;
   const nota = cambioPcg && confirmaPcg && pcg !== null ? null : sql`pcg_nota`;
   const refrigerante = datos.refrigerante === '' ? null : datos.refrigerante;
-  await sql`update utoh.sustancias set apartado = ${datos.apartado}, fraccion = ${datos.fraccion}, nombre = ${datos.nombre},
+  // Guardar sin cambiar nada no escribe ni deja movimiento.
+  if (!cambioPcg && datos.nombre === actual.nombre && datos.fraccion === actual.fraccion && datos.apartado === actual.apartado && refrigerante === actual.refrigerante) {
+    return sustanciaPorId(trx, id);
+  }
+  // El tipo (equipo o parte) solo existe en el apartado 3.
+  await sql`update utoh.sustancias set apartado = ${datos.apartado}, tipo = case when ${datos.apartado}::text = '3' then tipo end, fraccion = ${datos.fraccion}, nombre = ${datos.nombre},
     pcg = ${pcg}, refrigerante = ${refrigerante},
     pcg_confirmado = ${confirmado}, pcg_nota = ${nota}
     where id = ${id}::uuid`.execute(trx);
