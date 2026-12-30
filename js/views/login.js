@@ -93,7 +93,7 @@ function renderRegisterForm() {
             ${field('reg_name', 'Razón social', 'text', 'maxlength="120" autocomplete="organization"')}
             ${field('reg_rtn', 'RTN (14 dígitos)', 'text', 'maxlength="20" placeholder="0801-1999-123456"')}
             ${field('reg_legal_rep', 'Representante legal', 'text', 'maxlength="120"')}
-            ${field('reg_email', window.esModoApi && window.esModoApi() ? 'Correo' : 'Correo (también sirve para iniciar sesión)', 'email', 'autocomplete="email"')}
+            ${field('reg_email', window.esModoApi && window.esModoApi() ? 'Correo' : 'Correo (también sirve para iniciar sesión)', 'email', 'maxlength="320" autocomplete="email"')}
             ${field('reg_phone', 'Teléfono', 'tel', 'maxlength="30"')}
             ${field('reg_address', 'Dirección', 'text', 'maxlength="200"')}
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -137,7 +137,7 @@ function explainLoginFailure(res) {
         case 'empresa_pendiente':
             return customAlert('Registro pendiente', `Tu solicitud de registro aún está en revisión. Vence el ${window.formatDateTimeMX(d.expiresAt)}.`, 'info');
         case 'empresa_rechazada':
-            return customAlert('Registro rechazado', `Tu solicitud de registro fue rechazada.${d.reason ? ' Motivo: ' + d.reason : ''} Puedes volver a solicitarlo desde el registro.`, 'error');
+            return customAlert('Registro rechazado', `Tu solicitud de registro fue rechazada.${d.reason ? ' Motivo: ' + String(d.reason).trim().replace(/\.+$/, '') + '.' : ''} Puedes volver a solicitarlo desde el registro.`, 'error');
         case 'empresa_vencida':
             return customAlert('Solicitud vencida', 'Tu solicitud de registro venció sin respuesta. Puedes volver a solicitar tu registro.', 'info');
         default:

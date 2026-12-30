@@ -5,7 +5,10 @@
 // =========================================================================
 function renderSubstances() {
     const user = window.currentUser();
-    const canAdd = ['1', '2', '3'].some(m => window.can(user, 'editCatalog', m));
+    // Solo las clasificaciones que el rol puede editar; los campos visibles van con la primera, que queda elegida.
+    const editables = [['1', 'Sustancia regulada sujeta a cuota'], ['2', 'Sustancia regulada sin cuota'], ['3', 'Equipo o aparato regulado']].filter(([m]) => window.can(user, 'editCatalog', m));
+    const canAdd = editables.length > 0;
+    const soloEquipos = canAdd && editables[0][0] === '3';
     const subs = visibleByBaja(window.appState.substances, 'substances');
     let html = `
         <div class="mb-6">
@@ -29,16 +32,14 @@ function renderSubstances() {
                 <div>
                     <label class="block text-xs font-bold text-gray-700 mb-1">Clasificación</label>
                     <select id="sub_module" data-al-cambiar="alternarCamposSustancia" class="w-full p-2 border border-gray-300 rounded-lg text-sm bg-white">
-                        <option value="1">Sustancia regulada sujeta a cuota</option>
-                        <option value="2">Sustancia regulada sin cuota</option>
-                        <option value="3">Equipo o aparato regulado</option>
+                        ${editables.map(([m, texto]) => `<option value="${m}">${texto}</option>`).join('')}
                     </select>
                 </div>
-                <div id="sub_gwp_wrap">
+                <div id="sub_gwp_wrap" class="${soloEquipos ? 'hidden' : ''}">
                     <label class="block text-xs font-bold text-gray-700 mb-1">PCG (TCO₂eq por TM)</label>
-                    <input type="number" step="0.01" min="0" id="sub_gwp" class="w-full p-2 border border-gray-300 rounded-lg text-sm" placeholder="Ej. 1810">
+                    <input type="number" step="any" min="0" id="sub_gwp" class="w-full p-2 border border-gray-300 rounded-lg text-sm" placeholder="Ej. 1810">
                 </div>
-                <div id="sub_ref_wrap" class="hidden">
+                <div id="sub_ref_wrap" class="${soloEquipos ? '' : 'hidden'}">
                     <label class="block text-xs font-bold text-gray-700 mb-1">Gas que usa el Equipo</label>
                     <input type="text" id="sub_refrigerant" class="w-full p-2 border border-gray-300 rounded-lg text-sm" placeholder="Ej. R-410A">
                 </div>
@@ -90,8 +91,19 @@ function renderSubstances() {
     return html;
 }
 
+let sustanciaEnVuelo = false;
 async function handleAddSubstance(e) {
     e.preventDefault();
+    if (sustanciaEnVuelo) return;
+    sustanciaEnVuelo = true;
+    try {
+        await agregarSustancia();
+    } finally {
+        sustanciaEnVuelo = false;
+    }
+}
+
+async function agregarSustancia() {
     if (!window.can(window.currentUser(), 'editCatalog', document.getElementById('sub_module').value)) {
         customAlert('Sin permiso', 'Tu rol no puede agregar elementos en esa clasificación.', 'info');
         return;
