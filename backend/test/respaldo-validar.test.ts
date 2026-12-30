@@ -242,3 +242,24 @@ describe('analizarRespaldo: lo que la base exigiría al importar', () => {
     expect(analizarRespaldo(r).errores.some((e) => e.includes('Art. 70'))).toBe(true);
   });
 });
+
+describe('texto que la base no puede guardar', () => {
+  it('el carácter nulo y medio emoji se avisan al simular, en cualquier parte del respaldo', () => {
+    const a = fresco();
+    (a['auditLogs'] as Record<string, unknown>[])[0]!['action'] = 'Editó\0algo';
+    expect(analizarRespaldo(a)).toMatchObject({ plan: null, errores: ['auditLogs[0].action: tiene un carácter que no se puede guardar. Corrige ese texto en el archivo.'] });
+    const b = fresco();
+    b.imports[1]!['form'] = { proveedor: { nombre: 'Uno \ud83d' } };
+    expect(analizarRespaldo(b).errores).toEqual(['imports[1].form.proveedor.nombre: tiene un carácter que no se puede guardar. Corrige ese texto en el archivo.']);
+    const c = fresco();
+    c.companies[0]!['address'] = 'Colonia 😀';
+    expect(analizarRespaldo(c).errores).toEqual([]);
+  });
+
+  it('la carga de gas admite máximo 5 decimales, como en la API', () => {
+    const r = fresco();
+    const imp = r.imports.find((x) => x['module'] === '3')!;
+    imp['gasChargeKg'] = 1.1234567;
+    expect(analizarRespaldo(r).errores).toEqual([`imports[${r.imports.indexOf(imp)}]: la carga de gas admite máximo 5 decimales.`]);
+  });
+});

@@ -7,7 +7,9 @@
 // insertar (RTN de 14 dígitos, folios, cuotas del apartado 1, fechas…) y arma el plan que usa
 // importarRespaldo. Si hay errores no hay plan: no se importa nada.
 
+import { guardable } from '../http/texto.js';
 import { validarFormulario, type FormularioValidado } from '../modulos/importaciones/formulario.js';
+import { admiteDecimales } from '../modulos/importaciones/validacion.js';
 
 export const MOTIVO_PERSONAL = 'Usuario del personal: créalo con usuario:crear.';
 export const MOTIVO_REVISIONES = 'La opinión del encargado no se importa; sus movimientos quedan en la bitácora anterior, fuera del historial de la empresa.';
@@ -324,6 +326,18 @@ const CONTEOS_VACIOS: ConteosImportables = {
   resolucionesHistoricas: 0, entradasBitacora: 0,
 };
 
+/** Ruta del primer texto del respaldo que la base no puede guardar (carácter nulo o medio emoji), o null. */
+function textoNoGuardable(json: Obj): string | null {
+  const porVer: [string, unknown][] = Object.entries(json).reverse();
+  for (let par = porVer.pop(); par !== undefined; par = porVer.pop()) {
+    const [ruta, valor] = par;
+    if (typeof valor === 'string' && !guardable(valor)) return ruta;
+    if (Array.isArray(valor)) porVer.push(...valor.map((v, i): [string, unknown] => [`${ruta}[${i}]`, v]).reverse());
+    else if (esObjeto(valor)) porVer.push(...Object.entries(valor).map(([k, v]): [string, unknown] => [`${ruta}.${k}`, v]).reverse());
+  }
+  return null;
+}
+
 /** Analiza el contenido de un respaldo (ya leído como JSON). Pura. */
 export function analizarRespaldo(json: unknown): AnalisisRespaldo {
   const soloError = (mensaje: string): AnalisisRespaldo => ({ errores: [mensaje], importable: { ...CONTEOS_VACIOS }, omitidos: [], plan: null });
@@ -334,6 +348,8 @@ export function analizarRespaldo(json: unknown): AnalisisRespaldo {
   }
   const formaV2 = validarV2(json);
   if (formaV2) return soloError(formaV2);
+  const malo = textoNoGuardable(json);
+  if (malo !== null) return soloError(`${malo}: tiene un carácter que no se puede guardar. Corrige ese texto en el archivo.`);
   const d = {
     companies: lista(json['companies']),
     substances: lista(json['substances']),
@@ -663,6 +679,7 @@ export function analizarRespaldo(json: unknown): AnalisisRespaldo {
       if (m['gasChargeKg'] !== undefined && m['gasChargeKg'] !== null && m['gasChargeKg'] !== '') {
         const carga = Number(m['gasChargeKg']);
         if (!Number.isFinite(carga) || carga <= 0 || carga > 10000) error(`${at}: la carga de gas debe ser mayor a 0 y no exceder 10,000 kg.`);
+        else if (!admiteDecimales(carga, 5)) error(`${at}: la carga de gas admite máximo 5 decimales.`);
         else cargaGasKg = carga;
       }
       equipo = {
