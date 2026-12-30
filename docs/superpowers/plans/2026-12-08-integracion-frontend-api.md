@@ -1,7 +1,5 @@
 # Etapa 3: integración del frontend con la API — Plan de implementación
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Que el frontend trabaje contra la API real (sesión, segundo factor, firmas, permisos y datos en PostgreSQL) servido desde el mismo origen con una CSP estricta, que la demostración de GitHub Pages siga viva sin servidor, que un respaldo JSON v2 se pueda importar por consola y que el QR del comprobante compruebe la firma con la llave pública.
 
 **Architecture:** La API (Fastify) sirve también los archivos del frontend desde la raíz del repositorio con una lista explícita de rutas permitidas y una CSP propia para ellos. Al cargar, el frontend pregunta `GET /api/v1/config/cliente`: si responde `{ modo: 'api' }` usa `window.datosApi`; si no, `window.datosDemo` (el código de hoy, movido sin cambios de lógica). Las vistas siguen leyendo `window.appState`; en modo API cada escritura llama a la API y después recarga solo las colecciones afectadas, traducidas por funciones puras de `js/datos/traduccion.js`.

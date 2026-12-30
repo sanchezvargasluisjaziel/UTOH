@@ -30,7 +30,7 @@ La API y el script `usuario:crear` **no cargan `.env`**: leen las variables del 
 node --env-file=.env --import tsx src/servidor.ts      # equivale a npm run iniciar con las variables ya exportadas
 ```
 
-o exporta antes las variables (`ENTORNO`, `DATABASE_URL_APP`, `REDIS_URL`, `LLAVE_DATOS_ARCHIVO`, `LLAVE_FIRMA_ARCHIVO`, `HMAC_IP_SECRETO`, `ORIGENES_PERMITIDOS`) y corre `npm run iniciar`. Antes hacen falta las llaves (`npm run llaves:generar`), las migraciones y las semillas del catálogo. El documento OpenAPI sale en `GET /api/v1/openapi.json`.
+o exporta antes las variables (`ENTORNO`, `DATABASE_URL_APP`, `REDIS_URL`, `LLAVE_DATOS_ARCHIVO`, `LLAVE_FIRMA_ARCHIVO`, `HMAC_IP_SECRETO`, `ORIGENES_PERMITIDOS`) y corre `npm run iniciar`. Antes hacen falta las llaves (`npm run llaves:generar`), las migraciones y las semillas del catálogo. El documento OpenAPI sale en `GET /api/v1/openapi.json`. Escucha en `127.0.0.1:3000`; `HOST` y `PUERTO` lo cambian (en un contenedor suele hacer falta `HOST=0.0.0.0`).
 
 ## Crear el primer jefe
 
@@ -94,7 +94,7 @@ Todas bajo `/api/v1`. "Cap." es lo que revisa la ruta antes de entrar al servici
 | `GET /herramientas/usuarios` | sesión; el servicio aplica la matriz (ing y jefe) | |
 | `POST /herramientas/usuarios/:id/restablecer-contrasena`, `POST /herramientas/usuarios/:id/restablecer-totp` | sesión; el servicio aplica la matriz del spec §7 (ing y jefe) | sí |
 
-Los dos restablecimientos piden el código del segundo factor de quien los ejecuta: primero se revisa la matriz y se bloquea al usuario objetivo, y solo después se gasta el código, así que un restablecimiento prohibido o a un usuario inexistente nunca lo quema. La contraseña temporal sale una sola vez, con `cache-control: no-store`, y el registro de la API la redacta (`temporal`).
+Los dos restablecimientos piden el código del segundo factor de quien los ejecuta: primero se revisa la matriz y se bloquea al usuario objetivo, y solo después se gasta el código, así que un restablecimiento prohibido o a un usuario inexistente nunca lo quema. El del segundo factor responde `sesionesCerradas`: con `false`, Redis no respondió y las sesiones abiertas de esa persona siguen hasta que venzan; la pantalla lo avisa. La contraseña temporal sale una sola vez, con `cache-control: no-store`, y el registro de la API la redacta (`temporal`).
 
 ### Un solo apartado al registrarse
 
@@ -130,7 +130,7 @@ Reglas que lo protegen (migración `0009`):
 - Una empresa `sin_registro` tiene a lo sumo un registro en curso. Mientras haya una propuesta abierta o una solicitud pendiente, otro `POST /registro` con su RTN o correo responde 409 "Ya hay una solicitud de registro en curso para esta empresa.". La base bloquea la empresa antes de comprobarlo, así que dos registros simultáneos no pasan los dos.
 - Una propuesta solo se aplica mientras la empresa siga `sin_registro`. Al aplicarla se descartan las demás propuestas abiertas de la empresa. Aprobar una solicitud cuya propuesta ya se descartó, o cuya empresa ya tiene un registro aprobado, responde 409 "La empresa ya tiene un registro aprobado; esta solicitud trae datos distintos." y no cambia nada; esa solicitud solo puede rechazarse.
 - Al aplicarla se borra el segundo factor del usuario (era del dueño anterior) y `requiere_mfa` queda en `false`, como en toda empresa. Si la empresa no tenía usuario y el nombre propuesto ya existe, se usa el sufijo `.2`, `.3`…, como al registrar.
-- Dar de baja la empresa cancela sus solicitudes pendientes y descarta la propuesta que llevaran. Una solicitud que llega mientras se da la baja espera a que termine y se rechaza con 409 (migración `0025`). Si quedara una pendiente de antes, el jefe solo puede rechazarla.
+- Dar de baja la empresa cancela sus solicitudes pendientes, deja en la bitácora un movimiento por cada una y descarta la propuesta que llevaran. Una solicitud que llega mientras se da la baja espera a que termine y se rechaza con 409 (migración `0025`). Si quedara una pendiente de antes, el jefe solo puede rechazarla.
 - `solicitudes_registro.propuesta_id` no cambia nunca, y solo `registrar_empresa` lo fija al crear la solicitud.
 
 La prueba `test/seguridad-matriz.test.ts` recorre cada ruta registrada con cada rol y falla si aparece una ruta que no esté en su tabla.
@@ -140,22 +140,13 @@ La prueba `test/seguridad-matriz.test.ts` recorre cada ruta registrada con cada 
 La API sirve los archivos del frontend desde la raíz del repositorio (solo `index.html`, `verificar.html` y lo que está bajo `js/`, `css/` y `vendor/`; nunca `backend/`, `docs/`, `tests/`, `scripts/` ni `.env`). Con las variables exportadas (ver "Arrancar la API"):
 
 ```bash
-npm run migrar      # la base debe estar en la migración 0026 (la última)
+npm run migrar      # la base debe estar en la migración 0029 (la última)
 npm run iniciar
 ```
 
 y abrir `http://localhost:3000`. El origen debe estar en `ORIGENES_PERMITIDOS`. Nunca uses `docker compose down -v`: borra los volúmenes con los datos. Los archivos del frontend salen con esta CSP: `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. Las respuestas de `/api/v1/**` conservan `default-src 'none'; frame-ancestors 'none'`.
 
 `CONFIANZA_PROXY` (por defecto `no`): dice a través de qué proxies inversos se lee la IP de `X-Forwarded-For`. Con `no`, los límites por IP usan la IP del socket. Con `si`, se confía en un proxy en el mismo equipo o en la red privada (`127.0.0.0/8`, `::1`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`). También acepta una lista de IP o CIDR separadas por coma (por ejemplo `10.0.3.0/24`), que es lo más estricto. La API toma la última dirección que agregó un proxy de confianza, nunca la que escribió el cliente al principio del encabezado. No acepta un número de saltos: Fastify no puede validar con él al proxy inmediato.
-
-### Rutas agregadas en esta etapa (integración del frontend)
-
-| Método y ruta | Capacidad | Para qué |
-|---|---|---|
-| `GET /herramientas/usuarios` | sesión; el servicio aplica la matriz (ing y jefe) | Lista los usuarios que quien consulta puede restablecer (sin secretos) |
-| `GET /config/cliente` | pública | El frontend detecta el modo conectado |
-| `GET /verificar/:codigo` | pública (30 por minuto por IP, sin caché) | Datos públicos del comprobante y su firma |
-| `GET /llave-publica` | pública | Llave pública vigente (`pem`, `idLlave`) |
 
 ## Contrato de firma y verificación del comprobante
 
@@ -210,7 +201,13 @@ Para correr varios archivos a la vez, lanza cada uno con un `E2E_PARTE` distinto
 
 ## Cambiar contraseñas
 
-Los scripts de `docker/postgres` (`/docker-entrypoint-initdb.d`) solo corren cuando el volumen está vacío. Si cambias contraseñas en `.env` después del primer arranque, ejecuta `docker compose down -v` y vuelve a levantar. Esto borra los datos locales de Postgres.
+Los scripts de `docker/postgres` (`/docker-entrypoint-initdb.d`) solo corren cuando el volumen está vacío. Después, cambiar `.env` no cambia la contraseña de Postgres: hay que cambiarla también en la base, sin borrar nada.
+
+1. Abre `psql` como superusuario: `docker compose exec postgres psql -U postgres -d utoh`.
+2. Cambia la del rol con `\password utoh_app` (o `utoh_dueno`, `utoh_lectura`, `utoh_sistema`, `postgres`). Usa `\password` y no `alter role ... password '...'`, que deja la contraseña escrita en el historial.
+3. Pon la misma en `.env`, también dentro de su `DATABASE_URL_*`, y reinicia la API.
+
+La de Redis sí sale de `.env`: cámbiala ahí (también en `REDIS_URL`) y corre `docker compose up -d redis`; se cierran las sesiones abiertas. No uses `docker compose down -v` para esto: borra todos los datos.
 
 ## Aviso de seguridad
 
@@ -231,7 +228,8 @@ Nunca se sube `.env` ni la carpeta `secretos/` al repositorio, que es público. 
 - **Confirmación de la firma:** el 403 que pide el código TOTP lleva `codigo: "confirmar_firma"` además del texto, para que el cliente lo reconozca sin depender del mensaje.
 - **Roles de base:** `utoh_dueno` crea el esquema, `utoh_app` (la API) nunca es dueño y no puede borrar, `utoh_lectura` solo consulta y `utoh_sistema` es la conexión de los scripts de línea de comandos (mismos permisos que `utoh_app`, sin borrar, nunca dueño).
 - **Folios y bitácora:** `utoh_app` no escribe `consecutivos`; los folios solo avanzan con `utoh.siguiente_numero` (`security definer`), así que nadie puede devolver un contador atrás y hacer chocar los folios siguientes. En la bitácora, un admin solo agrega filas de su apartado o filas sin apartado y sin empresa, y la empresa solo los tipos que la API le registra (`sesion`, `registro`, `solicitud`, `cancelacion`) de su propia empresa.
-- **Límites conocidos:** `utoh_app` sigue pudiendo dar de alta años fiscales con cualquier contexto, porque las solicitudes de importación crean el año al vuelo (deuda documentada). El `creada_en` de las tablas encadenadas lo pone el reloj de la base y no se comprueba que crezca de una fila a la siguiente: el orden confiable es el de la cadena. `utoh_lectura` también puede declarar un contexto (por ejemplo `jefe`) y leer lo que ese rol ve; no escribe nada, pero su contraseña merece el mismo cuidado que la de `utoh_app`.
+- **Límites conocidos:** `utoh_app` sigue pudiendo dar de alta años fiscales con cualquier contexto, porque las solicitudes de importación crean el año al vuelo (deuda documentada). La API solo abre así el año fiscal vigente y el siguiente; cualquier otro lo agrega la UTOH y, mientras tanto, la solicitud recibe 400 "El Año Fiscal … no está abierto. Revisa la fecha de orden.". El `creada_en` de las tablas encadenadas lo pone el reloj de la base y no se comprueba que crezca de una fila a la siguiente: el orden confiable es el de la cadena. `utoh_lectura` también puede declarar un contexto (por ejemplo `jefe`) y leer lo que ese rol ve; no escribe nada, pero su contraseña merece el mismo cuidado que la de `utoh_app`.
+- **Tiempos límite:** conectarse a la base (10 s), una consulta (10 s), esperar un candado (5 s) y un comando de Redis (5 s) se rinden. Si la base o Redis se cuelgan sin cerrar la conexión, la petición falla en lugar de quedarse esperando.
 - **Configuración que falla cerrado:** si falta una variable o un valor no es válido, el proceso termina; `ENTORNO` es obligatoria y nada relaja la seguridad por defecto.
 
 ## Frontera de confianza: el contexto `sistema`
