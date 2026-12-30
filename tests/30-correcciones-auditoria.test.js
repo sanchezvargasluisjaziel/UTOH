@@ -314,6 +314,28 @@ test('demostración: con alguien escribiendo se toman los datos sin volver a dib
     assert.strictEqual(dibujos, 0);
 });
 
+test('demostración: lo capturado en un formulario no se borra aunque el cursor ya no esté en él', () => {
+    const { window, document } = demo('u_jefe');
+    let dibujos = 0;
+    window.renderAll = () => { dibujos++; };
+    const main = $(document, 'main-content');
+    const avisar = () => window.dispatchEvent(new window.StorageEvent('storage', { key: window.STORAGE_KEY }));
+    window.savePersistedState();
+
+    main.innerHTML = window.renderSubstances();
+    avisar();
+    assert.strictEqual(dibujos, 1, 'sin nada capturado sí se dibuja');
+
+    $(document, 'sub_name').value = 'R-32';
+    avisar();
+    assert.strictEqual(dibujos, 1, 'con texto capturado no se dibuja');
+
+    main.innerHTML = window.renderSubstances();
+    $(document, 'sub_module').value = '3';
+    avisar();
+    assert.strictEqual(dibujos, 1, 'con otra opción elegida tampoco');
+});
+
 test('modo conectado: el almacenamiento del navegador no toca el estado', () => {
     const { window } = api('jefe');
     window.appState.imports = [];

@@ -80,8 +80,15 @@ window.savePersistedState = function() {
 
 
 // Otra pestaña de la demostración guardó cambios: se toman aquí. Cada pestaña guarda todo su estado al
-// dibujar, así que con una copia vieja borraría lo que hizo la otra. Si alguien está escribiendo no se
-// redibuja, para no borrarle lo escrito.
+// dibujar, así que con una copia vieja borraría lo que hizo la otra. Si alguien está escribiendo o dejó un
+// formulario a medias no se redibuja, para no borrarle lo capturado.
+function hayCaptura() {
+    return Array.from(document.querySelectorAll('#main-content form input, #main-content form textarea, #main-content form select')).some(c => {
+        if (c.tagName !== 'SELECT') return c.value !== c.defaultValue || c.checked !== c.defaultChecked;
+        const inicial = Math.max(0, Array.from(c.options).findIndex(o => o.defaultSelected));
+        return c.options.length > 0 && c.selectedIndex !== inicial;
+    });
+}
 window.addEventListener('storage', e => {
     if (e.key !== window.STORAGE_KEY || !window.datos || window.datos !== window.datosDemo) return;
     const guardado = window.loadPersistedState();
@@ -89,7 +96,7 @@ window.addEventListener('storage', e => {
     window.PERSISTED_KEYS.forEach(k => { window.appState[k] = guardado[k]; });
     const foco = document.activeElement;
     const escribiendo = foco && ['INPUT', 'SELECT', 'TEXTAREA'].includes(foco.tagName);
-    if (!escribiendo) window.renderAll();
+    if (!escribiendo && !hayCaptura()) window.renderAll();
 });
 
 // Acción de index.html y de Herramientas.
